@@ -1,9 +1,9 @@
 {
   "schema": "kubetee.tee-measurements-registry/1",
-  "version": 2,
+  "version": 3,
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
-  "issued_at": "2026-11-27T22:01:51Z",
+  "issued_at": "2026-11-28T18:36:53Z",
   "policy": {
     "match": "any-active-record",
     "match_note": "Observed TEE evidence is legitimate iff its registers match ANY record with status=active and now <= valid_until (when set), for the same `tee`. No per-model / per-image pin on the verifier.",
@@ -260,16 +260,15 @@
   ],
   "chain": {
     "algorithm": "sha256",
-    "content_hash": "f0fc7aa8cfb64671fb9c4753feb9137080532c983fc3800d32136904aae27f43",
-    "previous_transition_hash": "0000000000000000000000000000000000000000000000000000000000000000",
-    "transition_hash": "095e59962639737349b6c45eda49846a9e0234e604b01d07dade82cf87e81ca6",
-    "previous_version": 1,
-    "bootstrap": true
+    "content_hash": "caaf9eed1a48191fc10f177341d682d5f1a3b7ae0cab304ec7d4b270b3278144",
+    "previous_transition_hash": "095e59962639737349b6c45eda49846a9e0234e604b01d07dade82cf87e81ca6",
+    "transition_hash": "d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14",
+    "previous_version": 2
   },
   "signature": {
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "yvP10P3edqrBsWmCfvbp6OSpHy3Pn1YImCZePjQd54uKBkF_RYxi8_g6S8kFD2gdX2SBq6zsfVz6gXoNqkkmCg"
+    "sig": "axY5aFDG8YAh1boLlNhSIBKKsfpSVT5lBmrsr28pSPkcxzy_GJPbnwH1W9u18sJWobqheKuWt8jpN1u-VZmCAg"
   }
 }
