@@ -42,9 +42,12 @@ from __future__ import annotations
 import argparse
 import datetime as dt
 import hashlib
+import ipaddress
 import json
 import os
+import re
 from pathlib import Path
+from urllib.parse import urlsplit
 
 KEY_ID = "kubetee-measurements-2026-11-25"
 KEY_URL = "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json"
@@ -160,17 +163,19 @@ def _b64e(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
-# --- explicit AMD CHIP_ID + custody schema (fail closed) ----------------------
-# A registry entry MAY carry instance identity (`machine_identity`,
-# `kubetee.snp-instance-identities/1`) and provenance custody
-# (`machine_custody`) exactly as the published SNP record contract. Both or
-# neither, strict typed shapes, and the ACTIVE identity always comes from an
-# authenticated AMD attestation report capture -- never from host labels or
-# unverified metadata. There has been NO signed CHIP_ID publication; this is
-# schema support only (see kubetee-subnet/docs/ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md §3.4).
+# --- explicit machine identity + custody schemas (fail closed) ----------------
+# A registry entry MAY carry instance identity plus separate provenance custody.
+# SNP pins the authenticated CHIP_ID. TDX pins the raw 16-byte PIID from verified
+# Intel PCK collateral. Both use strict typed shapes; host labels and unverified
+# metadata are never identity. Absence of both fields remains legacy UNPINNED.
 _MACHINE_IDENTITY_SCHEMA = "kubetee.snp-instance-identities/1"
 _MACHINE_IDENTITY_TYPE = "amd-sev-snp-chip-id"
 _AUTHENTICATED_CAPTURE_SOURCE = "authenticated-snp-attestation-report"
+_TDX_MACHINE_IDENTITY_SCHEMA = "kubetee.tdx-instance-identities/1"
+_TDX_MACHINE_IDENTITY_TYPE = "intel-tdx-platform-instance-id"
+_TDX_CAPTURE_SOURCE = "verified-intel-pck-collateral"
+_TDX_PCK_CAS = ("platform-ca", "processor-ca")
+_TDX_VERIFIERS = ("intel-dcap", "intel-trust-authority")
 
 
 def _is_lower_hex(value: object, length: int) -> bool:
@@ -181,11 +186,217 @@ def _is_lower_hex(value: object, length: int) -> bool:
     )
 
 
+_RFC3339_RE = re.compile(
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})\Z"
+)
+_ABSOLUTE_URI_RE = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:[!-~]+\Z")
+
+
+def _validate_tdx_timestamp(value: object, *, rid: str, field: str) -> None:
+    if not isinstance(value, str) or _RFC3339_RE.fullmatch(value) is None:
+        raise SystemExit(
+            f"entry {rid}: {field} must be RFC3339 with T separator and timezone"
+        )
+    try:
+        parsed = _parse_ts(value)
+    except (TypeError, ValueError):
+        raise SystemExit(f"entry {rid}: {field} must be an RFC3339 timestamp") from None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        raise SystemExit(f"entry {rid}: {field} must include a timezone")
+
+
+def _numeric_host_candidate(host: str) -> bool:
+    without_dot = host[:-1] if host.endswith(".") else host
+    last = without_dot.rsplit(".", 1)[-1]
+    return bool(last) and (
+        all("0" <= character <= "9" for character in last)
+        or (
+            last[:2].lower() == "0x"
+            and all(character in "0123456789abcdefABCDEF" for character in last[2:])
+        )
+    )
+
+
+def _valid_uri_authority(scheme: str, remainder: str) -> bool:
+    special = scheme.lower() in ("http", "https")
+    hierarchical = remainder[2:] if remainder.startswith("//") else None
+    if special and hierarchical is None:
+        return False
+    if hierarchical is None:
+        return True
+    authority = re.split(r"[/\?#]", hierarchical, maxsplit=1)[0]
+    if not authority:
+        return False
+    host_port = authority.rsplit("@", 1)[-1]
+    if host_port.startswith("["):
+        close = host_port.find("]")
+        if close < 0:
+            return False
+        host = host_port[1:close]
+        suffix = host_port[close + 1:]
+        if not suffix:
+            port = None
+        elif suffix.startswith(":"):
+            port = suffix[1:]
+        else:
+            return False
+        if "%" in host:
+            return False
+        try:
+            ipaddress.IPv6Address(host)
+        except ValueError:
+            return False
+    else:
+        if host_port.count(":") > 1:
+            return False
+        if ":" in host_port:
+            host, port = host_port.rsplit(":", 1)
+        else:
+            host, port = host_port, None
+        if "%" in host or any(
+            not (character.isalnum() or character in ".-_") for character in host
+        ):
+            return False
+        if _numeric_host_candidate(host):
+            try:
+                address = ipaddress.IPv4Address(host)
+            except ValueError:
+                return False
+            if str(address) != host:
+                return False
+    if not host:
+        return False
+    if port is not None and (
+        not port
+        or any(not "0" <= character <= "9" for character in port)
+        or int(port) > 65535
+    ):
+        return False
+    return True
+
+
+def _validate_tdx_inventory_ref(value: object, *, rid: str) -> None:
+    error = f"entry {rid}: machine_custody.inventory_ref must be a valid absolute URI"
+    if not isinstance(value, str) or _ABSOLUTE_URI_RE.fullmatch(value) is None:
+        raise SystemExit(error)
+    if (
+        not value.isascii()
+        or "\\" in value
+        or re.search(r"%(?![0-9A-Fa-f]{2})", value)
+        or any(ord(character) < 0x21 or ord(character) > 0x7E for character in value)
+    ):
+        raise SystemExit(error)
+    scheme, remainder = value.split(":", 1)
+    if not _valid_uri_authority(scheme, remainder):
+        raise SystemExit(error)
+    try:
+        parts = urlsplit(value)
+        # Accessing port is required: urlsplit defers invalid-port validation.
+        _ = parts.port
+        # urlsplit catches malformed IPv6 and invalid bracket syntax. A
+        # hierarchical URI with // must also have a nonempty authority.
+        if remainder.startswith("//") and not parts.netloc:
+            raise SystemExit(error)
+        if scheme.lower() in ("http", "https") and not parts.hostname:
+            raise SystemExit(error)
+    except (TypeError, ValueError):
+        raise SystemExit(error) from None
+
+
+def _validate_tdx_machine_identity(entry: dict) -> None:
+    """Validate TDX PIID publication shape without claiming live verification.
+
+    required always has active identities. optional permits active=[] only for
+    a verified Processor CA capture (UNAVAILABLE downstream, never PASS). Any
+    Platform CA capture needs a PIID, any Processor CA PIID is malformed, and
+    active/revoked overlap is inconsistent in every mode.
+    """
+    identity = entry["machine_identity"]
+    rid = entry.get("id", "?")
+    if not isinstance(identity, dict) or set(identity) != {
+        "schema", "policy", "active", "revoked", "capture"
+    }:
+        raise SystemExit(f"entry {rid}: TDX machine identity has an invalid typed shape")
+    custody = entry["machine_custody"]
+    if not isinstance(custody, dict) or set(custody) != {"custodian", "inventory_ref"}:
+        raise SystemExit(f"entry {rid}: TDX machine custody has an invalid typed shape")
+    if any(
+        not isinstance(custody[field], str) or not custody[field].strip()
+        for field in ("custodian", "inventory_ref")
+    ):
+        raise SystemExit(f"entry {rid}: TDX machine custody fields must be nonempty")
+    _validate_tdx_inventory_ref(custody["inventory_ref"], rid=rid)
+    if identity["policy"] not in ("required", "optional"):
+        raise SystemExit(f"entry {rid}: TDX machine identity policy has an invalid value")
+    active = identity["active"]
+    revoked = identity["revoked"]
+    if not isinstance(active, list):
+        raise SystemExit(f"entry {rid}: TDX machine identity active must be a list")
+    if not isinstance(revoked, list):
+        raise SystemExit(f"entry {rid}: TDX machine identity revoked must be a list")
+    capture = identity["capture"]
+    if not isinstance(capture, dict) or set(capture) != {
+        "captured_at", "source", "pck_ca", "quote_sha256", "verifier"
+    }:
+        raise SystemExit(f"entry {rid}: TDX machine identity capture has an invalid typed shape")
+    _validate_tdx_timestamp(capture["captured_at"], rid=rid, field="capture.captured_at")
+    if capture["source"] != _TDX_CAPTURE_SOURCE:
+        raise SystemExit(f"entry {rid}: capture.source must be {_TDX_CAPTURE_SOURCE}")
+    if capture["verifier"] not in _TDX_VERIFIERS:
+        raise SystemExit(f"entry {rid}: capture.verifier must identify an Intel verifier")
+    digest = capture["quote_sha256"]
+    if (
+        not isinstance(digest, str)
+        or not digest.startswith("sha256:")
+        or not _is_lower_hex(digest.removeprefix("sha256:"), 64)
+    ):
+        raise SystemExit(
+            f"entry {rid}: capture.quote_sha256 must be 'sha256:' + 64 lowercase hex"
+        )
+    pck_ca = capture["pck_ca"]
+    if pck_ca not in _TDX_PCK_CAS:
+        raise SystemExit(f"entry {rid}: TDX capture.pck_ca has an invalid value")
+    if pck_ca == "platform-ca" and not active:
+        raise SystemExit(f"entry {rid}: Platform CA without a PIID is rejected")
+    if pck_ca == "processor-ca" and active:
+        raise SystemExit(f"entry {rid}: a PIID on a Processor CA PCK is malformed")
+    if identity["policy"] == "required" and not active:
+        raise SystemExit(f"entry {rid}: required TDX identity needs a nonempty active allowlist")
+
+    def check_piid(entry_map: dict, *, is_revoked: bool) -> str:
+        required = {"type", "platform_instance_id"} | (
+            {"revoked_at", "reason"} if is_revoked else set()
+        )
+        if not isinstance(entry_map, dict) or set(entry_map) != required:
+            raise SystemExit(f"entry {rid}: TDX machine identity entry has an invalid typed shape")
+        if entry_map["type"] != _TDX_MACHINE_IDENTITY_TYPE:
+            raise SystemExit(f"entry {rid}: identity type must be {_TDX_MACHINE_IDENTITY_TYPE}")
+        piid = entry_map["platform_instance_id"]
+        if not _is_lower_hex(piid, 32):
+            raise SystemExit(
+                f"entry {rid}: platform_instance_id must be raw 16-byte lowercase hex (32 hex)"
+            )
+        if is_revoked:
+            if not isinstance(entry_map["reason"], str) or not entry_map["reason"].strip():
+                raise SystemExit(f"entry {rid}: revocation reason must be nonempty")
+            _validate_tdx_timestamp(entry_map["revoked_at"], rid=rid, field="revoked_at")
+        return piid
+
+    active_piids = {check_piid(entry_map, is_revoked=False) for entry_map in active}
+    revoked_piids = {check_piid(entry_map, is_revoked=True) for entry_map in revoked}
+    if active_piids & revoked_piids:
+        raise SystemExit(f"entry {rid}: PIID cannot be active and revoked at once")
+
+
 def validate_machine_identity(entry: dict) -> None:
     """Fail-closed validation of `machine_identity` + `machine_custody`."""
     identity = entry.get("machine_identity")
     custody = entry.get("machine_custody")
     if identity is None and custody is None:
+        if entry.get("tee") == "tdx" and (
+            "machine_identity" in entry or "machine_custody" in entry
+        ):
+            raise SystemExit("explicit null TDX identity/custody is malformed, not legacy UNPINNED")
         return
     rid = entry.get("id", "?")
     if identity is None or custody is None:
@@ -193,10 +404,17 @@ def validate_machine_identity(entry: dict) -> None:
             f"entry {rid}: machine_identity and machine_custody are inseparable "
             "-- custody is required as a separate provenance object"
         )
+    if (
+        entry.get("tee") == "tdx"
+        and isinstance(identity, dict)
+        and identity.get("schema") == _TDX_MACHINE_IDENTITY_SCHEMA
+    ):
+        _validate_tdx_machine_identity(entry)
+        return
     if entry.get("tee") != "snp":
         raise SystemExit(
-            f"entry {rid}: amd-sev-snp-chip-id identity requires tee=snp "
-            "(TDX PIID is not defined)"
+            f"entry {rid}: unsupported machine identity schema/tee pairing "
+            "(SNP CHIP_ID requires tee=snp; TDX PIID requires tee=tdx)"
         )
     if not isinstance(identity, dict) or set(identity) != {
         "schema", "policy", "active", "revoked", "capture"
@@ -281,6 +499,34 @@ def _fmt_ts(t: dt.datetime) -> str:
     return t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _validate_tdx_record_fields(entry: dict) -> None:
+    """Reject malformed selection fields before a TDX record can be published."""
+    rid = entry.get("id", "?")
+    if entry.get("tee") != "tdx":
+        raise SystemExit(f"entry {rid}: tee must be exactly 'tdx'")
+    if entry.get("status") not in ("active", "deprecated", "revoked", "retired"):
+        raise SystemExit(
+            f"entry {rid}: status must be an explicit active, deprecated, revoked, or retired string"
+        )
+    if "valid_until" in entry:
+        _validate_tdx_timestamp(entry["valid_until"], rid=rid, field="valid_until")
+    measurements = entry.get("measurements")
+    if not isinstance(measurements, dict) or not measurements:
+        raise SystemExit(f"entry {rid}: measurements must be a nonempty object")
+    for name, value in measurements.items():
+        if not isinstance(value, str) or not value:
+            raise SystemExit(
+                f"entry {rid}: measurements.{name} must be a nonempty string"
+            )
+        if not name.startswith("_"):
+            normalized = value.removeprefix("hex:")
+            if not value.strip() or not normalized.strip():
+                raise SystemExit(
+                    f"entry {rid}: measurements.{name} must have a "
+                    "non-whitespace value after one optional 'hex:' prefix"
+                )
+
+
 def normalize_entry(entry: dict) -> dict:
     """Validate + derive lifecycle status onto one record entry.
 
@@ -288,9 +534,20 @@ def normalize_entry(entry: dict) -> dict:
     — never auto-stamped. Absent = no expiry. An explicitly-past `valid_until`
     materializes as status=deprecated (the matcher skips it either way).
     """
+    if not isinstance(entry, dict):
+        raise SystemExit("registry entry must be an object")
+    if not isinstance(entry.get("id"), str) or not entry["id"]:
+        raise SystemExit("registry entry id must be a nonempty string")
+    if entry.get("tee") == "tdx" and "attestation" in entry:
+        raise SystemExit(
+            "entry {}: TDX machine_identity and machine_custody must be direct "
+            "record fields, not entry.attestation".format(entry["id"])
+        )
     missing = [k for k in REQUIRED_ENTRY_FIELDS if k not in entry]
     if missing:
         raise SystemExit(f"entry {entry.get('id', '?')}: missing {missing}")
+    if entry.get("tee") == "tdx":
+        _validate_tdx_record_fields(entry)
     _parse_ts(entry["captured_at"])  # must be RFC3339
     validate_machine_identity(entry)  # fail closed on identity/custody shape
     valid_until = entry.get("valid_until")
@@ -386,7 +643,7 @@ def build_registry(entries: list[dict]) -> dict:
             "match": "any-active-record",
             "match_note": (
                 "Observed TEE evidence is legitimate iff its registers match ANY "
-                "record with status=active and now <= valid_until (when set), for "
+                "record with status=active and now < valid_until (when set), for "
                 "the same `tee`. No per-model / per-image pin on the verifier."
             ),
             "retention": {
