@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kubetee.ai/.well-known/tdx-instance-identities.schema.json",
+  "title": "KubeTEE Intel TDX platform-instance identities, schema 1",
+  "description": "Signed registry-entry fragment for Intel TDX PCK platform-instance identity. The PIID is the raw 16-byte platform_instance value from Intel SGX extensions OID 1.2.840.113741.1.13.1 on a verified Platform CA PCK, encoded as 32 lowercase hex characters rather than GUID formatting. required always needs a nonempty active allowlist. optional allows active=[] only for verified Processor CA collateral without a PIID, the UNAVAILABLE (not identity PASS) case. Platform CA without a PIID, a PIID on Processor CA, and unverified capture are rejected; registry normalization additionally rejects active/revoked overlap. A fragment with neither machine_identity nor machine_custody is legacy UNPINNED. This schema validates publication syntax only; it does not itself verify a quote or PCK chain.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "machine_identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema", "policy", "active", "revoked", "capture"],
+      "properties": {
+        "schema": {"const": "kubetee.tdx-instance-identities/1"},
+        "policy": {"enum": ["required", "optional"]},
+        "active": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/activeIdentity"}
+        },
+        "revoked": {
+          "type": "array",
+          "items": {"$ref": "#/$defs/revokedIdentity"}
+        },
+        "capture": {"$ref": "#/$defs/capture"}
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "capture": {
+                "properties": {"pck_ca": {"const": "platform-ca"}},
+                "required": ["pck_ca"]
+              }
+            },
+            "required": ["capture"]
+          },
+          "then": {"properties": {"active": {"minItems": 1}}}
+        },
+        {
+          "if": {
+            "properties": {"policy": {"const": "required"}},
+            "required": ["policy"]
+          },
+          "then": {"properties": {"active": {"minItems": 1}}}
+        },
+        {
+          "if": {
+            "properties": {
+              "capture": {
+                "properties": {"pck_ca": {"const": "processor-ca"}},
+                "required": ["pck_ca"]
+              }
+            },
+            "required": ["capture"]
+          },
+          "then": {"properties": {"active": {"maxItems": 0}}}
+        }
+      ]
+    },
+    "machine_custody": {"$ref": "#/$defs/custody"}
+  },
+  "dependentRequired": {
+    "machine_identity": ["machine_custody"],
+    "machine_custody": ["machine_identity"]
+  },
+  "$defs": {
+    "sha256Name": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "platformInstanceId": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{32}$",
+      "description": "The raw 16-byte Intel SGX-extensions platform_instance value as 32 lowercase hex characters; never GUID formatting."
+    },
+    "activeIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "platform_instance_id"],
+      "properties": {
+        "type": {"const": "intel-tdx-platform-instance-id"},
+        "platform_instance_id": {"$ref": "#/$defs/platformInstanceId"}
+      }
+    },
+    "revokedIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "platform_instance_id", "revoked_at", "reason"],
+      "properties": {
+        "type": {"const": "intel-tdx-platform-instance-id"},
+        "platform_instance_id": {"$ref": "#/$defs/platformInstanceId"},
+        "revoked_at": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"},
+        "reason": {"type": "string", "minLength": 1, "pattern": "\\S"}
+      }
+    },
+    "capture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["captured_at", "source", "pck_ca", "quote_sha256", "verifier"],
+      "properties": {
+        "captured_at": {"type": "string", "format": "date-time", "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])T([01][0-9]|2[0-3]):[0-5][0-9]:([0-5][0-9]|60)(\\.[0-9]+)?(Z|[+-]([01][0-9]|2[0-3]):[0-5][0-9])$"},
+        "source": {"const": "verified-intel-pck-collateral"},
+        "pck_ca": {"enum": ["platform-ca", "processor-ca"]},
+        "quote_sha256": {"$ref": "#/$defs/sha256Name"},
+        "verifier": {"enum": ["intel-dcap", "intel-trust-authority"]}
+      }
+    },
+    "custody": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["custodian", "inventory_ref"],
+      "properties": {
+        "custodian": {"type": "string", "minLength": 1, "pattern": "\\S"},
+        "inventory_ref": {"type": "string", "format": "uri", "pattern": "^[A-Za-z][A-Za-z0-9+.-]*:\\S+$"}
+      }
+    }
+  }
+}
