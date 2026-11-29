@@ -160,6 +160,119 @@ def _b64e(b: bytes) -> str:
     return base64.urlsafe_b64encode(b).decode().rstrip("=")
 
 
+# --- explicit AMD CHIP_ID + custody schema (fail closed) ----------------------
+# A registry entry MAY carry instance identity (`machine_identity`,
+# `kubetee.snp-instance-identities/1`) and provenance custody
+# (`machine_custody`) exactly as the published SNP record contract. Both or
+# neither, strict typed shapes, and the ACTIVE identity always comes from an
+# authenticated AMD attestation report capture -- never from host labels or
+# unverified metadata. There has been NO signed CHIP_ID publication; this is
+# schema support only (see kubetee-subnet/docs/ATTESTATION-PHASE6-TRUST-BOOTSTRAP.md §3.4).
+_MACHINE_IDENTITY_SCHEMA = "kubetee.snp-instance-identities/1"
+_MACHINE_IDENTITY_TYPE = "amd-sev-snp-chip-id"
+_AUTHENTICATED_CAPTURE_SOURCE = "authenticated-snp-attestation-report"
+
+
+def _is_lower_hex(value: object, length: int) -> bool:
+    return (
+        isinstance(value, str)
+        and len(value) == length
+        and all(character in "0123456789abcdef" for character in value)
+    )
+
+
+def validate_machine_identity(entry: dict) -> None:
+    """Fail-closed validation of `machine_identity` + `machine_custody`."""
+    identity = entry.get("machine_identity")
+    custody = entry.get("machine_custody")
+    if identity is None and custody is None:
+        return
+    rid = entry.get("id", "?")
+    if identity is None or custody is None:
+        raise SystemExit(
+            f"entry {rid}: machine_identity and machine_custody are inseparable "
+            "-- custody is required as a separate provenance object"
+        )
+    if entry.get("tee") != "snp":
+        raise SystemExit(
+            f"entry {rid}: amd-sev-snp-chip-id identity requires tee=snp "
+            "(TDX PIID is not defined)"
+        )
+    if not isinstance(identity, dict) or set(identity) != {
+        "schema", "policy", "active", "revoked", "capture"
+    }:
+        raise SystemExit(f"entry {rid}: machine identity has an invalid typed shape")
+    if identity["schema"] != _MACHINE_IDENTITY_SCHEMA:
+        raise SystemExit(f"entry {rid}: machine identity schema mismatch")
+    if identity["policy"] != "required":
+        raise SystemExit(f"entry {rid}: machine identity policy must be required")
+    if not isinstance(custody, dict) or set(custody) != {"custodian", "inventory_ref"}:
+        raise SystemExit(f"entry {rid}: machine custody has an invalid typed shape")
+    if any(
+        not isinstance(custody[field], str) or not custody[field].strip()
+        for field in ("custodian", "inventory_ref")
+    ):
+        raise SystemExit(f"entry {rid}: machine custody fields must be nonempty")
+
+    active = identity["active"]
+    revoked = identity["revoked"]
+    if not isinstance(active, list) or not active:
+        raise SystemExit(f"entry {rid}: machine identity requires a nonempty active list")
+    if not isinstance(revoked, list):
+        raise SystemExit(f"entry {rid}: machine identity revoked must be a list")
+
+    def check(entry_map: dict, *, is_revoked: bool) -> str:
+        required = {"type", "chip_id"} | ({"revoked_at", "reason"} if is_revoked else set())
+        if not isinstance(entry_map, dict) or set(entry_map) != required:
+            raise SystemExit(f"entry {rid}: machine identity entry has an invalid typed shape")
+        if entry_map["type"] != _MACHINE_IDENTITY_TYPE:
+            raise SystemExit(f"entry {rid}: machine identity entry type must be {_MACHINE_IDENTITY_TYPE}")
+        if not _is_lower_hex(entry_map["chip_id"], 128):
+            raise SystemExit(f"entry {rid}: machine identity chip_id must be 64-byte lowercase hex")
+        if is_revoked and any(
+            not isinstance(entry_map[field], str) or not entry_map[field].strip()
+            for field in ("revoked_at", "reason")
+        ):
+            raise SystemExit(f"entry {rid}: revoked_at and reason metadata must be nonempty")
+        return entry_map["chip_id"]
+
+    active_chips = {check(entry_map, is_revoked=False) for entry_map in active}
+    revoked_chips = {check(entry_map, is_revoked=True) for entry_map in revoked}
+    overlap = active_chips & revoked_chips
+    if overlap:
+        raise SystemExit(
+            f"entry {rid}: authenticated CHIP_ID cannot be active and revoked at once"
+        )
+    capture = identity["capture"]
+    if not isinstance(capture, dict) or set(capture) != {
+        "captured_at", "source", "report_sha256"
+    }:
+        raise SystemExit(f"entry {rid}: machine identity capture metadata has an invalid shape")
+    if not isinstance(capture["captured_at"], str) or not capture["captured_at"].strip():
+        raise SystemExit(f"entry {rid}: machine identity requires capture.captured_at")
+    _parse_ts(capture["captured_at"])
+    if capture["source"] != _AUTHENTICATED_CAPTURE_SOURCE:
+        raise SystemExit(
+            f"entry {rid}: capture.source must be {_AUTHENTICATED_CAPTURE_SOURCE} "
+            "(host labels are never identity)"
+        )
+    # `capture.report_sha256` is the LITERAL `sha256:` prefix plus exactly 64
+    # lowercase hex and nothing else — the same contract as Rust
+    # (strip_prefix("sha256:") + 64 lowercase hex, uppercase rejected, never
+    # normalized) and the `sha256Name` schema pattern (^sha256:[0-9a-f]{64}$).
+    # No coercion and no optional prefix: a bare digest, a double prefix,
+    # wrong-case prefix or hex, or any extra characters all fail closed.
+    digest = capture["report_sha256"]
+    if (
+        not isinstance(digest, str)
+        or not digest.startswith("sha256:")
+        or not _is_lower_hex(digest.removeprefix("sha256:"), 64)
+    ):
+        raise SystemExit(
+            f"entry {rid}: capture.report_sha256 must be 'sha256:' + 64 lowercase hex"
+        )
+
+
 def _parse_ts(s: str) -> dt.datetime:
     return dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
 
@@ -179,6 +292,7 @@ def normalize_entry(entry: dict) -> dict:
     if missing:
         raise SystemExit(f"entry {entry.get('id', '?')}: missing {missing}")
     _parse_ts(entry["captured_at"])  # must be RFC3339
+    validate_machine_identity(entry)  # fail closed on identity/custody shape
     valid_until = entry.get("valid_until")
     if valid_until:
         _parse_ts(valid_until)

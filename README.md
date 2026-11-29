@@ -28,6 +28,33 @@ GitHub Actions (`.github/workflows/deploy.yml`) builds on every push to `main` a
 
 The on-chain Bittensor subnet identity `logo_url` points at `https://kubetee.ai/logo.png` — served from `public/logo.png` (the brand icon PNG).
 
+## Agent bootstrap — maintain `public/llms.txt` as integrations land
+
+`public/llms.txt` is the canonical KubeTEE integration bootstrap. It must let an
+agent chosen by the operator reach working inference/MCP configuration and
+independently verify TEE evidence without embedded credentials. As supported
+models, CLI schemas, MCP tools or Gamma functionality changes, update this file
+with actual tested configuration and explicit readiness states—not a planned
+feature presented as already enabled, an invented skill URL, or a guessed wallet
+command. Keep proposed packages out of the published guide until reviewed.
+
+Validate the configuration examples, client routes and secrets boundary, then
+build the site before requesting publication:
+
+```bash
+# The TOML checks require Python >= 3.11; use the repo's Python 3.14 path.
+uv run --python 3.14 --no-project python \
+  -m unittest discover -s tests -p test_llms_integration.py -v
+pnpm build
+# Dist contains public/llms.txt as dist/llms.txt; no runtime endpoint is needed.
+```
+
+The guide is not a `SKILL.md`; ordinary Hermes/OpenCode/Kimi integration uses
+its provider/MCP configuration. A separately published skill requires its own
+code/content/security review and verification. Do not upload secrets to the
+website or turn the llms.txt guide into an unattended transaction or deployment
+instruction. Publishing to GitHub Pages is a separate approved operation.
+
 ## Brand assets
 
 `public/brand/` contains the official logos and icons (SVG, PNG, PDF, high-res JPG) plus the brand guidelines PDF. Usage do's and don'ts: `public/brand/README.md`.

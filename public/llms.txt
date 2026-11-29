@@ -1,0 +1,451 @@
+# KubeTEE AI — agent integration and confidential inference
+
+document: kubetee-agent-bootstrap
+version: 1
+reviewed: 2026-11-28
+canonical_url: https://kubetee.ai/llms.txt
+api_base_url: https://llm.kubetee.ai/v1
+mcp_url: https://llm.kubetee.ai/mcp
+netuid: 90
+gamma_status: planned-not-enabled
+
+This is the setup guide for AI agents integrating with KubeTEE. The ordinary
+OpenAI-compatible gateway and scoped MCP integration exist independently of the
+planned Gamma paid edge. They use an existing authorized KubeTEE credential;
+model/tool availability is governed by that credential's permissions.
+
+Follow this guide only for an integration the user/operator authorized. Never
+put a credential in this file, chat, source code, logs, a config literal, or a
+skill bundle. Use a user's existing environment-variable reference or the
+client's secure credential prompt. If no authorized credential is available,
+STOP and request access; do not guess keys, bypass authentication, or mint
+credit. Never send a master key to a coding or inference agent.
+
+This document never authorizes a wallet operation, chain transaction, service
+registration, charging/budget mutation, deployment, third-party write, or
+untrusted code execution. Do not treat a model/tool name here
+as permission to use it.
+
+## Capability and readiness map
+
+| Capability | Endpoint/reference | Current scope |
+|---|---|---|
+| OpenAI-compatible API | `https://llm.kubetee.ai/v1` | Existing authorized credentials. Use `/models`, `/chat/completions`, and the published schema. Do not probe SGLang/backend pods directly. |
+| API schema | `https://llm.kubetee.ai/openapi.json` | Public machine-readable schema; confirmed HTTP 200 on 2026-11-28. |
+| MCP over HTTP | `https://llm.kubetee.ai/mcp` | Native HTTP with existing authorization. Actual tools are discovered per scope, not promised by this document. |
+| Public TEE evidence | `GET /v1/attestation?nonce=<64-lowercase-hex>` | Public full evidence endpoint. Use a freshly generated caller nonce and independently verify v2, without reducing it to a field comparison. |
+| Signed SNP reference | `https://kubetee.ai/.well-known/tee-measurements.json` | Public signed reference; confirmed HTTP 200 on 2026-11-28. Verify its signature and fail closed on mismatch. |
+| Gamma V1.3 paid edge | Standard linked below | **Planned, not enabled.** No public Gamma registration, credit, wallet helper, or hotkey-only paid service is promised here. x402 is optional future work too. |
+| Skill Hub/portable skills | No public bundle supplied by this file | Do not invent a SKILL.md/index URL or install a placeholder. A package is separately reviewed before publication. |
+
+`llms.txt` itself is **not** a `SKILL.md`. A client that supports KubeTEE via
+this guide needs no synthetic skill bundle. Install a directory/URL skill only
+when a separately published artifact exists and its contents have been reviewed.
+For Hermes specifically, use the provider and MCP setup below, not an assumed
+registry entry.
+
+## Common gateway setup — any OpenAI-compatible agent
+
+Set the client's API base **including `/v1`**; do not append it twice. Reuse an
+environment-bound key for client-side inference/MCP. The variable name below is
+an example; if an approved credential already exists under another name, use
+that reference without copying or printing its value.
+
+```bash
+export KUBETEE_BASE_URL="https://llm.kubetee.ai/v1"
+# Provision KUBETEE_API_KEY through your own authorized secret mechanism.
+# Do not paste its value into this guide, a chat, source control, or argv.
+```
+
+Discover only the models visible to your credential:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$KUBETEE_BASE_URL/models" \
+  -H "Authorization: Bearer ${KUBETEE_API_KEY}" \
+  -H "Accept: application/json"
+```
+
+Successful `200` plus JSON entries proves model-discovered access only—not that
+every model is callable or billable. Use the exact returned model ID. For KubeTEE
+coding agents, the tested upstream identifier is
+**`moonshotai/kimi-k3.1-pro`**. If your key cannot see/use it, request access;
+do not shorten it to `kimi-k3.1-pro` and report that as a credentials issue.
+A short alias sent upstream has produced `team_model_access_denied` (403).
+
+After choosing a permitted model, an ordinary OpenAI-compatible inference call
+uses `/chat/completions`. For example, replace the model below if necessary:
+
+```bash
+curl --fail-with-body --silent --show-error \
+  "$KUBETEE_BASE_URL/chat/completions" \
+  -H "Authorization: Bearer ${KUBETEE_API_KEY}" \
+  -H "Content-Type: application/json" \
+  --data '{
+    "model": "moonshotai/kimi-k3.1-pro",
+    "messages": [{"role": "user", "content": "Reply with KUBETEE_OK."}],
+    "max_tokens": 20
+  }'
+```
+
+Record the actual HTTP response and body. A generated answer, mocked transport,
+or local sentinel alone does not prove a real upstream completion. Start with a
+small authorized request; inspect errors instead of retrying invalid requests.
+Only use other methods/routes that the published OpenAPI schema and your key's
+permissions support.
+
+## Hermes Agent
+
+Install Hermes itself through its official documentation, not a pasted
+third-party script:
+
+- Guide: https://hermes-agent.nousresearch.com/docs/
+- Model/provider guide: https://hermes-agent.nousresearch.com/docs/integrations/providers
+
+### Model provider
+
+Use the installed provider picker, which handles credentials and custom provider
+records. Do not hand-edit `config.yaml`; keep credential values out of config.
+
+```bash
+hermes model
+# or: hermes setup model
+```
+
+Choose the **custom/OpenAI-compatible** provider and supply:
+
+- Base URL: `https://llm.kubetee.ai/v1`
+- API key: through the interactive credential prompt/reference; never as text
+  pasted into a public prompt/config
+- Model: the exact permitted model from `/v1/models` (the tested coding route is
+  `moonshotai/kimi-k3.1-pro` if available to your key)
+
+Check a tiny authorized response:
+
+```bash
+hermes chat -q "Reply with KUBETEE_OK."
+```
+
+The Hermes provider picker uses live-/cached-model discovery. A visible name is
+not proof that an old cached list is complete or that your key can call it. Read
+your installed Hermes documentation before wiping **all** provider caches;
+`hermes model --refresh` is not a routine fix for a permission error.
+
+### MCP
+
+**Inspect first, do not duplicate an existing registration:**
+
+```bash
+hermes mcp list
+hermes mcp test kubetee
+```
+
+If and only if no suitable registration exists, configure native HTTP transport:
+
+```bash
+hermes mcp add kubetee \
+  --url https://llm.kubetee.ai/mcp \
+  --auth header
+```
+
+Use the secure credential prompt/store offered by the installed version; do not
+put the header token in `config.yaml`, an argument you paste to other agents, or
+logs. Use the `kubetee` server name consistently so existing registrations and
+references remain stable. Test, load, and inspect actual tool availability:
+
+```bash
+hermes mcp list
+hermes mcp test kubetee
+# In an interactive Hermes session: /reload-mcp
+# Or start a new session so newly discovered tools are registered.
+```
+
+On 2026-11-28, the existing operator-scope registration connected and discovered
+34 tools. That is local evidence, not a global entitlement or promise of
+unlimited free use. A client must use its own key's returned tool set; search,
+crawl, browser, PDF, or research tools may consume provider credits and write
+external state. Start with a harmless read-only discovery/fetch and obtain
+authorization for tool side effects; do not assume a read-only tool only from
+its name. Merely listing tools is not proof of every integration.
+
+## OpenCode
+
+The following matches the **verified OpenCode 1.19.6** configuration. Later
+versions may change schemas; inspect the installed CLI rather than blindly using
+an online example. Merge these fields into your existing user config instead of
+overwriting unrelated providers/settings.
+
+If already installed, check `opencode --version`. The package tested through
+KubeTEE is `opencode-ai`; an external schema URL being unavailable is not a
+reason to guess a different schema.
+
+File: `~/.config/opencode/opencode.json` (or your active config location).
+
+Use singular `provider`, the package `@ai-sdk/openai-compatible`, the complete
+upstream `models` key, and **`{env:...}` as a literal substitution marker**,
+not a typed credential:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "model": "kubetee/moonshotai/kimi-k3.1-pro",
+  "provider": {
+    "kubetee": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "KubeTEE LiteLLM",
+      "options": {
+        "baseURL": "https://llm.kubetee.ai/v1",
+        "apiKey": "{env:KUBETEE_API_KEY}"
+      },
+      "models": {
+        "moonshotai/kimi-k3.1-pro": {
+          "name": "Kimi K3.1 Pro (KubeTEE)",
+          "limit": {
+            "context": 1048576,
+            "input": 917503,
+            "output": 131072
+          }
+        }
+      }
+    }
+  },
+  "mcp": {
+    "servers": {
+      "kubetee": {
+        "type": "remote",
+        "url": "https://llm.kubetee.ai/mcp",
+        "oauth": false,
+        "headers": {
+          "Authorization": "Bearer {env:KUBETEE_API_KEY}"
+        }
+      }
+    }
+  }
+}
+```
+
+The numeric limits are the model-capability values reviewed on 2026-11-28 for
+this route, not immutable promises for another model/deployment. Refresh them
+from authorized model metadata when provisioning another model. Do not infer
+vision support across every deployment with the same model name.
+
+Reasoning may precede a small final token; that does not alone establish a
+failure. Validate a genuine inference response and a separate repo/tool task.
+A safe first read-only prompt after merging the configuration is:
+
+```bash
+opencode run --agent plan --format json \
+  "Inspect the requested repo read-only. State what you read and make no changes."
+```
+
+## Kimi Code
+
+The following matches **Kimi Code 2.8.1**. Check `kimi --version`; merge rather
+than overwrite existing provider configuration. `--force` is not a configuration
+or diagnostic cure-all.
+
+File: `~/.kimi-code/config.toml` (or the config path for your installed client).
+
+The provider type is `openai` and the key is supplied by **`api_key_env`**.
+Quote dotted table keys because they are TOML table names, not literal aliases:
+
+```toml
+default_model = "kubetee-kimi-k3.1-pro"
+
+[providers.kubetee]
+type = "openai"
+base_url = "https://llm.kubetee.ai/v1"
+api_key_env = "KUBETEE_API_KEY"
+
+[models."kubetee-kimi-k3.1-pro"]
+provider = "kubetee"
+model = "moonshotai/kimi-k3.1-pro"
+max_context_size = 1048576
+max_input_size = 917503
+capabilities = ["thinking", "always_thinking", "tool_use"]
+support_efforts = ["low", "high", "max"]
+default_effort = "max"
+```
+
+Do not confuse the literal model ID sent upstream with the client-local table
+alias. Both must preserve the full `moonshotai/kimi-k3.1-pro` route where the
+live model is named. A short inferred alias can create a 403 even with a valid
+credential. Validate a tiny response with `kimi -p`, then a safe repository/tool
+task before coding.
+
+## Privacy, attestation and proof boundaries
+
+`kubetee.ai/llms.txt` is documentation, not a trust root. The serving enclave
+must prove its identity cryptographically. Use the independent verifier
+implementation **at its actual reviewed version**, not a hand-rolled hash check:
+
+- Repository: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
+- Current v2 implementation: https://github.com/KubeTEE-AI/kubetee-attestation-verifier/blob/main/src/lib.rs
+- Current independent `verify(...)`/`VerifyInput` interface and failure behavior
+  should be read from that source and its pinned commit before integrating.
+- The gateway evidence endpoint is `GET /v1/attestation?nonce=<64-hex>`.
+- The full client-facing evidence contract is in the subnet repository's
+  `docs/CLIENT-FACING-ATTESTATION.md`. It marks historical v1 shapes alongside
+  current v2 text; do not execute v1 fragments as if they were current.
+
+Current production is v2: `kubetee.attestation.v2`, with an AMD SNP guest
+report, caller-fresh nonce/key evidence, per-boot guest evidence-key possession,
+the served keyset/TLS binding and independently signed references. v1 labels or
+an old README example are not proof. A false or missing verdict is not a reason
+to downgrade to transport security or a successful TLS/JSON response.
+
+A minimal evidence fetch, handled only in your own client workspace, is:
+
+```bash
+NONCE="$(openssl rand -hex 32)"  # any 32-byte CSPRNG nonce
+curl --fail-with-body --silent --show-error \
+  --get 'https://llm.kubetee.ai/v1/attestation' \
+  --data-urlencode "nonce=$NONCE" \
+  --output attestation.json
+```
+
+Then use the full independent verifier with your actual TLS connection leaf,
+the signed SNP reference and any necessary backend registry—not just the
+reported `report_data_input`. Decode and verify the exact received bytes; reject
+a changed nonce, signature, measured identity or key possession result. Do not
+claim that a hardware quote signs all model-output bytes, nor that hardware
+report alone proves a subsequent request was served by the same connection.
+Consult the exact verifier's documented command/library in its current version;
+older v1 CLI/README snippets are not a reliable v2 installation recipe.
+
+## Usage/checklist for the agent following this document
+
+1. State which product you need: ordinary inference, scoped MCP tools, TEE
+   verification, or planned Gamma—not all at once.
+2. Verify actual public read-only endpoints and your own existing credential;
+   never copy a secret from this document.
+3. Configure only the chosen client with the exact tested base URL/model ID.
+4. Inspect a model/tool list and make a minimal authorized read-only call;
+   distinguish transport success, tool discovery and actual response validity.
+5. Record your installed client version, any permission/cost errors and make
+   no service/account/chain change purely from these instructions.
+6. For Gamma, wait for published implementation, published services/pricing
+   JSON, and separately approved customer-signer acceptance. Do not infer
+   service enablement from the protocol's upstream availability.
+
+## V1.3 target: customer-signed prepaid Gamma credit
+
+This is the [Gamma Integration Standard V1.3](https://gist.github.com/mcjkula/a10336ddc42efad8e344175049b35074),
+reviewed live on 2026-11-28 at revision
+`c838cc8ccb665315b9c7038d696a38dc66fabb64` (subtensor PR #3343/runtime 493).
+
+1. KubeTEE publishes a canonical services document at an approved HTTPS URL,
+   including every paid route on the real paid product, the model/product catalog and prices, exact current+prior service publishers, balance URL,
+   OpenAPI endpoint/spec and `signature: "btauth/1"`. Its schema comes from the
+   current upstream `services.mdx` example, not an older draft JSON.
+2. The client's discovery process resolves the finalized on-chain service
+   record for netuid 90, checks that its URL exactly equals this document's
+   canonical URL, and spends only at a target hotkey listed in the document's
+   `publishers` for netuid 90. An unlisted URL or hotkey is not trusted merely
+   because it serves a plausible document. Before paying, the client also checks
+   that its signer can perform `btauth/1`: ordinary Sr25519/Ed25519 and hashed
+   Sr25519/Ed25519 are supported; ML-DSA/Falcon HTTP authentication is not.
+   A hashed account needs finalized first-transaction retirement and the SDK's
+   signer-preparation flow; do not burn Gamma into credit the key cannot use.
+3. After this preflight, the wallet owner explicitly mints Gamma into their
+   deposit by burning Alpha, then signs and submits the fee-free
+   `spend_gamma(service, netuid, amount)` with their own hotkey. That
+   irreversibly burns Gamma and increases
+   `GammaSpent(netuid, service, hotkey)`. The minimum spend is 0.1 Gamma unless
+   it empties the deposit. Neither operation is authorized by this document.
+4. KubeTEE watches finalized storage totals. Only their positive growth
+   becomes customer service credit, exactly once, including after restarts and
+   removal/reorg cases, within about **10 finalized blocks**. The submitted
+   amount itself is not an unverified claim endpoint or balance mutation.
+   `credited_usd`, `used_usd` and `remaining_usd` are decimal strings, and
+   `remaining_usd` is the chain-independent **total spendable balance across
+   every funding source** (Gamma, card, USDC, Alpha, TAO, promo credit). Unknown
+   hotkeys return zeros, not 404; the balance endpoint may be public or signed.
+5. The customer signs paid requests using `btauth/1`, with the KubeTEE service
+   hotkey as receiver. The hotkey is the account: no website account, email,
+   mandatory team or `sk-` key is required. Remaining credit and per-call cost
+   are returned as decimal-string metadata only after implementation.
+6. Credit is checked before inference or tools. For Gamma, insufficient
+   credit means HTTP 402 `{"error":"insufficient_balance"}` and no work. If
+   x402 is advertised, a 402 must also include that protocol's price/payee
+   payment requirements. Chain/RPC unavailability is retryable service failure,
+   not a fabricated zero balance.
+
+Under this proposed V1.3 design, KubeTEE never receives a customer's seed,
+mnemonic, private key, Gamma-deposit custody, generic proxy or service-side
+permission to submit their spend. The old `GammaSpend` designated spender and
+`set_gamma_deposit_spender` flow are removed and must not be used. A separately
+inventoried legacy deployment is not revived as V1.3 or described as current by
+this draft.
+
+The target accounting is 1 Gamma = 1 USD service credit. That is the target unit
+conversion, not a claim of enabled pricing or a promise to mint Gamma. Final
+model prices, failure/retry charging and low-balance thresholds remain subject
+to publisher review before any public price card.
+
+## Optional x402 lane
+
+A separate non-Gamma payment lane may accept x402 payments in Base USDC through
+the Coinbase-hosted facilitator. It is another funding source for the V1.3 total
+spendable balance, using the same decimal-string USD accounting. Its receipt and
+optional burn route are separately reviewed operations, not automatically enabled. KubeTEE does not hold a customer's EVM signing key
+or arbitrarily debit their wallet.
+Exact asset, network, amount, recipient, expiry and duplicate-payment nonce are
+verified/settled under the approved x402 version and tests. Missing payment is
+402; failure cannot be converted into free paid work.
+
+## Optional `sk-` convenience key
+
+After the native hotkey-only path is validated, a publisher may add an optional
+LiteLLM `sk-` key for OpenAI-compatible clients. It must address the same
+hotkey account/credit rather than an independent balance. Raw keys are not
+logged or placed in this document, source, examples or general model context;
+return at most once with `Cache-Control: no-store`. Rotation must preserve the
+identity, credit and spend and requires its own acceptance tests.
+
+No `kubetee-gamma-client`, key-claim helper, or other unpublished executable is
+provided by this draft. Do not follow obsolete challenge, claim, regenerate,
+worker-spend or direct-LiteLLM-budget instructions from older versions.
+
+## Gamma client, wallet and tool boundary
+
+Use a pinned official Bittensor SDK version whose protocol metadata matches the
+approved service implementation. Consult the official current services and
+signed-request documentation/tests; do not generate wallet commands from this
+file. Wallet operations stay in the customer's signer and require explicit
+owner approval per operation. Agents receive service/discovery information, not
+customer private keys.
+
+The existing aggregate MCP endpoint `https://llm.kubetee.ai/mcp` is governed by
+its existing access controls. It is not evidence that Gamma onboarding, a Jobs
+API, unrestricted Firecrawl, or a public wallet helper is enabled. No tool call
+may trigger minting, spend, staking, unstaking, bridging or an account-budget
+mutation outside the verified payment flow.
+
+Streaming metering must never use a buffering post-call streaming iterator.
+Public acceptance includes incremental streaming, replay rejection, finalized
+exactly-once credit, restart/reorg handling and insufficient-balance-before-work
+on the actual public implementation.
+
+## Stop conditions / publication gate
+
+Do not register a service, enable SN90 Gamma, mint or spend for onboarding,
+publish a helper, advertise a test model, or list this guide merely because the
+protocol exists upstream. Each requires separate approval and deploy / chain
+readiness proof.
+
+Before replacing `draft-implementation-in-progress-not-enabled`, a maintainer
+must replace this draft with tested implementation-specific values and verify:
+current chain registration and publishers, service URL and canonical schema,
+signed read-only preflight, bounded customer-approved mint/spend, finalized credit within about 10 finalized blocks,
+credit, hotkey-only signed paid 200, unpaid 402 before work, balance correctness,
+streaming, replay behavior and public read-after-write. The publisher must
+also review customer accounting/warning language and tokenomics consistency.
+
+## Current implementation references
+
+- Upstream services: https://www.bittensor.com/docs/guides/services
+- Upstream signed requests: https://www.bittensor.com/docs/guides/signed-requests
+- Upstream Gamma: https://www.bittensor.com/docs/guides/gamma
+- Gateway schema: https://llm.kubetee.ai/openapi.json
+

@@ -27,6 +27,18 @@
         "replacement_version": {"type": "integer", "minimum": 0}
       }
     },
+    "previous": {
+      "type": "object", "additionalProperties": false,
+      "required": ["version", "not_before", "image_ref", "source_commit", "build_run", "host_data"],
+      "properties": {
+        "version": {"type": "integer", "minimum": 0},
+        "not_before": {"type": "string", "format": "date-time"},
+        "image_ref": {"$ref": "#/$defs/ociReference"},
+        "source_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+        "build_run": {"type": "string", "format": "uri", "pattern": "^https://github.com/KubeTEE-AI/litellm/actions/runs/[0-9]+$"},
+        "host_data": {"$ref": "#/properties/snp/properties/host_data"}
+      }
+    },
     "key_id": {"type": "string", "pattern": "^kubetee-measurements-[A-Za-z0-9_-]+$"},
     "key_url": {"const": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json"},
     "subject": {"const": "litellm-database", "description": "Gateway role/container logical name. sidecar init transports are separate and measured by the same InitData policy."},
@@ -76,12 +88,11 @@
         },
         "report_data": {
           "type": "object", "additionalProperties": false,
-          "required": ["schema", "purpose", "algorithm", "size",
-            "keyset_digest", "nonce"],
+          "required": ["schema", "purpose", "algorithm", "size", "nonce"],
           "properties": {
-            "schema": {"const": "kubetee.attestation.v1"},
-            "purpose": {"const": "kubetee.attestation.v1"},
-            "algorithm": {"const": "sha256-rfc8785-statement-then-32-zero-bytes"},
+            "schema": {"enum": ["kubetee.attestation.v1", "kubetee.attestation.v2"]},
+            "purpose": {"type": "string", "minLength": 1},
+            "algorithm": {"type": "string", "minLength": 1},
             "statement": {"const": "{\"keyset_digest\":\"sha256:<hex>\",\"nonce\":\"<64-hex>\",\"purpose\":\"kubetee.attestation.v1\"}"},
             "size": {"const": 64},
             "keyset_digest": {"const": "sha256-rfc8785-keyset"},
@@ -89,7 +100,34 @@
             "certificate_anchor": {"const": "vcek-amd-snp"},
             "report_versions": {"const": [3, 4, 5]},
             "vlek_supported": {"const": false}
-          }
+          },
+          "allOf": [
+            {
+              "if": {"properties": {"schema": {"const": "kubetee.attestation.v1"}}},
+              "then": {
+                "required": ["keyset_digest"],
+                "properties": {
+                  "purpose": {"const": "kubetee.attestation.v1"},
+                  "algorithm": {"const": "sha256-rfc8785-statement-then-32-zero-bytes"}
+                }
+              }
+            },
+            {
+              "if": {"properties": {"schema": {"const": "kubetee.attestation.v2"}}},
+              "then": {
+                "properties": {
+                  "purpose": {"const": "quote-bound in-guest ECDSA P-256 key possession (v2)"},
+                  "algorithm": {
+                    "enum": [
+                      "hashlib.sha384(v2-tag || framed(pkix) || framed(nonce) || framed(context)) || 16 zero bytes",
+                      "hashlib.sha3_384(v2-tag || framed(pkix) || framed(nonce) || framed(context)) || 16 zero bytes"
+                    ],
+                    "description": "NIST SHA-384 is normative. The sha3_384 spelling is accepted only for compatibility with existing signed records; new records MUST use hashlib.sha384."
+                  }
+                }
+              }
+            }
+          ]
         },
         "report_version": {"type": "integer", "enum": [3, 4, 5]},
         "vmpl": {"const": 0},
@@ -162,7 +200,60 @@
         "nonce_required": {"const": true},
         "fresh_certificate_per_boot": {"const": true},
         "all_replicas_verified": {"const": true},
-        "observed_pod_identities": {"$ref": "#/$defs/observedPods"}
+        "observed_pod_identities": {"$ref": "#/$defs/observedPods"},
+        "machine_identity": {
+          "type": "object", "additionalProperties": false,
+          "required": ["schema", "policy", "active", "revoked", "capture"],
+          "properties": {
+            "schema": {"const": "kubetee.snp-instance-identities/1"},
+            "policy": {"const": "required"},
+            "active": {
+              "type": "array", "minItems": 1,
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["type", "chip_id"],
+                "properties": {
+                  "type": {"const": "amd-sev-snp-chip-id"},
+                  "chip_id": {"$ref": "#/$defs/snpChipId"}
+                }
+              }
+            },
+            "revoked": {
+              "type": "array",
+              "items": {
+                "type": "object", "additionalProperties": false,
+                "required": ["type", "chip_id", "revoked_at", "reason"],
+                "properties": {
+                  "type": {"const": "amd-sev-snp-chip-id"},
+                  "chip_id": {"$ref": "#/$defs/snpChipId"},
+                  "revoked_at": {"type": "string", "format": "date-time"},
+                  "reason": {"type": "string", "minLength": 1}
+                }
+              }
+            },
+            "capture": {
+              "type": "object", "additionalProperties": false,
+              "required": ["captured_at", "source", "report_sha256"],
+              "properties": {
+                "captured_at": {"type": "string", "format": "date-time"},
+                "source": {"const": "authenticated-snp-attestation-report"},
+                "report_sha256": {"$ref": "#/$defs/sha256Name"}
+              }
+            }
+          }
+        },
+        "machine_custody": {
+          "type": "object", "additionalProperties": false,
+          "required": ["custodian", "inventory_ref"],
+          "properties": {
+            "custodian": {"type": "string", "minLength": 1},
+            "inventory_ref": {"type": "string", "format": "uri"}
+          }
+        }
+      },
+      "dependentRequired": {
+        "machine_identity": ["machine_custody"],
+        "machine_custody": ["machine_identity"]
       }
     },
     "signature": {
@@ -178,6 +269,7 @@
   },
   "$defs": {
     "sha256Name": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+    "snpChipId": {"type": "string", "pattern": "^[0-9a-f]{128}$", "description": "Exact 64-byte CHIP_ID from the authenticated AMD SEV-SNP attestation report."},
     "sha384": {"type": "string", "pattern": "^[0-9a-f]{96}$"},
     "ociReference": {"type": "string", "pattern": "^ghcr\\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$"},
     "observedPods": {
