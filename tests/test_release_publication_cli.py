@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+import base64
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import release_measurements  # noqa: E402
+
+SCRIPT = ROOT / "scripts" / "check-release-publication.py"
+PUBLISHER = ROOT / "scripts" / "publish-tee-measurements.py"
+KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+IMAGE = "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.1@sha256:" + "03" * 32
+MEASUREMENT = "01" * 48
+HOST_DATA = "02" * 32
+
+
+def load_module(path, name):
+    spec = importlib.util.spec_from_file_location(name, path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+publisher = load_module(PUBLISHER, "release_cli_test_publisher")
+
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def signed_document():
+    document = release_measurements.add_release_measurement(
+        json.loads((ROOT / "public/.well-known/tee-measurements.json").read_text()),
+        {
+            "image_ref": IMAGE,
+            "measurement": MEASUREMENT,
+            "host_data": HOST_DATA,
+            "measured_at": "2026-12-02T00:00:00Z",
+            "pods": ["test-a", "test-b", "test-c"],
+        },
+    )
+    return publisher.sign_record(
+        document,
+        KEY.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+    )
+
+
+def key_document():
+    der = KEY.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    return {
+        "schema": "kubetee.tee-measurements-signing-key/1",
+        "key_id": "kubetee-measurements-2026-11-25",
+        "spki_der_base64url": b64url(der),
+        "spki_sha256": "sha256:" + hashlib.sha256(der).hexdigest(),
+    }
+
+
+def invoke(tmp_path, document, *args):
+    document_path = tmp_path / "document.json"
+    document_path.write_text(json.dumps(document))
+    key_path = tmp_path / "key.json"
+    key_path.write_text(json.dumps(key_document()))
+    return subprocess.run(
+        [sys.executable, str(SCRIPT), "--document", str(document_path),
+         "--signing-key", str(key_path), *args],
+        capture_output=True, text=True,
+    )
+
+
+def test_exact_three_field_candidate_is_admitted_after_signature_verification(tmp_path):
+    result = invoke(tmp_path, signed_document(), "--image-ref", IMAGE,
+                    "--measurement", MEASUREMENT, "--host-data", HOST_DATA)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert "ADMITTED" in result.stdout
+
+
+def test_unknown_image_or_host_data_is_rejected(tmp_path):
+    for field, value in (
+        ("--image-ref", IMAGE.replace("test.1", "other.1")),
+        ("--host-data", "04" * 32),
+        ("--measurement", "04" * 48),
+    ):
+        result = invoke(tmp_path, signed_document(), "--image-ref", IMAGE,
+                        "--measurement", MEASUREMENT, "--host-data", HOST_DATA,
+                        field, value)
+        assert result.returncode == 1, (field, result.stdout, result.stderr)
+        assert "NOT ADMITTED" in result.stdout
+
+
+def test_image_and_host_data_can_select_the_signed_measurements(tmp_path):
+    result = invoke(tmp_path, signed_document(), "--image-ref", IMAGE,
+                    "--host-data", HOST_DATA)
+    assert result.returncode == 0, result.stdout + result.stderr
+    assert MEASUREMENT in result.stdout
+
+
+def test_a_tampered_allowlist_cannot_admit_even_the_unchanged_candidate(tmp_path):
+    document = signed_document()
+    document["release_measurements"][0]["host_data"] = "05" * 32
+    result = invoke(tmp_path, document, "--image-ref", IMAGE,
+                    "--measurement", MEASUREMENT, "--host-data", HOST_DATA)
+    assert result.returncode == 1
+    assert "signature" in (result.stdout + result.stderr).lower()
+
+
+def test_legacy_v11_current_release_remains_readable(tmp_path):
+    live = json.loads((ROOT / "public/.well-known/tee-measurements.json").read_text())
+    signed_live = publisher.sign_record(
+        live,
+        KEY.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ),
+    )
+    result = invoke(tmp_path, signed_live,
+                    "--image-ref", live["provenance"]["image_ref"],
+                    "--measurement", live["snp"]["launch_measurement"]["sha384"],
+                    "--host-data", live["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"])
+    assert result.returncode == 0, result.stdout + result.stderr
