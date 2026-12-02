@@ -25,3 +25,15 @@ def test_staging_signer_is_separate_from_manual_production_signing():
     document = yaml.safe_load(WORKFLOW.read_text())
     environment = document["jobs"]["measure-sign-publish"]["environment"]
     assert environment == "staging-release-signing"
+
+
+def test_signing_waits_for_pages_before_public_admission():
+    text = WORKFLOW.read_text()
+    assert "actions: write" in text
+    deploy = "gh workflow run deploy.yml --ref main"
+    wait = "gh run watch"
+    readback = "- name: Read back public publication before declaring success"
+    assert deploy in text
+    assert wait in text
+    assert text.index(deploy) < text.index(readback)
+    assert text.index(wait) < text.index(readback)

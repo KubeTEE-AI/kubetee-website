@@ -22,6 +22,7 @@ on:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: measure-release-publication
@@ -98,6 +99,17 @@ jobs:
           git diff --cached --check
           git commit -m "attestation: publish staged release for $CANDIDATE_IMAGE_REF"
           git push origin HEAD:main
+
+      - name: Deploy the signed record through GitHub Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch             --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
 
       - name: Read back public publication before declaring success
         run: |
