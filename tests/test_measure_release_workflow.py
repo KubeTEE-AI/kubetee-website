@@ -15,9 +15,9 @@ def test_external_inputs_cannot_be_overwritten_by_self_references():
             assert value != f"${name}", f"self-referential workflow input {name}"
 
 
-def test_collection_does_not_wait_two_hours_on_persistent_input_or_network_errors():
+def test_measurement_window_covers_the_serial_three_node_rollout():
     text = WORKFLOW.read_text()
-    assert "--deadline-seconds 300" in text
+    assert "--deadline-seconds 1200" in text
     assert "--gap-seconds 5" in text
 
 
