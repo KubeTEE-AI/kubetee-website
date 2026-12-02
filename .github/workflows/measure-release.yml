@@ -1,5 +1,5 @@
 # Measure all staging replicas, then sign and publish the exact release entry.
-# Signing approval is in this repository; Fleet never receives the private key.
+# Signing uses the main-only staging environment; Fleet never receives the key.
 name: measure-release
 
 on:
@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   measure-sign-publish:
-    environment: measurements-signing
+    environment: staging-release-signing
     runs-on: ubuntu-latest
     env:
       CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}

@@ -19,3 +19,9 @@ def test_collection_does_not_wait_two_hours_on_persistent_input_or_network_error
     text = WORKFLOW.read_text()
     assert "--deadline-seconds 300" in text
     assert "--gap-seconds 5" in text
+
+
+def test_staging_signer_is_separate_from_manual_production_signing():
+    document = yaml.safe_load(WORKFLOW.read_text())
+    environment = document["jobs"]["measure-sign-publish"]["environment"]
+    assert environment == "staging-release-signing"
