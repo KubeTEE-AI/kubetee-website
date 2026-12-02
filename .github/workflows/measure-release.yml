@@ -1,0 +1,113 @@
+# Measure all staging replicas, then sign and publish the exact release entry.
+# Signing approval is in this repository; Fleet never receives the private key.
+name: measure-release
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest candidate"
+        required: true
+      host_data:
+        description: "64-hex InitData SHA-384 prefix from Fleet"
+        required: true
+      evidence_host:
+        description: "Staging attestation hostname"
+        required: true
+        default: "staging-llm.kubetee.ai"
+      expected_pods:
+        description: "Required distinct staging pod count"
+        required: true
+        default: "3"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: measure-release-publication
+  cancel-in-progress: false
+
+jobs:
+  measure-sign-publish:
+    environment: measurements-signing
+    runs-on: ubuntu-latest
+    env:
+      CANDIDATE_IMAGE_REF: $CANDIDATE_IMAGE_REF
+      CANDIDATE_HOST_DATA: ${{ inputs.host_data }}
+      EVIDENCE_HOST: ${{ inputs.evidence_host }}
+      EXPECTED_PODS: ${{ inputs.expected_pods }}
+    steps:
+      - name: Check out publisher
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verification dependencies
+        run: python3 -m pip install cbor2 cryptography jsonschema
+
+      - name: Measure all required pods and sign the release entry
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          python3 scripts/measure-release.py \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$CANDIDATE_HOST_DATA" \
+            --evidence-host "$EVIDENCE_HOST" \
+            --expected-pods "$EXPECTED_PODS" \
+            --document public/.well-known/tee-measurements.json
+
+      - name: Validate the complete signed document
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-measurements.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed document validates against schema", schema["title"])
+          PY
+
+      - name: Run collector and admission tests
+        run: |
+          python3 -m pip install pytest
+          python3 -m pytest -q \
+            tests/test_release_measurements.py \
+            tests/test_measure_release.py \
+            tests/test_release_publication_cli.py
+
+      - name: Independently admit the exact candidate from the signed file
+        run: |
+          python3 scripts/check-release-publication.py \
+            --document public/.well-known/tee-measurements.json \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$CANDIDATE_HOST_DATA"
+
+      - name: Commit and publish only the signed record
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-measurements.json
+          git diff --cached --check
+          git commit -m "attestation: publish staged release for $CANDIDATE_IMAGE_REF"
+          git push origin HEAD:main
+
+      - name: Read back public publication before declaring success
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            if python3 scripts/check-release-publication.py \
+              --image-ref "$CANDIDATE_IMAGE_REF" \
+              --host-data "$CANDIDATE_HOST_DATA"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "signed candidate did not become publicly readable in time" >&2
+          exit 1

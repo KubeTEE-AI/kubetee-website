@@ -1,0 +1,71 @@
+# Reusable production admission check. Fleet supplies its exact candidate
+# image reference and InitData-derived host_data; this job refuses a missing
+# entry, stale/malformed document, or invalid publication signature.
+name: check-release-measurements
+
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest candidate"
+        required: true
+        type: string
+      host_data:
+        description: "64-hex InitData SHA-384 prefix"
+        required: true
+        type: string
+      measurement:
+        description: "Optional exact 96-hex launch measurement"
+        required: false
+        type: string
+        default: ""
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        required: true
+        type: string
+      host_data:
+        required: true
+        type: string
+      measurement:
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  admit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the independent verifier
+        uses: actions/checkout@v4
+        with:
+          repository: KubeTEE-AI/kubetee-website
+          ref: main
+          path: publisher
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install signature verification dependency
+        run: python3 -m pip install cbor2 cryptography
+
+      - name: Require an exact signed release entry
+        env:
+          IMAGE_REF: ${{ inputs.image_ref }}
+          HOST_DATA: ${{ inputs.host_data }}
+          MEASUREMENT: ${{ inputs.measurement }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          if [ -n "$MEASUREMENT" ]; then
+            EXTRA=(--measurement "$MEASUREMENT")
+          fi
+          python3 publisher/scripts/check-release-publication.py \
+            --image-ref "$IMAGE_REF" \
+            --host-data "$HOST_DATA" \
+            "${EXTRA[@]}"
