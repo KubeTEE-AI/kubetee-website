@@ -32,7 +32,7 @@ jobs:
     environment: measurements-signing
     runs-on: ubuntu-latest
     env:
-      CANDIDATE_IMAGE_REF: $CANDIDATE_IMAGE_REF
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
       CANDIDATE_HOST_DATA: ${{ inputs.host_data }}
       EVIDENCE_HOST: ${{ inputs.evidence_host }}
       EXPECTED_PODS: ${{ inputs.expected_pods }}
@@ -59,6 +59,7 @@ jobs:
             --host-data "$CANDIDATE_HOST_DATA" \
             --evidence-host "$EVIDENCE_HOST" \
             --expected-pods "$EXPECTED_PODS" \
+            --deadline-seconds 300 --gap-seconds 5 \
             --document public/.well-known/tee-measurements.json
 
       - name: Validate the complete signed document
