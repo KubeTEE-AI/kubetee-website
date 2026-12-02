@@ -59,7 +59,7 @@ jobs:
             --host-data "$CANDIDATE_HOST_DATA" \
             --evidence-host "$EVIDENCE_HOST" \
             --expected-pods "$EXPECTED_PODS" \
-            --deadline-seconds 300 --gap-seconds 5 \
+            --deadline-seconds 1200 --gap-seconds 5 \
             --document public/.well-known/tee-measurements.json
 
       - name: Validate the complete signed document
