@@ -206,8 +206,8 @@ The key is returned once. This block writes it straight to a private
 directory and prints only the key name:
 
 ```bash
-KEYDIR="$HOME/.kubetee-onboarding"
-mkdir -m 700 -p "$KEYDIR"
+KEYDIR="$HOME/.config/kubetee-onboarding"
+mkdir -p "$HOME/.config" && mkdir -m 700 -p "$KEYDIR"
 umask 077
 btcli --network finney service call --netuid 90 generate-key \
   --key-alias <KEY_NAME> -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/out.json"
