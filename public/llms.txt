@@ -46,7 +46,8 @@ skill are documentation, not a trust root.
 
 ## Rules for agents
 
-- Mint and spend only with the user's explicit approval of each amount.
+- Ask the user how much credit they want, in US dollars, then mint and spend
+  only with their explicit approval of each amount.
 - Never print or store a seed phrase, private key or `sk-` value in chat,
   logs, prompts or committed files.
 - Use model ids exactly as listed by the service (for example
