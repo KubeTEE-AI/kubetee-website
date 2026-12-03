@@ -43,6 +43,10 @@ class LlmsTxtTest(unittest.TestCase):
         ):
             self.assertIn(needle, self.doc)
 
+    def test_names_the_mcp_gateway_and_the_skills_hub(self):
+        self.assertIn("https://llm.kubetee.ai/mcp", self.doc)
+        self.assertIn("https://llm.kubetee.ai/skill-hub/skills", self.doc)
+
     def test_no_secrets(self):
         for pattern in SECRET_PATTERNS:
             self.assertIsNone(re.search(pattern, self.doc))
@@ -130,6 +134,26 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('"url": "https://llm.kubetee.ai/mcp"', block)
         self.assertIn("hermes $P mcp test kubetee", block)
         self.assertNotIn("--auth header", self.doc)
+
+    def test_hermes_setup_always_includes_mcp_and_skills(self):
+        self.assertIn("Do all four parts", self.doc)
+        hermes = self.doc.split("### Hermes Agent", 1)[1].split("### Other agents", 1)[0]
+        self.assertIn("### MCP tools (Hermes)", hermes)
+        self.assertIn("### KubeTEE skills (Hermes)", hermes)
+        self.assertNotRegex(hermes, r"hermes[^\n]*--force")
+
+    def test_hub_skills_install_is_authenticated_and_digest_checked(self):
+        block = next(b for b in self.blocks if "skill-hub/skills" in b and "python3" in b)
+        self.assertIn('ENV_FILE="$(hermes $P config env-path)"', block)
+        self.assertIn('"Authorization": "Bearer " + key', block)
+        self.assertIn("KUBETEE_API_KEY=", block)
+        self.assertIn('headers.get("ETag"', block)
+        self.assertIn("hashlib.sha256", block)
+        self.assertIn('"skills", "kubetee"', block)
+        self.assertIn("redirect_request", block)
+        self.assertNotRegex(block, r"print\([^)]*\bkey\b")
+        self.assertNotIn("extractall", block)
+        self.assertIn("hermes $P skills list", self.doc)
 
     def test_key_management_uses_token_not_value(self):
         for op in ("rename-key", "block-key", "unblock-key", "delete-key"):

@@ -10,8 +10,9 @@
 - [Onboarding skill](https://kubetee.ai/SKILL.md): the step-by-step procedure
   for an AI agent. It checks the tools and the on-chain service, creates or
   assigns a dedicated wallet, deposits gamma with the user's approval of each
-  amount, creates an `sk-` key, configures Hermes Agent or any OpenAI- or
-  Anthropic-compatible agent, and manages keys and credit.
+  amount, creates an `sk-` key, configures Hermes Agent (provider, MCP tools
+  and KubeTEE skills) or any OpenAI- or Anthropic-compatible agent, and
+  manages keys and credit.
 
 To onboard, tell your agent: "Fetch https://kubetee.ai/SKILL.md and follow it."
 Hermes Agent can also install it as a skill:
@@ -22,6 +23,7 @@ Hermes Agent can also install it as a skill:
 - OpenAI-compatible API: https://llm.kubetee.ai/v1
 - Anthropic Messages API: https://llm.kubetee.ai/v1/messages (currently the `moonshotai/*` models)
 - MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; Firecrawl, DeepWiki, Hugging Face, Desearch, Taostats)
+- Skills Hub: https://llm.kubetee.ai/skill-hub/skills (same `sk-` key; Agent Skills for customers, installed by the onboarding skill)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json
 - API schema: https://llm.kubetee.ai/gamma/openapi.json
 - Balance (hotkey-signed): https://llm.kubetee.ai/gamma/balance
