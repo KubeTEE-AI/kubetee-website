@@ -370,6 +370,23 @@ profile (for example Nous Portal, Anthropic or xAI): a new profile can still
 read the default profile's OAuth logins. Tell the user the profile is
 provider-restricted, not sealed, and show them `hermes $P auth list`.
 
+### MCP tools (Hermes)
+
+The same key reaches KubeTEE's MCP gateway: Firecrawl (web search, scrape,
+crawl), DeepWiki, Hugging Face, Desearch and Taostats. Tool calls are charged
+to the same credit; Taostats costs $0.01 a call and Desearch what its upstream
+reports, the others nothing. Add it with the key read from the profile's
+`.env` (`${KUBETEE_API_KEY}` is resolved by Hermes, never written into the
+config):
+
+```bash
+hermes $P config set mcp_servers.kubetee '{"url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer ${KUBETEE_API_KEY}"}}'
+hermes $P mcp test kubetee
+```
+
+`mcp test` must connect and list the tools. Restart any running Hermes
+session of this profile so it loads them.
+
 ### Other agents
 
 Store the key from `$KEYDIR/key` in the agent's own secret store or

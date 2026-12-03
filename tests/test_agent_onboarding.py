@@ -124,6 +124,13 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("config env-path", self.doc)
         self.assertNotIn("config.yaml", "".join(self.blocks))
 
+    def test_mcp_uses_the_env_placeholder(self):
+        block = next(b for b in self.blocks if "mcp_servers.kubetee" in b)
+        self.assertIn('"Authorization": "Bearer ${KUBETEE_API_KEY}"', block)
+        self.assertIn('"url": "https://llm.kubetee.ai/mcp"', block)
+        self.assertIn("hermes $P mcp test kubetee", block)
+        self.assertNotIn("--auth header", self.doc)
+
     def test_key_management_uses_token_not_value(self):
         for op in ("rename-key", "block-key", "unblock-key", "delete-key"):
             self.assertRegex(self.doc, op + r" --key <TOKEN>")
