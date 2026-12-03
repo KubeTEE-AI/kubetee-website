@@ -1,0 +1,296 @@
+"""Promote a verified production release to the document's current record.
+
+The top-level record of ``tee-measurements.json`` (``provenance``, ``snp``,
+``attestation``, ``not_before``) names the release that production serves, and
+``previous`` names the one before it. ``release_measurements`` is the
+allowlist; this module never adds to it and never removes from it, so neither
+the new current nor the new previous entry can be evicted by a promotion.
+
+A promotion is allowed only when:
+
+* the exact (image_ref, measurement, host_data) tuple is already an entry of
+  the signature-verified document (directly measured or derived);
+* every expected production pod was observed through an AMD-authenticated
+  report carrying the candidate host_data and one launch measurement;
+* that launch measurement equals the one the current record already names.
+  A changed launch measurement means changed guest launch inputs (vCPUs,
+  kernel command line, firmware, Kata assets), and the ``snp.guest`` and
+  ``snp.launch_measurement`` descriptions must then be rewritten by hand;
+* no observed CHIP_ID is listed as revoked;
+* the provenance comes from the image's verified SLSA attestation.
+
+Pure functions, no I/O. Every refusal raises ``ValueError`` before any
+document is produced, so a refused request leaves nothing to sign.
+"""
+
+from __future__ import annotations
+
+import base64
+from copy import deepcopy
+import json
+import re
+from typing import Any
+
+import release_measurements
+
+DOCUMENT_URL = "https://kubetee.ai/.well-known/tee-measurements.json"
+FLEET_BLOB = "https://github.com/pamanseau/fleet-kubetee/blob"
+SOURCE_REPOSITORY = "https://github.com/KubeTEE-AI/litellm"
+IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
+BASE_REPOSITORY = "ghcr.io/berriai/litellm-database"
+EVIDENCE_HOST = "llm.kubetee.ai"
+
+_HEX40 = re.compile(r"[0-9a-f]{40}")
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_HEX96 = re.compile(r"[0-9a-f]{96}")
+_HEX128 = re.compile(r"[0-9a-f]{128}")
+_POD = re.compile(r"[0-9a-z][0-9a-z.-]+")
+_BUILD_RUN = re.compile(r"https://github\.com/KubeTEE-AI/litellm/actions/runs/[1-9][0-9]*")
+_CONFIG_SOURCE = re.compile(r"git\+https://github\.com/KubeTEE-AI/litellm@([0-9a-f]{40})")
+_DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+
+
+def _require(pattern: re.Pattern[str], value: Any, name: str) -> str:
+    if not isinstance(value, str) or pattern.fullmatch(value) is None:
+        raise ValueError(f"{name} is malformed")
+    return value
+
+
+def _split_image_ref(image_ref: Any) -> tuple[str, str]:
+    if (
+        not isinstance(image_ref, str)
+        or release_measurements._IMAGE_REF.fullmatch(image_ref) is None
+    ):
+        raise ValueError("image_ref must contain the full LiteLLM tag and digest")
+    tag, digest = image_ref.split(":", 1)[1].split("@", 1)
+    return tag, digest
+
+
+def provenance_from_attestations(envelopes: list[dict[str, Any]], *, image_ref: str) -> dict[str, str]:
+    """Return build_run, source_commit and base_image from SLSA provenance.
+
+    ``envelopes`` are the DSSE envelopes printed by ``cosign verify-attestation
+    --type slsaprovenance`` after it verified them against the kubetee-prod
+    build identity. Every verified statement must name the exact image digest
+    and tag and agree on one build; anything else is refused.
+    """
+    tag, digest = _split_image_ref(image_ref)
+    if not isinstance(envelopes, list) or not envelopes:
+        raise ValueError("no verified SLSA provenance attestation")
+    found = set()
+    for envelope in envelopes:
+        if not isinstance(envelope, dict) or envelope.get("payloadType") != "application/vnd.in-toto+json":
+            raise ValueError("attestation is not an in-toto DSSE envelope")
+        try:
+            statement = json.loads(base64.b64decode(envelope["payload"], validate=True))
+            subjects = statement["subject"]
+            predicate = statement["predicate"]
+            builder = predicate["builder"]["id"]
+            source = predicate["invocation"]["configSource"]["uri"]
+            parameters = predicate["invocation"]["parameters"]
+        except (KeyError, TypeError, ValueError) as exc:
+            raise ValueError(f"attestation statement is malformed: {exc}") from exc
+        if statement.get("predicateType") != "https://slsa.dev/provenance/v0.2":
+            raise ValueError("attestation is not SLSA provenance v0.2")
+        if predicate.get("buildType") != "kubetee-litellm-overlay/v1":
+            raise ValueError("attestation names an unexpected build type")
+        if subjects != [{"name": IMAGE_REPOSITORY, "digest": {"sha256": digest.split(":", 1)[1]}}]:
+            raise ValueError("attestation subject is not the exact candidate digest")
+        if parameters.get("tag") != tag:
+            raise ValueError("attestation names another image tag")
+        _require(_BUILD_RUN, builder, "builder id")
+        match = _CONFIG_SOURCE.fullmatch(source) if isinstance(source, str) else None
+        if match is None:
+            raise ValueError("attestation configSource is not a KubeTEE-AI/litellm commit")
+        base_digest = _require(_DIGEST, parameters.get("baseDigest"), "baseDigest")
+        found.add((builder, match.group(1), f"{BASE_REPOSITORY}@{base_digest}"))
+    if len(found) != 1:
+        raise ValueError("verified attestations disagree about the build")
+    build_run, source_commit, base_image = found.pop()
+    return {"build_run": build_run, "source_commit": source_commit, "base_image": base_image}
+
+
+def _current_identity(document: dict[str, Any]) -> tuple[str, str, str]:
+    try:
+        return (
+            document["provenance"]["image_ref"],
+            document["snp"]["launch_measurement"]["sha384"],
+            document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+        )
+    except (KeyError, TypeError) as exc:
+        raise ValueError("document has no complete current production record") from exc
+
+
+def is_current(document: dict[str, Any], *, image_ref: str, host_data: str) -> bool:
+    """Return whether the current record already names this exact release."""
+    current_image, _, current_host_data = _current_identity(document)
+    return current_image == image_ref and current_host_data == host_data
+
+
+def _validate_observations(
+    observations: Any, *, host_data: str, expected_pods: int, revoked: set[str]
+) -> tuple[str, list[dict[str, str]]]:
+    if not isinstance(expected_pods, int) or isinstance(expected_pods, bool) or expected_pods < 1:
+        raise ValueError("expected_pods must be positive")
+    if not isinstance(observations, list):
+        raise ValueError("observations must be a list")
+    by_pod: dict[str, dict[str, str]] = {}
+    for observation in observations:
+        if not isinstance(observation, dict) or set(observation) != {
+            "pod", "chip_id", "measurement", "host_data", "report_sha256", "verified_at",
+        }:
+            raise ValueError("observation has an unexpected shape")
+        pod = _require(_POD, observation["pod"], "pod")
+        _require(_HEX128, observation["chip_id"], "chip_id")
+        _require(_HEX96, observation["measurement"], "measurement")
+        _require(_HEX64, observation["report_sha256"], "report_sha256")
+        release_measurements._parse_rfc3339(observation["verified_at"])
+        if observation["host_data"] != host_data:
+            raise ValueError(f"pod {pod} serves host_data {observation['host_data']}, not the candidate")
+        if observation["chip_id"] in revoked:
+            raise ValueError(f"pod {pod} runs on a revoked CHIP_ID")
+        known = by_pod.get(pod)
+        if known is not None and (
+            known["measurement"] != observation["measurement"]
+            or known["chip_id"] != observation["chip_id"]
+        ):
+            raise ValueError(f"pod {pod} reported two identities")
+        by_pod[pod] = dict(observation)
+    if len(by_pod) != expected_pods:
+        raise ValueError(f"expected {expected_pods} distinct production pods, observed {sorted(by_pod)}")
+    measurements = {observation["measurement"] for observation in by_pod.values()}
+    if len(measurements) != 1:
+        raise ValueError("production pods report more than one launch measurement")
+    return measurements.pop(), [by_pod[pod] for pod in sorted(by_pod)]
+
+
+def promote(
+    document: dict[str, Any],
+    *,
+    image_ref: Any,
+    host_data: Any,
+    host_data_sha384: Any,
+    compressed_blob_sha256: Any,
+    fleet_commit: Any,
+    provenance: dict[str, str],
+    observations: Any,
+    expected_pods: int = 3,
+) -> dict[str, Any]:
+    """Return the unsigned next revision with the candidate as current.
+
+    ``document`` must already be signature-verified by the caller. The
+    previous current record becomes ``previous``; ``release_measurements`` is
+    kept byte for byte.
+    """
+    tag, digest = _split_image_ref(image_ref)
+    _require(_HEX64, host_data, "host_data")
+    _require(_HEX96, host_data_sha384, "host_data_sha384")
+    if host_data_sha384[:64] != host_data:
+        raise ValueError("host_data is not the 32-byte prefix of the InitData SHA-384")
+    _require(_HEX64, compressed_blob_sha256, "compressed_blob_sha256")
+    _require(_HEX40, fleet_commit, "fleet_commit")
+    if not isinstance(provenance, dict) or set(provenance) != {"build_run", "source_commit", "base_image"}:
+        raise ValueError("provenance must name build_run, source_commit and base_image")
+    _require(_BUILD_RUN, provenance["build_run"], "build_run")
+    _require(_HEX40, provenance["source_commit"], "source_commit")
+    if (
+        not isinstance(provenance["base_image"], str)
+        or not provenance["base_image"].startswith(BASE_REPOSITORY + "@")
+        or _DIGEST.fullmatch(provenance["base_image"].split("@", 1)[1]) is None
+    ):
+        raise ValueError("base_image is malformed")
+
+    version = document.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise ValueError("document has no positive version")
+    current_image, current_measurement, current_host_data = _current_identity(document)
+    if current_image == image_ref and current_host_data == host_data:
+        raise ValueError("the candidate is already the current production record")
+    entries = release_measurements.accepted_release_entries(document)
+    attestation = document.get("attestation")
+    if not isinstance(attestation, dict) or not isinstance(attestation.get("machine_identity"), dict):
+        raise ValueError("document has no machine identity record")
+    revoked = {
+        entry["chip_id"] for entry in attestation["machine_identity"].get("revoked", [])
+        if isinstance(entry, dict) and isinstance(entry.get("chip_id"), str)
+    }
+    measurement, pods = _validate_observations(
+        observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
+    )
+    if measurement != current_measurement:
+        raise ValueError(
+            f"launch measurement changed from {current_measurement} to {measurement}: "
+            "the snp.guest and snp.launch_measurement descriptions need a reviewed update"
+        )
+    if not release_measurements.release_is_admitted(
+        document, image_ref=image_ref, measurement=measurement, host_data=host_data,
+    ):
+        raise ValueError("the candidate tuple is not an entry of the signed document")
+
+    old = deepcopy(document)
+    updated = deepcopy(document)
+    updated.pop("signature", None)
+    updated["previous"] = {
+        "version": version,
+        "not_before": old["not_before"],
+        "image_ref": current_image,
+        "source_commit": old["provenance"]["source_commit"],
+        "build_run": old["provenance"]["build_run"],
+        "host_data": {
+            "sha384_uncompressed_initdata_toml": old["snp"]["host_data"]["sha384_uncompressed_initdata_toml"],
+            "sha384_uncompressed_initdata_toml_prefix32": current_host_data,
+        },
+    }
+    provenance_record = updated["provenance"]
+    provenance_record["source_commit"] = provenance["source_commit"]
+    provenance_record["base_image"] = provenance["base_image"]
+    provenance_record["image_ref"] = image_ref
+    provenance_record["amd64_manifest_digest"] = digest
+    provenance_record["build_run"] = provenance["build_run"]
+    provenance_record["cosign_bundle"] = provenance["build_run"] + "/artifacts"
+
+    snp = updated["snp"]
+    snp["host_data"]["sha384_uncompressed_initdata_toml"] = "sha384:" + host_data_sha384
+    snp["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = host_data
+    snp["host_data"]["compressed_blob_sha256"] = "sha256:" + compressed_blob_sha256
+    snp["images"] = {"litellm": image_ref, "fetch-secrets": image_ref}
+    snp["guest"]["agent_policy_ref"] = (
+        f"{FLEET_BLOB}/{fleet_commit}/"
+        f"{release_measurements.PRODUCTION_INITDATA_PATH}"
+    )
+
+    chips = sorted({pod["chip_id"] for pod in pods})
+    latest = max(pods, key=lambda pod: (release_measurements._parse_rfc3339(pod["verified_at"]), pod["pod"]))
+    identity = updated["attestation"]["machine_identity"]
+    identity["active"] = [{"type": "amd-sev-snp-chip-id", "chip_id": chip} for chip in chips]
+    identity["capture"] = {
+        "captured_at": latest["verified_at"],
+        "source": "authenticated-snp-attestation-report",
+        "report_sha256": "sha256:" + latest["report_sha256"],
+    }
+    updated["attestation"]["observed_pod_identities"] = {
+        pod["pod"]: {
+            "verified_at": pod["verified_at"],
+            "reference": f"{DOCUMENT_URL}#attestation.machine_identity.active.{chips.index(pod['chip_id'])}",
+            "signature_checked": True,
+        }
+        for pod in pods
+    }
+    updated["attestation"]["all_replicas_verified"] = True
+    updated["not_before"] = min(
+        (pod["verified_at"] for pod in pods), key=release_measurements._parse_rfc3339,
+    )
+    updated["version"] = version + 1
+
+    # Retention is untouched: the array is the same, and both the new current
+    # and the new previous identity are protected from later eviction.
+    if release_measurements.accepted_release_entries(updated) != entries:
+        raise ValueError("promotion must not change release_measurements")
+    new_identity = _current_identity(updated)
+    if not any(release_measurements._release_identity(entry) == new_identity for entry in entries):
+        raise ValueError("the new current record has no allowlist entry")
+    for entry in entries:
+        if release_measurements._is_protected_production_entry(entry, old) and entry["image_ref"] == current_image:
+            if not release_measurements._is_protected_production_entry(entry, updated):
+                raise ValueError("promotion would leave the old production entry unprotected")
+    return updated

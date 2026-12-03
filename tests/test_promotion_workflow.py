@@ -1,0 +1,100 @@
+"""Workflow contract for promoting a verified release to the current record."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import yaml
+
+WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/promote-production-release.yml"
+COSIGN_INSTALLER = "sigstore/cosign-installer@faadad0cce49287aee09b3a48701e75088a2c6ad"
+IDENTITY = "https://github.com/KubeTEE-AI/litellm/.github/workflows/build-litellm-overlay.yaml@refs/heads/kubetee-prod"
+
+
+def load():
+    return yaml.safe_load(WORKFLOW.read_text())
+
+
+def assert_no_self_references(environment):
+    for name, value in environment.items():
+        assert value not in (f"${name}", f"${{{name}}}", f'"${name}"'), name
+
+
+def test_inputs_are_bound_once_into_job_variables_and_never_expanded_in_scripts():
+    document = load()
+    assert document["run-name"] == "promote-production-release ${{ inputs.request_id }}"
+    triggers = document.get("on", document.get(True))
+    assert set(triggers) == {"workflow_dispatch"}
+    recompute = document["jobs"]["recompute"]["env"]
+    promote = document["jobs"]["promote"]["env"]
+    assert recompute["CANDIDATE_IMAGE_REF"] == "${{ inputs.image_ref }}"
+    assert recompute["REQUESTED_HOST_DATA"] == "${{ inputs.host_data }}"
+    assert recompute["FLEET_COMMIT"] == "${{ inputs.fleet_commit }}"
+    assert document["jobs"]["provenance"]["env"]["CANDIDATE_IMAGE_REF"] == "${{ inputs.image_ref }}"
+    assert promote["RECOMPUTED_HOST_DATA"] == "${{ needs.recompute.outputs.host_data }}"
+    assert promote["BUILD_RUN"] == "${{ needs.provenance.outputs.build_run }}"
+    for environment in (recompute, promote, document["jobs"]["provenance"]["env"]):
+        assert_no_self_references(environment)
+    for job in document["jobs"].values():
+        for step in job["steps"]:
+            assert "${{ inputs." not in step.get("run", ""), step.get("name")
+            assert "${{ needs." not in step.get("run", ""), step.get("name")
+    text = WORKFLOW.read_text()
+    assert '--image-ref "$CANDIDATE_IMAGE_REF"' in text
+    assert '--host-data "$RECOMPUTED_HOST_DATA"' in text
+
+
+def test_only_the_promote_step_sees_the_signing_key_and_it_is_the_staging_signer():
+    document = load()
+    jobs = document["jobs"]
+    assert jobs["recompute"]["environment"] == "fleet-kubetee-read"
+    assert jobs["recompute"]["permissions"] == {"contents": "read"}
+    assert "environment" not in jobs["provenance"]
+    assert jobs["provenance"]["permissions"] == {"contents": "read"}
+    assert "secrets." not in yaml.safe_dump(jobs["provenance"])
+    promote = jobs["promote"]
+    assert promote["environment"] == "staging-release-signing"
+    assert promote["needs"] == ["recompute", "provenance"]
+    assert promote["concurrency"]["group"] == "measure-release-publication"
+    keyed = [step["name"] for step in promote["steps"] if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
+    assert keyed == ["Authenticate every production replica, promote and sign"]
+    assert "measurements-signing" not in WORKFLOW.read_text().replace("staging-release-signing", "")
+    for name in ("recompute", "provenance"):
+        assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(jobs[name])
+    assert "FLEET_KUBETEE_READ_DEPLOY_KEY" not in yaml.safe_dump(promote)
+
+
+def test_provenance_is_cosign_verified_against_the_kubetee_prod_identity():
+    text = WORKFLOW.read_text()
+    steps = load()["jobs"]["provenance"]["steps"]
+    installer = next(step for step in steps if "cosign-installer" in step.get("uses", ""))
+    assert installer["uses"] == COSIGN_INSTALLER
+    run = "\n".join(step.get("run", "") for step in steps)
+    assert "cosign verify-attestation --type slsaprovenance" in run
+    assert run.count(f'--certificate-identity "{IDENTITY}"') == 2
+    assert run.count("--certificate-github-workflow-trigger push") == 2
+    assert run.count("--certificate-github-workflow-ref refs/heads/kubetee-prod") == 2
+    assert '--certificate-github-workflow-sha "$SOURCE_COMMIT"' in run
+    assert "attested-provenance.py" in run
+    assert "certificate-identity-regexp" not in text
+
+
+def test_the_fleet_tree_is_read_at_a_main_commit_in_deployed_mode():
+    steps = load()["jobs"]["recompute"]["steps"]
+    fleet = next(step for step in steps if step.get("with", {}).get("repository") == "pamanseau/fleet-kubetee")
+    assert fleet["with"]["ref"] == "main"
+    assert fleet["with"]["persist-credentials"] is False
+    run = "\n".join(step.get("run", "") for step in steps)
+    assert 'test "$GITHUB_REF" = "refs/heads/main"' in run
+    assert "python3 -S publisher/scripts/recompute-production-host-data.py" in run
+    assert "--deployed" in run
+    assert "git push" not in run
+
+
+def test_publication_reads_back_the_current_record_after_pages():
+    text = WORKFLOW.read_text()
+    deploy = "gh workflow run deploy.yml --ref main"
+    readback = "- name: Read back public publication before declaring success"
+    assert text.index(deploy) < text.index(readback)
+    assert text.count("--require-current") == 2
+    assert "continue-on-error" not in text
+    assert "derive-production-release.py" not in text and "measure-release.py" not in text

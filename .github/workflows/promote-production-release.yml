@@ -1,0 +1,292 @@
+# Make a verified production LiteLLM release the document's current record.
+#
+# Fleet's litellm-release chain dispatches this after verify-release proved
+# that every production replica serves the exact signed tuple. Three jobs:
+#   (a) `recompute` (environment fleet-kubetee-read, read-only Fleet deploy key,
+#       no signing key) reads the production InitData at a pamanseau/fleet-kubetee
+#       commit on main that ALREADY pins the candidate, and computes host_data,
+#       the full InitData SHA-384 and the compressed blob SHA-256 itself;
+#   (b) `provenance` (no environment, no secret) verifies the image's cosign
+#       signature and SLSA provenance against the kubetee-prod build identity
+#       and reads build run, source commit and base image from the attestation;
+#   (c) `promote` (staging-release-signing) authenticates fresh evidence from
+#       every production replica, moves the old current record to `previous`,
+#       re-signs with the existing signer and publishes like measure-release.
+# `release_measurements` is never changed, so neither current nor previous can
+# be evicted. An exact release that is already current is not re-signed.
+name: promote-production-release
+run-name: promote-production-release ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest that production serves"
+        required: true
+      host_data:
+        description: "64-hex production host_data that every replica reported"
+        required: true
+      fleet_commit:
+        description: "40-hex pamanseau/fleet-kubetee commit on main that pins image_ref"
+        required: true
+      request_id:
+        description: "Caller correlation id, shown in the run name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  recompute:
+    # Holds only the read-only Fleet deploy key, never the signing key.
+    environment: fleet-kubetee-read
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      host_data: ${{ steps.recompute.outputs.host_data }}
+      host_data_sha384: ${{ steps.recompute.outputs.host_data_sha384 }}
+      compressed_blob_sha256: ${{ steps.recompute.outputs.compressed_blob_sha256 }}
+      fleet_commit: ${{ steps.recompute.outputs.fleet_commit }}
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      REQUESTED_HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Refuse any ref but main and malformed inputs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$FLEET_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REQUESTED_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$CANDIDATE_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+
+      - name: Check out the recomputation code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: publisher
+          persist-credentials: false
+
+      - name: Check out Fleet main read-only
+        uses: actions/checkout@v4
+        with:
+          repository: pamanseau/fleet-kubetee
+          ref: main
+          fetch-depth: 0
+          path: fleet
+          ssh-key: ${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Read the deployed production identity at the Fleet commit
+        id: recompute
+        run: |
+          set -euo pipefail
+          python3 -S publisher/scripts/recompute-production-host-data.py \
+            --deployed \
+            --fleet-dir fleet \
+            --main-ref refs/remotes/origin/main \
+            --fleet-commit "$FLEET_COMMIT" \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$REQUESTED_HOST_DATA" \
+            --github-output "$GITHUB_OUTPUT"
+
+  provenance:
+    # Public registry and transparency log reads only: no environment, no secret.
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      build_run: ${{ steps.provenance.outputs.build_run }}
+      source_commit: ${{ steps.provenance.outputs.source_commit }}
+      base_image: ${{ steps.provenance.outputs.base_image }}
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+    steps:
+      - name: Check out the provenance reader
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Cosign
+        uses: sigstore/cosign-installer@faadad0cce49287aee09b3a48701e75088a2c6ad # v4.0.0
+        with:
+          cosign-release: v3.1.6
+
+      - name: Verify the kubetee-prod SLSA provenance of the exact digest
+        id: provenance
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@(sha256:[0-9a-f]{64})$ ]]
+          DIGEST_REF="ghcr.io/kubetee-ai/litellm-database@${BASH_REMATCH[1]}"
+          cosign verify-attestation --type slsaprovenance \
+            --certificate-identity "https://github.com/KubeTEE-AI/litellm/.github/workflows/build-litellm-overlay.yaml@refs/heads/kubetee-prod" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-trigger push \
+            --certificate-github-workflow-ref refs/heads/kubetee-prod \
+            "$DIGEST_REF" > "$RUNNER_TEMP/attestations.jsonl"
+          python3 -S scripts/attested-provenance.py \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --attestations "$RUNNER_TEMP/attestations.jsonl" \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: Bind the image signature to the attested source commit
+        env:
+          SOURCE_COMMIT: ${{ steps.provenance.outputs.source_commit }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$CANDIDATE_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@(sha256:[0-9a-f]{64})$ ]]
+          cosign verify \
+            --certificate-identity "https://github.com/KubeTEE-AI/litellm/.github/workflows/build-litellm-overlay.yaml@refs/heads/kubetee-prod" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            --certificate-github-workflow-trigger push \
+            --certificate-github-workflow-ref refs/heads/kubetee-prod \
+            --certificate-github-workflow-sha "$SOURCE_COMMIT" \
+            "ghcr.io/kubetee-ai/litellm-database@${BASH_REMATCH[1]}" > /dev/null
+
+  promote:
+    needs: [recompute, provenance]
+    environment: staging-release-signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: measure-release-publication
+      cancel-in-progress: false
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      REQUESTED_HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      RECOMPUTED_HOST_DATA: ${{ needs.recompute.outputs.host_data }}
+      RECOMPUTED_HOST_DATA_SHA384: ${{ needs.recompute.outputs.host_data_sha384 }}
+      RECOMPUTED_BLOB_SHA256: ${{ needs.recompute.outputs.compressed_blob_sha256 }}
+      RECOMPUTED_FLEET_COMMIT: ${{ needs.recompute.outputs.fleet_commit }}
+      BUILD_RUN: ${{ needs.provenance.outputs.build_run }}
+      SOURCE_COMMIT: ${{ needs.provenance.outputs.source_commit }}
+      BASE_IMAGE: ${{ needs.provenance.outputs.base_image }}
+    steps:
+      - name: Refuse a recomputation of another release
+        run: |
+          set -euo pipefail
+          test "$RECOMPUTED_HOST_DATA" = "$REQUESTED_HOST_DATA"
+          test "$RECOMPUTED_FLEET_COMMIT" = "$FLEET_COMMIT"
+
+      - name: Check out publisher
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verification dependencies
+        run: python3 -m pip install cbor2 cryptography jsonschema pytest pyyaml
+
+      - name: Run admission and promotion tests
+        run: |
+          python3 -m pytest -q \
+            tests/test_release_measurements.py \
+            tests/test_production_promotion.py \
+            tests/test_release_publication_cli.py
+
+      - name: Authenticate every production replica, promote and sign
+        id: promote
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/promote-production-release.py \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$RECOMPUTED_HOST_DATA" \
+            --host-data-sha384 "$RECOMPUTED_HOST_DATA_SHA384" \
+            --compressed-blob-sha256 "$RECOMPUTED_BLOB_SHA256" \
+            --fleet-commit "$RECOMPUTED_FLEET_COMMIT" \
+            --build-run "$BUILD_RUN" \
+            --source-commit "$SOURCE_COMMIT" \
+            --base-image "$BASE_IMAGE" \
+            --expected-pods 3 \
+            --deadline-seconds 600 \
+            --document public/.well-known/tee-measurements.json \
+            --result-file "$RUNNER_TEMP/promote-result.json"
+          ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/promote-result.json")
+          case "$ACTION" in
+            promote|already-current) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected promotion action $ACTION" >&2; exit 1 ;;
+          esac
+
+      - name: Validate the complete signed document
+        if: steps.promote.outputs.action == 'promote'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-measurements.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed document validates against schema", schema["title"])
+          PY
+
+      - name: Independently admit the new current record from the signed file
+        if: steps.promote.outputs.action == 'promote'
+        run: |
+          python3 scripts/check-release-publication.py \
+            --document public/.well-known/tee-measurements.json \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$RECOMPUTED_HOST_DATA" \
+            --require-current
+
+      - name: Commit and publish only the signed record
+        if: steps.promote.outputs.action == 'promote'
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-measurements.json
+          git diff --cached --check
+          git commit -m "attestation: promote production current record to $CANDIDATE_IMAGE_REF"
+          git push origin HEAD:main
+
+      - name: Deploy the signed record through GitHub Pages
+        if: steps.promote.outputs.action == 'promote'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
+
+      - name: Read back public publication before declaring success
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 36); do
+            if python3 scripts/check-release-publication.py \
+              --image-ref "$CANDIDATE_IMAGE_REF" \
+              --host-data "$RECOMPUTED_HOST_DATA" \
+              --require-current; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the promoted production record did not become publicly readable in time" >&2
+          exit 1

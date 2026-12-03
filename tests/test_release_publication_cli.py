@@ -133,3 +133,27 @@ def test_legacy_v11_current_release_remains_readable(tmp_path):
                     "--measurement", live["snp"]["launch_measurement"]["sha384"],
                     "--host-data", live["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"])
     assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_require_current_distinguishes_an_allowlisted_from_the_current_release(tmp_path):
+    document = signed_document()
+    result = invoke(tmp_path, document, "--image-ref", IMAGE, "--host-data", HOST_DATA,
+                    "--require-current")
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "NOT CURRENT" in result.stdout
+    current = invoke(
+        tmp_path, document,
+        "--image-ref", document["provenance"]["image_ref"],
+        "--host-data", document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+        "--require-current",
+    )
+    assert current.returncode == 0, current.stdout + current.stderr
+    assert "CURRENT: the production record names" in current.stdout
+    tampered = dict(document, not_before="2030-01-01T00:00:00Z")
+    refused = invoke(
+        tmp_path, tampered,
+        "--image-ref", document["provenance"]["image_ref"],
+        "--host-data", document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+        "--require-current",
+    )
+    assert refused.returncode == 1
