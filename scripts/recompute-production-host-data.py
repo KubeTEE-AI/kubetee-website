@@ -1,0 +1,188 @@
+#!/usr/bin/env python3
+"""Recompute the production host_data of a LiteLLM candidate from Fleet main.
+
+Reads a read-only checkout of pamanseau/fleet-kubetee. The requested commit
+must be an ancestor of (or equal to) the checkout's main. The exact tree of
+that commit (``scripts/`` and ``litellm/production``) is extracted into a
+sandbox with ``git archive``; the checkout itself is never modified. In the
+sandbox the candidate pin is applied with Fleet's own
+``scripts/update-measured-pin.py`` and the identity is read with
+``scripts/release-inputs.py``, the same procedure litellm-measured-pin.yml uses
+to predict it. Fleet's scripts are standard-library only and run with
+``python3 -S`` and a minimal environment, so they cannot reach this job's
+GitHub output files or tokens.
+
+A dispatcher-supplied host_data is accepted only when it equals the value
+recomputed here. Standard library only. No key or credential is read.
+"""
+from __future__ import annotations
+
+import argparse
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tarfile
+import tempfile
+
+FLEET_PRODUCTION_DIR = "infrastructure/kubetee/infrastructure/litellm/production"
+IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
+_IMAGE_REF = re.compile(
+    r"ghcr\.io/kubetee-ai/litellm-database:([A-Za-z0-9._+-]+@sha256:[0-9a-f]{64})"
+)
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def _git(fleet_dir: Path, *args: str, stdout=subprocess.PIPE) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["git", "-C", str(fleet_dir), *args],
+        stdout=stdout, stderr=subprocess.PIPE, check=False,
+    )
+
+
+def _minimal_env(home: Path) -> dict[str, str]:
+    return {
+        "PATH": os.environ.get("PATH", "/usr/bin:/bin"),
+        "HOME": str(home),
+        "LANG": "C.UTF-8",
+        "PYTHONDONTWRITEBYTECODE": "1",
+    }
+
+
+def commit_on_main(fleet_dir: Path, fleet_commit: str, main_ref: str) -> bool:
+    """Return whether fleet_commit is a commit reachable from main_ref."""
+    resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{fleet_commit}^{{commit}}")
+    if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
+        return False
+    ancestor = _git(fleet_dir, "merge-base", "--is-ancestor", fleet_commit, main_ref)
+    return ancestor.returncode == 0
+
+
+def _extract(fleet_dir: Path, fleet_commit: str, destination: Path) -> None:
+    archive = _git(
+        fleet_dir, "archive", "--format=tar", fleet_commit, "--",
+        "scripts", FLEET_PRODUCTION_DIR,
+    )
+    if archive.returncode != 0:
+        raise ValueError(
+            "cannot read the Fleet tree at the commit: "
+            + archive.stderr.decode(errors="replace").strip()
+        )
+    with tarfile.open(fileobj=io.BytesIO(archive.stdout)) as tar:
+        for member in tar.getmembers():
+            if not (member.isfile() or member.isdir()):
+                raise ValueError(f"refusing non-regular Fleet archive member {member.name}")
+            name = Path(member.name)
+            if name.is_absolute() or ".." in name.parts:
+                raise ValueError(f"refusing unsafe Fleet archive member {member.name}")
+        if hasattr(tarfile, "data_filter"):
+            tar.extractall(destination, filter="data")
+        else:
+            tar.extractall(destination)
+
+
+def recompute(
+    fleet_dir: Path,
+    *,
+    fleet_commit: str,
+    image_ref: str,
+    requested_host_data: str,
+    main_ref: str,
+    python: str = sys.executable,
+) -> dict:
+    """Return the recomputed identity or raise ValueError."""
+    match = _IMAGE_REF.fullmatch(image_ref) if isinstance(image_ref, str) else None
+    if match is None:
+        raise ValueError("image_ref must contain the full LiteLLM tag and digest")
+    if not isinstance(requested_host_data, str) or _HEX64.fullmatch(requested_host_data) is None:
+        raise ValueError("requested host_data must be 64 lowercase hexadecimal characters")
+    if not isinstance(fleet_commit, str) or _COMMIT.fullmatch(fleet_commit) is None:
+        raise ValueError("fleet_commit must be a full 40-hex commit id")
+    if not commit_on_main(fleet_dir, fleet_commit, main_ref):
+        raise ValueError(f"fleet commit {fleet_commit} is not on {main_ref}")
+
+    with tempfile.TemporaryDirectory(prefix="fleet-candidate-") as scratch:
+        root = Path(scratch)
+        tree = root / "tree"
+        tree.mkdir()
+        _extract(fleet_dir, fleet_commit, tree)
+        production = tree / FLEET_PRODUCTION_DIR
+        env = _minimal_env(root)
+        update = subprocess.run(
+            [python, "-S", str(tree / "scripts/update-measured-pin.py"),
+             "--prod-dir", str(production), "--new-pin", match.group(1)],
+            cwd=root, env=env, capture_output=True, text=True, check=False,
+        )
+        if update.returncode != 0:
+            raise ValueError("update-measured-pin.py refused the candidate: "
+                             + (update.stderr or update.stdout).strip())
+        inputs = subprocess.run(
+            [python, "-S", str(tree / "scripts/release-inputs.py"),
+             "--prod-dir", str(production)],
+            cwd=root, env=env, capture_output=True, text=True, check=False,
+        )
+        if inputs.returncode != 0:
+            raise ValueError("release-inputs.py refused the candidate: "
+                             + (inputs.stderr or inputs.stdout).strip())
+    try:
+        derived = json.loads(inputs.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("release-inputs.py did not print JSON") from exc
+    if not isinstance(derived, dict) or set(derived) != {"image_ref", "host_data"}:
+        raise ValueError("release-inputs.py printed an unexpected identity")
+    if derived["image_ref"] != image_ref:
+        raise ValueError(
+            f"Fleet derived image_ref {derived['image_ref']}, requested {image_ref}"
+        )
+    host_data = derived["host_data"]
+    if not isinstance(host_data, str) or _HEX64.fullmatch(host_data) is None:
+        raise ValueError("Fleet derived a malformed host_data")
+    if host_data != requested_host_data:
+        raise ValueError(
+            "requested host_data does not equal the recomputed production "
+            f"host_data: requested {requested_host_data}, recomputed {host_data}"
+        )
+    return {
+        "image_ref": image_ref,
+        "host_data": host_data,
+        "fleet_commit": fleet_commit,
+        "on_main": True,
+    }
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--fleet-dir", type=Path, required=True)
+    parser.add_argument("--fleet-commit", required=True)
+    parser.add_argument("--image-ref", required=True)
+    parser.add_argument("--host-data", required=True)
+    parser.add_argument("--main-ref", default="refs/remotes/origin/main")
+    parser.add_argument("--github-output", type=Path)
+    args = parser.parse_args()
+    try:
+        result = recompute(
+            args.fleet_dir.resolve(),
+            fleet_commit=args.fleet_commit,
+            image_ref=args.image_ref,
+            requested_host_data=args.host_data,
+            main_ref=args.main_ref,
+        )
+    except Exception as exc:
+        print(f"RECOMPUTATION REFUSED: {exc}", file=sys.stderr)
+        return 1
+    print("RECOMPUTED: " + json.dumps(result, sort_keys=True))
+    if args.github_output is not None:
+        with args.github_output.open("a") as output:
+            output.write(f"image_ref={result['image_ref']}\n")
+            output.write(f"host_data={result['host_data']}\n")
+            output.write(f"fleet_commit={result['fleet_commit']}\n")
+            output.write("on_main=true\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

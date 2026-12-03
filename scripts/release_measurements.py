@@ -31,17 +31,76 @@ def _parse_rfc3339(value: Any) -> datetime:
 _ENTRY_FIELDS = frozenset({
     "image_ref", "measurement", "host_data", "measured_at", "pods",
 })
+_OPTIONAL_ENTRY_FIELDS = frozenset({"derivation"})
 _POD_NAME = re.compile(r"[0-9a-z][0-9a-z.-]+")
+
+# A production entry signed before rollout. Its launch measurement and pods
+# come from a directly measured staging entry for the same image; its host_data
+# was recomputed by the website from the production InitData in Fleet main.
+DERIVATION_KIND = "production-initdata-from-staging-measurement"
+FLEET_REPOSITORY = "pamanseau/fleet-kubetee"
+PRODUCTION_INITDATA_PATH = (
+    "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml"
+)
+_DERIVATION_FIELDS = frozenset({
+    "kind", "staging_host_data", "staging_measured_at", "fleet_repository",
+    "fleet_commit", "initdata_path", "website_run_id", "derived_at",
+})
+# Current and previous production as signed by the derivation lane.
+_PROTECTED_DERIVED_ENTRIES = 2
+
+
+def is_derived(entry: dict[str, Any]) -> bool:
+    """Return whether an entry was derived rather than measured directly."""
+    return "derivation" in entry
+
+
+def _validate_derivation(entry: dict[str, Any]) -> None:
+    derivation = entry["derivation"]
+    if not isinstance(derivation, dict) or set(derivation) != _DERIVATION_FIELDS:
+        raise ValueError(
+            "derivation must contain exactly " + ", ".join(sorted(_DERIVATION_FIELDS))
+        )
+    if derivation["kind"] != DERIVATION_KIND:
+        raise ValueError("unknown derivation kind")
+    staging_host_data = derivation["staging_host_data"]
+    if (
+        not isinstance(staging_host_data, str)
+        or re.fullmatch(r"[0-9a-f]{64}", staging_host_data) is None
+    ):
+        raise ValueError("staging_host_data must be 64 lowercase hexadecimal characters")
+    if staging_host_data == entry["host_data"]:
+        raise ValueError("a derived entry must not repeat the staging host_data")
+    _parse_rfc3339(derivation["staging_measured_at"])
+    if derivation["staging_measured_at"] != entry["measured_at"]:
+        raise ValueError("a derived entry keeps the staging measured_at")
+    _parse_rfc3339(derivation["derived_at"])
+    if derivation["fleet_repository"] != FLEET_REPOSITORY:
+        raise ValueError("derivation names an unexpected Fleet repository")
+    if (
+        not isinstance(derivation["fleet_commit"], str)
+        or re.fullmatch(r"[0-9a-f]{40}", derivation["fleet_commit"]) is None
+    ):
+        raise ValueError("fleet_commit must be a 40-hex commit id")
+    if derivation["initdata_path"] != PRODUCTION_INITDATA_PATH:
+        raise ValueError("derivation names an unexpected InitData path")
+    run_id = derivation["website_run_id"]
+    if not isinstance(run_id, int) or isinstance(run_id, bool) or run_id < 1:
+        raise ValueError("website_run_id must be a positive integer")
 
 
 def _validate_entries(entries: Any) -> None:
     if not isinstance(entries, list) or not entries:
         raise ValueError("release_measurements must be a non-empty array")
     for entry in entries:
-        if not isinstance(entry, dict) or set(entry) != _ENTRY_FIELDS:
+        if (
+            not isinstance(entry, dict)
+            or not _ENTRY_FIELDS <= set(entry)
+            or not set(entry) <= _ENTRY_FIELDS | _OPTIONAL_ENTRY_FIELDS
+        ):
             raise ValueError(
                 "release entries must contain only image_ref, measurement, "
-                "host_data, measured_at and pods"
+                "host_data, measured_at, pods and an optional derivation"
             )
         _parse_rfc3339(entry["measured_at"])
         if (
@@ -70,6 +129,8 @@ def _validate_entries(entries: Any) -> None:
             or len(pods) != len(set(pods))
         ):
             raise ValueError("pods must contain distinct valid pod identities")
+        if is_derived(entry):
+            _validate_derivation(entry)
 
     seen: dict[tuple[str, str, str], dict[str, Any]] = {}
     for entry in entries:
@@ -200,9 +261,18 @@ def add_release_measurement(
     entries.append(candidate)
     _validate_entries(entries)
     entries.sort(key=lambda item: _parse_rfc3339(item["measured_at"]), reverse=True)
+    derived = sorted(
+        (entry for entry in entries if is_derived(entry)),
+        key=lambda item: _parse_rfc3339(item["derivation"]["derived_at"]),
+        reverse=True,
+    )
+    protected_derived = {
+        _release_identity(entry) for entry in derived[:_PROTECTED_DERIVED_ENTRIES]
+    }
     updated["release_measurements"] = entries[:5] + [
         existing
         for existing in entries[5:]
         if _is_protected_production_entry(existing, updated)
+        or _release_identity(existing) in protected_derived
     ]
     return updated

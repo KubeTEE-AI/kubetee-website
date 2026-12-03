@@ -1,0 +1,192 @@
+"""The website recomputes production host_data from a Fleet commit on main."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "scripts/recompute-production-host-data.py"
+spec = importlib.util.spec_from_file_location("recompute_test_subject", SCRIPT)
+recompute = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(recompute)
+
+PRODUCTION = recompute.FLEET_PRODUCTION_DIR
+IMAGE = "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.7@sha256:" + "07" * 32
+
+# Stand-ins for Fleet's scripts with the same command-line contract. The
+# update stub records the pin in the TOML; release-inputs hashes it.
+UPDATE_STUB = '''
+import argparse, os, pathlib, sys
+parser = argparse.ArgumentParser()
+parser.add_argument("--prod-dir", type=pathlib.Path)
+parser.add_argument("--new-pin")
+args = parser.parse_args()
+leaked = sorted(name for name in os.environ if name.startswith("GITHUB_") or "TOKEN" in name)
+if leaked:
+    sys.exit("environment leaked into Fleet code: %s" % leaked)
+toml = args.prod_dir / "initdata-litellm.toml"
+toml.write_text(toml.read_text() + "pin = %r\\n" % args.new_pin)
+'''
+INPUTS_STUB = '''
+import argparse, hashlib, json, pathlib, re
+parser = argparse.ArgumentParser()
+parser.add_argument("--prod-dir", type=pathlib.Path)
+args = parser.parse_args()
+data = (args.prod_dir / "initdata-litellm.toml").read_bytes()
+pin = re.findall(r"pin = '(.*)'", data.decode())[-1]
+print(json.dumps({"image_ref": "ghcr.io/kubetee-ai/litellm-database:" + pin,
+                  "host_data": hashlib.sha384(data).hexdigest()[:64]}))
+'''
+
+
+def git(repo, *args):
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], check=True, capture_output=True, text=True,
+        env={**os.environ, "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@example.invalid",
+             "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@example.invalid"},
+    ).stdout.strip()
+
+
+@pytest.fixture()
+def fleet(tmp_path):
+    repo = tmp_path / "fleet"
+    (repo / "scripts").mkdir(parents=True)
+    (repo / PRODUCTION).mkdir(parents=True)
+    (repo / "scripts/update-measured-pin.py").write_text(UPDATE_STUB)
+    (repo / "scripts/release-inputs.py").write_text(INPUTS_STUB)
+    (repo / PRODUCTION / "initdata-litellm.toml").write_text('role = "litellm"\n')
+    git(repo, "init", "-q", "-b", "main")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "fleet")
+    return repo
+
+
+def expected_host_data(toml_text):
+    return hashlib.sha384((toml_text + "pin = %r\n" % IMAGE.split(":", 1)[1]).encode()).hexdigest()[:64]
+
+
+def test_main_commit_recomputes_the_production_host_data_without_touching_the_checkout(fleet):
+    commit = git(fleet, "rev-parse", "HEAD")
+    host_data = expected_host_data('role = "litellm"\n')
+    before = git(fleet, "status", "--porcelain")
+    result = recompute.recompute(
+        fleet, fleet_commit=commit, image_ref=IMAGE,
+        requested_host_data=host_data, main_ref="main",
+    )
+    assert result == {"image_ref": IMAGE, "host_data": host_data,
+                      "fleet_commit": commit, "on_main": True}
+    assert git(fleet, "status", "--porcelain") == before == ""
+    assert (fleet / PRODUCTION / "initdata-litellm.toml").read_text() == 'role = "litellm"\n'
+
+
+def test_an_older_main_commit_is_recomputed_from_its_own_tree(fleet):
+    old = git(fleet, "rev-parse", "HEAD")
+    (fleet / PRODUCTION / "initdata-litellm.toml").write_text('role = "litellm"\nnew = 1\n')
+    git(fleet, "commit", "-q", "-am", "newer")
+    result = recompute.recompute(
+        fleet, fleet_commit=old, image_ref=IMAGE,
+        requested_host_data=expected_host_data('role = "litellm"\n'), main_ref="main",
+    )
+    assert result["fleet_commit"] == old
+
+
+def test_a_commit_that_is_not_on_main_is_refused(fleet):
+    git(fleet, "checkout", "-q", "-b", "topic")
+    (fleet / PRODUCTION / "initdata-litellm.toml").write_text('role = "attacker"\n')
+    git(fleet, "commit", "-q", "-am", "topic")
+    topic = git(fleet, "rev-parse", "HEAD")
+    with pytest.raises(ValueError, match="not on main"):
+        recompute.recompute(
+            fleet, fleet_commit=topic, image_ref=IMAGE,
+            requested_host_data=expected_host_data('role = "attacker"\n'), main_ref="main",
+        )
+
+
+def test_an_unknown_commit_is_refused(fleet):
+    with pytest.raises(ValueError, match="not on main"):
+        recompute.recompute(
+            fleet, fleet_commit="ab" * 20, image_ref=IMAGE,
+            requested_host_data="00" * 32, main_ref="main",
+        )
+
+
+def test_a_dispatcher_host_data_that_differs_from_the_recomputation_is_refused(fleet):
+    commit = git(fleet, "rev-parse", "HEAD")
+    with pytest.raises(ValueError, match="does not equal the recomputed"):
+        recompute.recompute(
+            fleet, fleet_commit=commit, image_ref=IMAGE,
+            requested_host_data="00" * 32, main_ref="main",
+        )
+
+
+def test_fleet_deriving_another_image_is_refused(fleet):
+    (fleet / "scripts/release-inputs.py").write_text(
+        INPUTS_STUB.replace(
+            '"ghcr.io/kubetee-ai/litellm-database:" + pin',
+            '"' + IMAGE.replace("test.7", "test.8") + '"',
+        )
+    )
+    git(fleet, "commit", "-q", "-am", "other image")
+    commit = git(fleet, "rev-parse", "HEAD")
+    with pytest.raises(ValueError, match="Fleet derived image_ref"):
+        recompute.recompute(
+            fleet, fleet_commit=commit, image_ref=IMAGE,
+            requested_host_data=expected_host_data('role = "litellm"\n'), main_ref="main",
+        )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"fleet_commit": "HEAD"},
+        {"fleet_commit": "abc123"},
+        {"image_ref": "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.7"},
+        {"requested_host_data": "AB" * 32},
+    ],
+)
+def test_malformed_inputs_are_refused_before_git(fleet, changes):
+    arguments = {"fleet_commit": "ab" * 20, "image_ref": IMAGE,
+                 "requested_host_data": "00" * 32, "main_ref": "main"}
+    arguments.update(changes)
+    with pytest.raises(ValueError):
+        recompute.recompute(fleet, **arguments)
+
+
+def test_cli_writes_outputs_only_on_success(fleet, tmp_path):
+    commit = git(fleet, "rev-parse", "HEAD")
+    output = tmp_path / "github-output"
+    env = {**os.environ, "GITHUB_OUTPUT": str(output), "GH_TOKEN": "SYNTHETIC-TEST-ONLY"}
+    argv = [sys.executable, "-S", str(SCRIPT), "--fleet-dir", str(fleet), "--main-ref", "main",
+            "--fleet-commit", commit, "--image-ref", IMAGE, "--github-output", str(output)]
+    refused = subprocess.run(argv + ["--host-data", "00" * 32], capture_output=True, text=True, env=env)
+    assert refused.returncode == 1
+    assert "REFUSED" in refused.stderr
+    assert not output.exists()
+    host_data = expected_host_data('role = "litellm"\n')
+    accepted = subprocess.run(argv + ["--host-data", host_data], capture_output=True, text=True, env=env)
+    assert accepted.returncode == 0, accepted.stderr
+    assert output.read_text() == (
+        f"image_ref={IMAGE}\nhost_data={host_data}\nfleet_commit={commit}\non_main=true\n"
+    )
+
+
+@pytest.mark.skipif("KUBETEE_FLEET_DIR" not in os.environ, reason="needs a fleet-kubetee checkout")
+def test_real_fleet_main_reproduces_the_predicted_29_production_host_data():
+    fleet = Path(os.environ["KUBETEE_FLEET_DIR"])
+    commit = os.environ.get("KUBETEE_FLEET_COMMIT") or git(fleet, "rev-parse", "origin/main")
+    result = recompute.recompute(
+        fleet, fleet_commit=commit,
+        image_ref=("ghcr.io/kubetee-ai/litellm-database:1.110.2-kubetee.29"
+                   "@sha256:aac5260385e8976e013c592298facc4767f0242bcb96451ad90d8cf825b71e54"),
+        requested_host_data="bd78dea08eb90c76eb1cabd83d1b97417f5f057d49627bf61de08dfd47b538e1",
+        main_ref="origin/main",
+    )
+    assert result["on_main"] is True
+    print(json.dumps(result))
