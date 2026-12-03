@@ -27,7 +27,7 @@ This skill takes an agent from nothing to a working setup:
 2. create or assign a dedicated Bittensor wallet;
 3. deposit gamma and confirm the credit;
 4. create an `sk-` key for the agent;
-5. configure Hermes (or another agent) to use KubeTEE;
+5. configure Hermes (or another agent): provider, MCP tools and KubeTEE skills;
 6. manage keys and top up later.
 
 ## Rules for the agent following this skill
@@ -281,6 +281,9 @@ store and deletes the directory.
 
 ### Hermes Agent
 
+Do all four parts, in this order: the provider, the key, the MCP tools and
+the KubeTEE skills. The setup is complete only when each part's check passes.
+
 Ask the user: **add KubeTEE to the current (default) profile, or create a new
 KubeTEE-only profile?** A separate profile is recommended for confidential
 work: a model picker cannot then send that work to another provider.
@@ -384,8 +387,83 @@ hermes $P config set mcp_servers.kubetee '{"url": "https://llm.kubetee.ai/mcp", 
 hermes $P mcp test kubetee
 ```
 
-`mcp test` must connect and list the tools. Restart any running Hermes
-session of this profile so it loads them.
+`mcp test` must connect and list the tools.
+
+### KubeTEE skills (Hermes)
+
+KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub
+(`https://llm.kubetee.ai/skill-hub/skills`). The Hub needs the `sk-` key, so
+`hermes skills install` cannot fetch from it. This block lists the skills the
+key may use, downloads each one, checks its SHA-256 against the digest the Hub
+states, and installs it into the profile's `skills/kubetee/` directory. It
+reads the key from the profile's `.env` and prints only names, versions and
+digests:
+
+```bash
+ENV_FILE="$(hermes $P config env-path)"
+python3 - "$ENV_FILE" <<'EOF'
+import hashlib, io, json, os, re, shutil, sys, zipfile
+import urllib.error, urllib.request
+env = sys.argv[1]
+key = next((l.split("=", 1)[1].strip() for l in open(env)
+            if l.startswith("KUBETEE_API_KEY=")), "")
+if not key.startswith("sk-"):
+    sys.exit("no KUBETEE_API_KEY in " + env)
+HUB = "https://llm.kubetee.ai/skill-hub/skills"
+dest = os.path.join(os.path.dirname(env), "skills", "kubetee")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+opener = urllib.request.build_opener(NoRedirect)
+def get(url):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    try:
+        with opener.open(req, timeout=60) as r:
+            return r.read(64 * 1024 * 1024), r.headers.get("ETag", "").strip('"')
+    except urllib.error.HTTPError as e:
+        sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
+skills, offset = [], 0
+while offset is not None:
+    page = json.loads(get(HUB + "?limit=100&offset=%d" % offset)[0])
+    skills += page["skills"]
+    offset = page.get("next_offset")
+if not skills:
+    sys.exit("the Hub lists no skills for this key")
+os.makedirs(dest, exist_ok=True)
+for skill in skills:
+    name = skill["name"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
+        sys.exit("refused skill name: %r" % name)
+    data, etag = get(HUB + "/" + name + "/archive")
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if etag != digest:
+        sys.exit("%s: digest mismatch, nothing installed for it" % name)
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    members = [m for m in archive.infolist() if not m.is_dir()]
+    names = [m.filename for m in members]
+    if "SKILL.md" not in names or any(
+            n.startswith("/") or "\\" in n or ".." in n.split("/") for n in names):
+        sys.exit("%s: unsafe or incomplete archive" % name)
+    tmp = os.path.join(dest, "." + name + ".new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    for m in members:
+        path = os.path.join(tmp, *m.filename.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(archive.read(m))
+    final = os.path.join(dest, name)
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(tmp, final)
+    print("installed", name, skill.get("version"), digest)
+EOF
+hermes $P skills list
+```
+
+Every name the block printed must appear in `hermes $P skills list`. Tell the
+user which skills were installed. Run the block again later to update them;
+remove one by deleting its directory under `skills/kubetee/`. Restart any
+running Hermes session of this profile so it loads the MCP tools and the
+skills.
 
 ### Other agents
 
