@@ -1,0 +1,119 @@
+"""Guard the public agent onboarding: llms.txt map + SKILL.md procedure."""
+
+import re
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "public"
+SERVICE = "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE"
+SECRET_PATTERNS = (
+    r"\bsk-[A-Za-z0-9_-]{12,}\b",
+    r"\bghp_[A-Za-z0-9]{12,}\b",
+    r"-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----",
+    r"\b0x[0-9a-f]{64}\b",
+)
+
+
+def frontmatter(text):
+    match = re.match(r"---\n(.*?)\n---\n", text, flags=re.DOTALL)
+    return match.group(1) if match else ""
+
+
+class LlmsTxtTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = (ROOT / "llms.txt").read_text(encoding="utf-8")
+
+    def test_is_a_short_map(self):
+        self.assertLess(len(self.doc.splitlines()), 90)
+        self.assertTrue(self.doc.startswith("# KubeTEE AI\n"))
+
+    def test_points_to_the_onboarding_skill(self):
+        self.assertIn("https://kubetee.ai/SKILL.md", self.doc)
+        self.assertIn("hermes skills install https://kubetee.ai/SKILL.md", self.doc)
+
+    def test_endpoints_and_service(self):
+        for needle in (
+            "https://llm.kubetee.ai/v1",
+            "https://llm.kubetee.ai/gamma/services.json",
+            "https://llm.kubetee.ai/gamma/openapi.json",
+            "/v1/attestation?nonce=",
+            "https://kubetee.ai/.well-known/tee-measurements.json",
+            SERVICE,
+        ):
+            self.assertIn(needle, self.doc)
+
+    def test_no_secrets(self):
+        for pattern in SECRET_PATTERNS:
+            self.assertIsNone(re.search(pattern, self.doc))
+
+
+class OnboardingSkillTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+
+    def test_frontmatter(self):
+        meta = frontmatter(self.doc)
+        self.assertRegex(meta, r"(?m)^name: kubetee$")
+        match = re.search(r'(?m)^description: "(.*)"$', meta)
+        self.assertIsNotNone(match)
+        assert match is not None
+        self.assertLessEqual(len(match.group(1)), 100)
+        self.assertIn("canonical_url: https://kubetee.ai/SKILL.md", meta)
+        self.assertIn("service_hotkey: " + SERVICE, meta)
+
+    def test_code_fences_are_balanced(self):
+        self.assertEqual(self.doc.count("```") % 2, 0)
+
+    def test_money_steps_preview_before_execute(self):
+        for verb in ("gamma mint", "gamma spend"):
+            previews = [b for b in self.blocks if verb in b]
+            self.assertTrue(previews, verb)
+            for block in previews:
+                self.assertIn("--dry-run", block, verb)
+                self.assertNotIn("--yes", block, verb)
+        self.assertIn("explicit yes", self.doc)
+
+    def test_spend_targets_only_the_published_service(self):
+        for block in self.blocks:
+            if "gamma spend" in block:
+                self.assertIn('--service-hotkey "$SERVICE"', block)
+        self.assertIn("SERVICE=" + SERVICE, self.doc)
+
+    def test_secrets_never_reach_output(self):
+        create = next(b for b in self.blocks if "wallet create" in b)
+        self.assertIn("> /dev/null", create)
+        self.assertNotIn("--overwrite", create)
+        genkey = next(b for b in self.blocks if "generate-key" in b)
+        self.assertIn("umask 077", genkey)
+        self.assertIn('> "$KEYDIR/out.json"', genkey)
+        self.assertNotRegex(genkey, r"print\([^)]*\bkey\)")
+        store = next(b for b in self.blocks if "KUBETEE_API_KEY=" in b)
+        self.assertIn("0o600", store)
+        self.assertIn('rm -rf "$KEYDIR"', store)
+        for block in self.blocks:
+            self.assertNotRegex(block, r"cat [^|\n]*(coldkey|hotkeys/|/key\b)")
+        for pattern in SECRET_PATTERNS:
+            self.assertIsNone(re.search(pattern, self.doc))
+
+    def test_hermes_config_uses_cli_and_env_reference(self):
+        self.assertIn("hermes profile create \"$PROFILE\" --no-credentials", self.doc)
+        self.assertIn('"key_env": "KUBETEE_API_KEY"', self.doc)
+        self.assertIn("model.provider custom:kubetee", self.doc)
+        self.assertIn("config env-path", self.doc)
+        self.assertNotIn("config.yaml", "".join(self.blocks))
+
+    def test_key_management_uses_token_not_value(self):
+        for op in ("rename-key", "block-key", "unblock-key", "delete-key"):
+            self.assertRegex(self.doc, op + r" --key <TOKEN>")
+
+    def test_service_check_is_fail_closed(self):
+        self.assertIn("btcli service show --netuid 90 --network finney", self.doc)
+        self.assertIn("document  https://llm.kubetee.ai/gamma/services.json", self.doc)
+        self.assertIn("publisher  the subnet owner", self.doc)
+
+
+if __name__ == "__main__":
+    unittest.main()
