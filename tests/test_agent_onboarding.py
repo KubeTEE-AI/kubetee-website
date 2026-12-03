@@ -76,6 +76,17 @@ class OnboardingSkillTest(unittest.TestCase):
                 self.assertNotIn("--yes", block, verb)
         self.assertIn("explicit yes", self.doc)
 
+    def test_asks_for_credit_in_usd_not_tao(self):
+        self.assertIn("how much KubeTEE credit they want, in US", self.doc)
+        self.assertIn("Do not ask\nthem for a TAO amount", self.doc)
+        self.assertNotRegex(self.doc, r"(?i)how much TAO")
+        self.assertNotIn("<TAO>", self.doc)
+        quote = next(b for b in self.blocks if "TAO=$(python3" in b)
+        self.assertIn('"--dry-run"', quote)
+        self.assertNotIn("--yes", quote)
+        spend = next(b for b in self.blocks if "gamma spend" in b)
+        self.assertIn('--amount-gamma "$USD"', spend)
+
     def test_spend_targets_only_the_published_service(self):
         for block in self.blocks:
             if "gamma spend" in block:

@@ -33,8 +33,10 @@ This skill takes an agent from nothing to a working setup:
 ## Rules for the agent following this skill
 
 - **Ask before every money step.** Minting and spending are irreversible
-  chain transactions. Show the dry-run preview, get the user's explicit yes
-  for that exact amount, then execute. Never pick an amount yourself.
+  chain transactions. First ask the user how much credit they want, in US
+  dollars (1 gamma = 1 USD). Then show the dry-run preview, get the user's
+  explicit yes for that exact amount, and only then execute. Never pick an
+  amount yourself.
 - **Never reveal secrets.** Never print, paste, log or upload a seed phrase,
   mnemonic, coldkey file, private key or `sk-` value. Commands below send
   those to files with mode 600, never to your output.
@@ -128,11 +130,52 @@ credit, its `sk-` keys and its signed requests all belong to it.
 
 ## Step 3 — deposit gamma
 
+### Choose the amount
+
+Ask the user one question: **how much KubeTEE credit they want, in US
+dollars.** 1 gamma buys 1 USD of credit, and the minimum is 0.1. Do not ask
+them for a TAO amount: the agent works that out next.
+
+```bash
+USD=<USD>
+```
+
+### Quote the TAO needed
+
+`btcli gamma mint` takes TAO, so price the USD amount with dry-runs. They
+sign nothing and work before the wallet is funded:
+
+```bash
+TAO=$(python3 - "$WALLET" "$HOTKEY" "$USD" <<'EOF'
+import json, math, subprocess, sys
+wallet, hotkey, usd = sys.argv[1], sys.argv[2], float(sys.argv[3])
+if usd < 0.1:
+    sys.exit("the minimum is 0.1 USD")
+def quote(tao):
+    out = subprocess.run(
+        ["btcli", "--network", "finney", "gamma", "mint", "--netuid", "90",
+         "--hotkey", f"{wallet}/{hotkey}", "--amount-tao", f"{tao:.9f}",
+         "--rate-tolerance", "0.05", "-w", wallet, "--dry-run", "--json"],
+        capture_output=True, text=True, check=True).stdout
+    return float(json.loads(out)["preview"]["gamma"])
+tao = usd / (quote(0.01) / 0.01)
+for _ in range(4):
+    gamma = quote(tao)
+    if gamma >= usd:
+        break
+    tao *= usd / gamma * 1.001
+else:
+    sys.exit("could not quote enough gamma for %s USD" % usd)
+print(f"{math.ceil(tao * 1e9) / 1e9:.9f}")
+EOF
+) && echo "τ$TAO buys about $USD USD of credit"
+```
+
 ### Fund the coldkey
 
-The coldkey pays for the mint in TAO plus a small fee (about τ0.0008). Check
-the balance; if it is too low, give the user the `coldkey_ss58` address and
-wait until they have sent TAO.
+The coldkey pays `$TAO` plus a small fee (about τ0.0008). Check the free
+balance. If it is lower than that, give the user the `coldkey_ss58` address
+and the amount to send, and wait until the TAO has arrived:
 
 ```bash
 btcli wallet balance "$WALLET" --network finney --json
@@ -140,12 +183,13 @@ btcli wallet balance "$WALLET" --network finney --json
 
 ### Mint gamma
 
-Ask the user how much TAO to convert. Preview first. For a **new** deposit,
-the user may also choose a daily spend cap in gamma:
+Preview the mint. For a **new** deposit, the user may also choose a daily
+spend cap in gamma. Spends above the cap in one day fail, so the cap must be
+at least `$USD` if they want to spend it all today:
 
 ```bash
 btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \
-  --amount-tao <TAO> --rate-tolerance 0.05 --daily-spend-cap-gamma <CAP> \
+  --amount-tao "$TAO" --rate-tolerance 0.05 --daily-spend-cap-gamma <CAP> \
   -w "$WALLET" --dry-run --json
 ```
 
@@ -154,28 +198,31 @@ leave the cap out; a mint naming a different cap fails:
 
 ```bash
 btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \
-  --amount-tao <TAO> --rate-tolerance 0.05 -w "$WALLET" --dry-run --json
+  --amount-tao "$TAO" --rate-tolerance 0.05 -w "$WALLET" --dry-run --json
 ```
 
-Read `preview.gamma` (expected gamma = USD), `preview.minimum_gamma`,
-`fee_tao` and `violations` (must be empty). Show them to the user. Only after
-the user confirms, run the same command with `--yes` instead of `--dry-run`.
+Show the user the cost in TAO (`spend_tao` plus `fee_tao`), the gamma they
+get (`preview.gamma`, which is the USD credit) and the least they can get
+(`preview.minimum_gamma`). `violations` must be empty. Only after an explicit
+yes, run the same command with `--yes` instead of `--dry-run`.
 
 ### Spend gamma at KubeTEE
 
-Spending turns deposit gamma into KubeTEE credit for the hotkey. The minimum
-is 0.1 gamma. Record the credit before spending, so the new credit can be
-confirmed afterwards (a hotkey that has never spent shows zeros):
+Spending turns deposit gamma into KubeTEE credit for the hotkey. Record the
+credit before spending, so the new credit can be confirmed afterwards (a
+hotkey that has never spent shows zeros):
 
 ```bash
 btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
 ```
 
-Ask the user how much to spend, then preview:
+Spend the amount the user chose. If the price moved and the mint returned
+less than `$USD`, tell the user and spend what the mint returned instead.
+Preview first:
 
 ```bash
 btcli --network finney gamma spend --netuid 90 --service-hotkey "$SERVICE" \
-  --proxy-for self --amount-gamma <GAMMA> -w "$WALLET" -H "$HOTKEY" --dry-run --json
+  --proxy-for self --amount-gamma "$USD" -w "$WALLET" -H "$HOTKEY" --dry-run --json
 ```
 
 Check `signer_address` is the user's `hotkey_ss58`, `args.service_hotkey_ss58`
@@ -385,9 +432,10 @@ Check credit at any time:
 btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
 ```
 
-Top up by repeating the mint (if the deposit is empty) and the spend in
-Step 3, with the user's approval of each amount. Deposit gamma that has not
-been spent stays in the user's deposit:
+To top up, ask the user how many US dollars of credit to add and repeat
+Step 3 from "Choose the amount". If unspent gamma already in the deposit
+covers that amount, skip the quote and the mint and go straight to the
+spend. Deposit gamma that has not been spent stays in the user's deposit:
 
 ```bash
 btcli --network finney gamma show --netuid 90 --hotkey "$WALLET/$HOTKEY" --json
