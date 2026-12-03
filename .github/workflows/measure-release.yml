@@ -1,6 +1,7 @@
 # Measure all staging replicas, then sign and publish the exact release entry.
 # Signing uses the main-only staging environment; Fleet never receives the key.
 name: measure-release
+run-name: measure-release ${{ inputs.request_id }}
 
 on:
   workflow_dispatch:
@@ -19,6 +20,14 @@ on:
         description: "Required distinct staging pod count"
         required: true
         default: "3"
+      deadline_seconds:
+        description: "Bound for the serialized staging rollout (1..10800)"
+        required: false
+        default: "1200"
+      request_id:
+        description: "Optional caller correlation id, shown in the run name"
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -37,7 +46,15 @@ jobs:
       CANDIDATE_HOST_DATA: ${{ inputs.host_data }}
       EVIDENCE_HOST: ${{ inputs.evidence_host }}
       EXPECTED_PODS: ${{ inputs.expected_pods }}
+      DEADLINE_SECONDS: ${{ inputs.deadline_seconds }}
+      REQUEST_ID: ${{ inputs.request_id }}
     steps:
+      - name: Refuse malformed caller inputs
+        run: |
+          set -euo pipefail
+          [[ "$DEADLINE_SECONDS" =~ ^[1-9][0-9]{0,4}$ ]]
+          [[ -z "$REQUEST_ID" || "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+
       - name: Check out publisher
         uses: actions/checkout@v4
         with:
@@ -60,7 +77,7 @@ jobs:
             --host-data "$CANDIDATE_HOST_DATA" \
             --evidence-host "$EVIDENCE_HOST" \
             --expected-pods "$EXPECTED_PODS" \
-            --deadline-seconds 1200 --gap-seconds 5 \
+            --deadline-seconds "$DEADLINE_SECONDS" --gap-seconds 5 \
             --document public/.well-known/tee-measurements.json
 
       - name: Validate the complete signed document

@@ -119,6 +119,54 @@ Reports from the previous, still signed release are tolerated while the
 rollout converges; success needs `expected_pods` distinct candidate pods
 followed by consecutive candidate reports. It never signs or writes.
 
+## Promotion of the current production record
+
+`promote-production-release.yml` (workflow_dispatch, run name
+`promote-production-release <request_id>`) is the last step of Fleet's
+automated `litellm-release` chain, dispatched only after `verify-release.yml`
+proved every production replica serves the exact signed tuple. It makes that
+release the document's top-level current record and moves the old one to
+`previous`, in three jobs:
+
+1. `recompute` (environment `fleet-kubetee-read`, no signing key) runs
+   `recompute-production-host-data.py --deployed`: the Fleet commit must be on
+   `main` and must already pin the image. It computes host_data, the full
+   InitData SHA-384 and the SHA-256 of the compressed `cc_init_data` blob from
+   the extracted files, and requires the blob to decompress to the InitData.
+2. `provenance` (no environment, no secret) runs `cosign verify-attestation
+   --type slsaprovenance` against the kubetee-prod build identity and reads
+   the build run, source commit and base image from the verified statement
+   (`attested-provenance.py`); a second `cosign verify` binds the image
+   signature to that source commit.
+3. `promote` (environment `staging-release-signing`) verifies the public and
+   repository documents, returns `already-current` without signing when the
+   release is already current, and otherwise authenticates fresh evidence from
+   all three production replicas and applies
+   `scripts/production_promotion.py`: the exact tuple must already be an
+   entry, every pod must report the candidate host_data with one launch
+   measurement equal to the one the current record names (a changed
+   measurement means changed guest launch inputs and needs a reviewed edit of
+   `snp.guest`), and no CHIP_ID may be revoked. It updates `provenance`,
+   `snp.host_data`, `snp.images`, `snp.guest.agent_policy_ref`,
+   `attestation.machine_identity` and `observed_pod_identities`, sets
+   `not_before` to the earliest verification, bumps the version and re-signs.
+   `release_measurements` is never changed, so a promotion evicts nothing,
+   and retention keeps protecting both current and previous afterwards.
+
+The job then validates the schema, commits, dispatches `deploy.yml` and reads
+the public document back with `check-release-publication.py
+--require-current` (exit 3 means the tuple is allowlisted but another release
+is current).
+
+## Collection during a rollout
+
+`measure-release.py` authenticates every report and ignores the ones that
+carry another host_data: during the serialized staging rollout the endpoint
+still answers from replicas of the previous release. A stale report is never
+kept in the capture set, so it cannot make the collector refuse every later
+attempt; the deadline (`deadline_seconds`, default 1200 s, the chain asks for
+2700 s) still requires the full expected pod set.
+
 ## Add/replace and retention
 
 ```python

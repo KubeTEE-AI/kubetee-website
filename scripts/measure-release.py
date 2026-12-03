@@ -140,14 +140,36 @@ def fetch_envelope(host: str):
     return envelope, captured_at
 
 
-def collect_entries(args):
-    deadline = time.monotonic() + args.deadline_seconds
+def is_candidate_capture(envelope, expected_host_data: str) -> bool:
+    """Authenticate one report; return whether it carries the candidate host_data.
+
+    During a rollout the endpoint still answers from replicas of the previous
+    release. Their authenticated reports are not candidate evidence and must
+    not stay in the capture set, or every later attempt would refuse the whole
+    set on that stale report and the collector could never succeed.
+    """
+    publisher.verify_report_data_binding(envelope)
+    publisher.verify_snp_report_authenticity(envelope)
+    return raw_report(envelope)[0xC0:0xE0].hex() == expected_host_data
+
+
+def collect_entries(args, fetch=None, clock=time.monotonic, sleep=time.sleep):
+    fetch = fetch_envelope if fetch is None else fetch
+    deadline = clock() + args.deadline_seconds
     captures = []
     attempt = 0
     while True:
         attempt += 1
         try:
-            captures.append(fetch_envelope(args.evidence_host))
+            envelope, captured_at = fetch(args.evidence_host)
+            if is_candidate_capture(envelope, args.host_data):
+                captures.append((envelope, captured_at))
+            else:
+                print(
+                    f"evidence attempt {attempt}: pod {envelope.get('pod')} still serves "
+                    "another release; ignoring it while the rollout converges",
+                    flush=True,
+                )
             # Raw reports stay in process memory only; the published document
             # and output contain just the public release summaries.
             return entries_from_captures(
@@ -157,13 +179,13 @@ def collect_entries(args):
                 expected_pod_count=args.expected_pods,
             )
         except Exception as exc:
-            if time.monotonic() >= deadline:
+            if clock() >= deadline:
                 raise RuntimeError(
                     f"no complete {args.expected_pods}-pod candidate evidence set "
                     f"after {args.deadline_seconds}s: {exc}"
                 ) from exc
             print(f"evidence attempt {attempt}: {exc}; retrying", flush=True)
-            time.sleep(args.gap_seconds)
+            sleep(args.gap_seconds)
 
 
 def main() -> int:
@@ -178,6 +200,8 @@ def main() -> int:
     parser.add_argument("--signing-key-file", type=Path)
     args = parser.parse_args()
     try:
+        if not 1 <= args.deadline_seconds <= 3 * 3600:
+            raise ValueError("deadline_seconds must be between 1 and 10800")
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:
             key_pem = args.signing_key_file.read_bytes()

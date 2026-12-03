@@ -146,3 +146,48 @@ def test_new_signed_revision_adds_candidate_without_rewriting_production_current
     assert release_measurements.release_is_admitted(
         published, image_ref=IMAGE, measurement=MEASUREMENT, host_data=HOST_DATA
     )
+
+
+def test_the_collector_ignores_previous_release_reports_during_the_rollout():
+    """A stale report must not poison the capture set for later attempts."""
+    import types
+    reports = iter([
+        (envelope("old-a", host_data="05" * 32), "2026-12-02T00:00:00Z"),
+        (envelope("test-a"), "2026-12-02T00:00:01Z"),
+        (envelope("old-b", host_data="05" * 32), "2026-12-02T00:00:02Z"),
+        (envelope("test-b"), "2026-12-02T00:00:03Z"),
+        (envelope("test-c"), "2026-12-02T00:00:04Z"),
+    ])
+    args = types.SimpleNamespace(
+        evidence_host="staging.example.invalid", image_ref=IMAGE, host_data=HOST_DATA,
+        expected_pods=3, deadline_seconds=60, gap_seconds=0,
+    )
+    entries = measure_release.collect_entries(
+        args, fetch=lambda host: next(reports), sleep=lambda _: None,
+    )
+    assert entries == [{
+        "image_ref": IMAGE,
+        "measurement": MEASUREMENT,
+        "host_data": HOST_DATA,
+        "measured_at": "2026-12-02T00:00:04Z",
+        "pods": ["test-a", "test-b", "test-c"],
+    }]
+
+
+def test_the_collector_never_accepts_a_smaller_set_at_the_deadline():
+    import types
+    now = [0.0]
+    reports = iter([(envelope("test-a"), "2026-12-02T00:00:00Z")]
+                   + [(envelope("old-a", host_data="05" * 32), "2026-12-02T00:00:01Z")] * 10)
+
+    def sleep(seconds):
+        now[0] += 30
+
+    args = types.SimpleNamespace(
+        evidence_host="staging.example.invalid", image_ref=IMAGE, host_data=HOST_DATA,
+        expected_pods=3, deadline_seconds=60, gap_seconds=1,
+    )
+    with pytest.raises(RuntimeError, match="no complete 3-pod candidate evidence set"):
+        measure_release.collect_entries(
+            args, fetch=lambda host: next(reports), clock=lambda: now[0], sleep=sleep,
+        )

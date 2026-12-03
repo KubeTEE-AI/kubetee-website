@@ -93,6 +93,11 @@ def main() -> int:
     parser.add_argument("--measurement", help="require one exact measurement; otherwise list all for this image+host_data")
     parser.add_argument("--document", default=DEFAULT_DOCUMENT)
     parser.add_argument("--signing-key", type=Path, default=DEFAULT_KEY)
+    parser.add_argument(
+        "--require-current", action="store_true",
+        help="also require the top-level current production record to name this "
+             "image_ref and host_data (exit 3 when it names another release)",
+    )
     args = parser.parse_args()
     try:
         document = load_json(args.document)
@@ -113,6 +118,13 @@ def main() -> int:
                 f"image_ref={entry['image_ref']} measurement={entry['measurement']} "
                 f"host_data={entry['host_data']} pods={len(entry['pods'])}"
             )
+        if args.require_current:
+            current_image = document["provenance"]["image_ref"]
+            current_host_data = document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"]
+            if (current_image, current_host_data) != (args.image_ref, args.host_data):
+                print(f"NOT CURRENT: the production record names {current_image} host_data={current_host_data}")
+                return 3
+            print(f"CURRENT: the production record names {current_image} host_data={current_host_data}")
         return 0
     except Exception as exc:
         print(f"NOT ADMITTED: publication verification failed: {exc}")

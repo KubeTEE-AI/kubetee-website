@@ -13,11 +13,17 @@ to predict it. Fleet's scripts are standard-library only and run with
 GitHub output files or tokens.
 
 A dispatcher-supplied host_data is accepted only when it equals the value
-recomputed here. Standard library only. No key or credential is read.
+recomputed here. With ``--deployed`` no pin is substituted: the commit must
+already pin the candidate (a merged production pin), and the full InitData
+SHA-384 and the compressed blob SHA-256 are also reported for the promotion
+of the current record. Standard library only. No key or credential is read.
 """
 from __future__ import annotations
 
 import argparse
+import base64
+import gzip
+import hashlib
 import io
 import json
 import os
@@ -154,6 +160,82 @@ def recompute(
     }
 
 
+_CC_INIT_DATA = re.compile(r'cc_init_data: "([A-Za-z0-9+/=]*)"')
+
+
+def deployed(
+    fleet_dir: Path,
+    *,
+    fleet_commit: str,
+    image_ref: str,
+    requested_host_data: str,
+    main_ref: str,
+    python: str = sys.executable,
+) -> dict:
+    """Return the identity production pins at a Fleet main commit, or raise.
+
+    No pin is substituted: the commit must already pin ``image_ref``. Besides
+    Fleet's own ``release-inputs.py`` result, the full InitData SHA-384 and the
+    SHA-256 of the compressed ``cc_init_data`` blob are computed here from the
+    extracted files, and the blob must decompress to exactly that InitData.
+    """
+    if not isinstance(image_ref, str) or _IMAGE_REF.fullmatch(image_ref) is None:
+        raise ValueError("image_ref must contain the full LiteLLM tag and digest")
+    if not isinstance(requested_host_data, str) or _HEX64.fullmatch(requested_host_data) is None:
+        raise ValueError("requested host_data must be 64 lowercase hexadecimal characters")
+    if not isinstance(fleet_commit, str) or _COMMIT.fullmatch(fleet_commit) is None:
+        raise ValueError("fleet_commit must be a full 40-hex commit id")
+    if not commit_on_main(fleet_dir, fleet_commit, main_ref):
+        raise ValueError(f"fleet commit {fleet_commit} is not on {main_ref}")
+
+    with tempfile.TemporaryDirectory(prefix="fleet-deployed-") as scratch:
+        root = Path(scratch)
+        tree = root / "tree"
+        tree.mkdir()
+        _extract(fleet_dir, fleet_commit, tree)
+        production = tree / FLEET_PRODUCTION_DIR
+        inputs = subprocess.run(
+            [python, "-S", str(tree / "scripts/release-inputs.py"),
+             "--prod-dir", str(production)],
+            cwd=root, env=_minimal_env(root), capture_output=True, text=True, check=False,
+        )
+        if inputs.returncode != 0:
+            raise ValueError("release-inputs.py refused the deployed tree: "
+                             + (inputs.stderr or inputs.stdout).strip())
+        toml = (production / "initdata-litellm.toml").read_bytes()
+        generated = (production / "values-generated.yaml").read_text()
+    try:
+        derived = json.loads(inputs.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("release-inputs.py did not print JSON") from exc
+    if not isinstance(derived, dict) or set(derived) != {"image_ref", "host_data"}:
+        raise ValueError("release-inputs.py printed an unexpected identity")
+    if derived["image_ref"] != image_ref:
+        raise ValueError(f"Fleet main pins {derived['image_ref']}, requested {image_ref}")
+    sha384 = hashlib.sha384(toml).hexdigest()
+    if derived["host_data"] != sha384[:64]:
+        raise ValueError("Fleet's host_data is not the prefix of the InitData SHA-384")
+    if sha384[:64] != requested_host_data:
+        raise ValueError(
+            "requested host_data does not equal the deployed production host_data: "
+            f"requested {requested_host_data}, deployed {sha384[:64]}"
+        )
+    blobs = _CC_INIT_DATA.findall(generated)
+    if len(blobs) != 1:
+        raise ValueError("values-generated.yaml must carry exactly one cc_init_data blob")
+    blob = base64.b64decode(blobs[0], validate=True)
+    if gzip.decompress(blob) != toml:
+        raise ValueError("cc_init_data does not decompress to initdata-litellm.toml")
+    return {
+        "image_ref": image_ref,
+        "host_data": sha384[:64],
+        "host_data_sha384": sha384,
+        "compressed_blob_sha256": hashlib.sha256(blob).hexdigest(),
+        "fleet_commit": fleet_commit,
+        "on_main": True,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fleet-dir", type=Path, required=True)
@@ -162,9 +244,13 @@ def main() -> int:
     parser.add_argument("--host-data", required=True)
     parser.add_argument("--main-ref", default="refs/remotes/origin/main")
     parser.add_argument("--github-output", type=Path)
+    parser.add_argument(
+        "--deployed", action="store_true",
+        help="read the identity the commit already pins instead of applying the candidate pin",
+    )
     args = parser.parse_args()
     try:
-        result = recompute(
+        result = (deployed if args.deployed else recompute)(
             args.fleet_dir.resolve(),
             fleet_commit=args.fleet_commit,
             image_ref=args.image_ref,
@@ -179,6 +265,9 @@ def main() -> int:
         with args.github_output.open("a") as output:
             output.write(f"image_ref={result['image_ref']}\n")
             output.write(f"host_data={result['host_data']}\n")
+            if args.deployed:
+                output.write(f"host_data_sha384={result['host_data_sha384']}\n")
+                output.write(f"compressed_blob_sha256={result['compressed_blob_sha256']}\n")
             output.write(f"fleet_commit={result['fleet_commit']}\n")
             output.write("on_main=true\n")
     return 0

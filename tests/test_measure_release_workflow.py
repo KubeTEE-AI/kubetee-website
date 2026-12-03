@@ -16,9 +16,25 @@ def test_external_inputs_cannot_be_overwritten_by_self_references():
 
 
 def test_measurement_window_covers_the_serial_three_node_rollout():
+    document = yaml.safe_load(WORKFLOW.read_text())
     text = WORKFLOW.read_text()
-    assert "--deadline-seconds 1200" in text
+    inputs = document.get("on", document.get(True))["workflow_dispatch"]["inputs"]
+    # The manual default stays 1200 s; the automated chain asks for more.
+    assert inputs["deadline_seconds"]["default"] == "1200"
+    environment = document["jobs"]["measure-sign-publish"]["env"]
+    assert environment["DEADLINE_SECONDS"] == "${{ inputs.deadline_seconds }}"
+    assert '--deadline-seconds "$DEADLINE_SECONDS"' in text
+    assert '[[ "$DEADLINE_SECONDS" =~ ^[1-9][0-9]{0,4}$ ]]' in text
     assert "--gap-seconds 5" in text
+
+
+def test_callers_can_correlate_their_dispatch_with_the_run():
+    document = yaml.safe_load(WORKFLOW.read_text())
+    assert document["run-name"] == "measure-release ${{ inputs.request_id }}"
+    environment = document["jobs"]["measure-sign-publish"]["env"]
+    assert environment["REQUEST_ID"] == "${{ inputs.request_id }}"
+    for step in document["jobs"]["measure-sign-publish"]["steps"]:
+        assert "${{ inputs." not in step.get("run", ""), step.get("name")
 
 
 def test_staging_signer_is_separate_from_manual_production_signing():
