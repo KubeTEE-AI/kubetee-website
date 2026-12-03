@@ -1,0 +1,399 @@
+"""Admission rules for production entries derived from staging measurements."""
+from __future__ import annotations
+
+import base64
+from copy import deepcopy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import subprocess
+import sys
+
+import jsonschema
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT / "scripts"))
+import production_derivation  # noqa: E402
+import release_measurements  # noqa: E402
+
+LIVE = ROOT / "public/.well-known/tee-measurements.json"
+SCHEMA = ROOT / "public/.well-known/tee-measurements.schema.json"
+DERIVE = ROOT / "scripts/derive-production-release.py"
+KEY = Ed25519PrivateKey.from_private_bytes(bytes(range(1, 33)))
+
+IMAGE = "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.7@sha256:" + "07" * 32
+OTHER_IMAGE = "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.8@sha256:" + "08" * 32
+MEASUREMENT = "0a" * 48
+OTHER_MEASUREMENT = "0b" * 48
+STAGING_HOST_DATA = "0c" * 32
+PRODUCTION_HOST_DATA = "0d" * 32
+FLEET_COMMIT = "0e" * 20
+PODS = ["staging-a.example.invalid", "staging-b.example.invalid", "staging-c.example.invalid"]
+
+
+def staging_entry(**changes):
+    entry = {
+        "image_ref": IMAGE,
+        "measurement": MEASUREMENT,
+        "host_data": STAGING_HOST_DATA,
+        "measured_at": "2026-12-03T11:58:45Z",
+        "pods": list(PODS),
+    }
+    entry.update(changes)
+    return entry
+
+
+def document(*entries, version=20):
+    return {"version": version, "release_measurements": list(entries or [staging_entry()])}
+
+
+def request(**changes):
+    arguments = {
+        "image_ref": IMAGE,
+        "requested_host_data": PRODUCTION_HOST_DATA,
+        "recomputed_image_ref": IMAGE,
+        "recomputed_host_data": PRODUCTION_HOST_DATA,
+        "measurement": None,
+        "fleet_commit": FLEET_COMMIT,
+        "recomputed_fleet_commit": FLEET_COMMIT,
+        "fleet_commit_on_main": True,
+        "website_run_id": 4242,
+        "derived_at": "2026-12-03T13:00:00Z",
+    }
+    arguments.update(changes)
+    return arguments
+
+
+def plan(public=None, repository=None, **changes):
+    public = document() if public is None else public
+    repository = deepcopy(public) if repository is None else repository
+    return production_derivation.plan(public, repository, **request(**changes))
+
+
+def test_staging_measured_image_gets_a_production_entry_with_provenance():
+    action, entry = plan()
+    assert action == "sign"
+    assert entry == {
+        "image_ref": IMAGE,
+        "measurement": MEASUREMENT,
+        "host_data": PRODUCTION_HOST_DATA,
+        "measured_at": "2026-12-03T11:58:45Z",
+        "pods": PODS,
+        "derivation": {
+            "kind": "production-initdata-from-staging-measurement",
+            "staging_host_data": STAGING_HOST_DATA,
+            "staging_measured_at": "2026-12-03T11:58:45Z",
+            "fleet_repository": "pamanseau/fleet-kubetee",
+            "fleet_commit": FLEET_COMMIT,
+            "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+            "website_run_id": 4242,
+            "derived_at": "2026-12-03T13:00:00Z",
+        },
+    }
+    updated = release_measurements.add_release_measurement(document(), entry)
+    assert release_measurements.release_is_admitted(
+        updated, image_ref=IMAGE, measurement=MEASUREMENT, host_data=PRODUCTION_HOST_DATA
+    )
+
+
+@pytest.mark.parametrize(
+    ("public", "changes", "message"),
+    [
+        (document(staging_entry(image_ref=OTHER_IMAGE)), {}, "no directly measured entry"),
+        (document(staging_entry()), {"image_ref": OTHER_IMAGE, "recomputed_image_ref": OTHER_IMAGE},
+         "no directly measured entry"),
+        (document(staging_entry()), {"measurement": OTHER_MEASUREMENT}, "no directly measured entry"),
+        (document(staging_entry(pods=PODS[:2])), {}, "at least 3 pods"),
+        (document(staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, host_data="0f" * 32)),
+         {}, "several measured launch classes"),
+        (document(), {"requested_host_data": "0f" * 32}, "does not equal the host_data recomputed"),
+        (document(), {"recomputed_host_data": "0f" * 32}, "does not equal the host_data recomputed"),
+        (document(), {"recomputed_image_ref": OTHER_IMAGE}, "recomputed image_ref differs"),
+        (document(), {"recomputed_fleet_commit": "0f" * 20}, "another Fleet commit"),
+        (document(), {"fleet_commit_on_main": False}, "not on pamanseau/fleet-kubetee main"),
+        (document(), {"fleet_commit_on_main": "true"}, "not on pamanseau/fleet-kubetee main"),
+    ],
+    ids=(
+        "missing-staging-entry", "different-image", "different-measurement",
+        "too-few-staging-pods", "ambiguous-launch-class", "dispatcher-host-data-mismatch",
+        "recomputed-host-data-mismatch", "recomputed-image-mismatch", "recomputed-commit-mismatch",
+        "fleet-commit-not-on-main", "on-main-must-be-boolean",
+    ),
+)
+def test_refusals_produce_no_entry(public, changes, message):
+    with pytest.raises(ValueError, match=message):
+        plan(public, **changes)
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"image_ref": "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.7"},
+        {"image_ref": "example.invalid/other:1@sha256:" + "07" * 32},
+        {"requested_host_data": "0D" * 32},
+        {"requested_host_data": "0d" * 16},
+        {"recomputed_host_data": None},
+        {"measurement": "0a" * 32},
+        {"fleet_commit": "0e" * 10},
+        {"fleet_commit": "main"},
+        {"website_run_id": 0},
+        {"website_run_id": True},
+        {"website_run_id": "4242"},
+        {"derived_at": "yesterday"},
+    ],
+)
+def test_malformed_inputs_produce_no_entry(changes):
+    with pytest.raises(ValueError):
+        plan(**changes)
+
+
+def test_a_derived_entry_cannot_seed_another_derivation():
+    _, derived = plan()
+    public = document(derived)
+    with pytest.raises(ValueError, match="no directly measured entry"):
+        plan(public, recomputed_host_data="0f" * 32, requested_host_data="0f" * 32)
+
+
+def test_an_exact_tuple_already_signed_needs_no_new_signature():
+    existing = staging_entry(host_data=PRODUCTION_HOST_DATA, measured_at="2026-12-01T22:42:47Z")
+    action, entry = plan(document(staging_entry(), existing))
+    assert action == "already-admitted"
+    assert entry == existing
+
+
+def test_a_production_host_data_equal_to_staging_signs_nothing_new():
+    action, entry = plan(recomputed_host_data=STAGING_HOST_DATA, requested_host_data=STAGING_HOST_DATA)
+    assert (action, entry) == ("already-admitted", staging_entry())
+    with pytest.raises(ValueError, match="already carries this host_data"):
+        production_derivation.production_entry(
+            staging_entry(), host_data=STAGING_HOST_DATA, fleet_commit=FLEET_COMMIT,
+            website_run_id=1, derived_at="2026-12-03T13:00:00Z",
+        )
+
+
+def test_the_repository_copy_must_not_be_older_than_the_public_document():
+    with pytest.raises(ValueError, match="older than the public document"):
+        plan(document(version=20), document(version=19))
+
+
+def test_the_staging_entry_must_be_public_not_only_in_the_repository():
+    with pytest.raises(ValueError, match="no directly measured entry"):
+        plan(document(staging_entry(image_ref=OTHER_IMAGE)), document(staging_entry(), version=21))
+
+
+def test_live_candidate_29_derives_the_predicted_production_tuple():
+    live = json.loads(LIVE.read_text())
+    image = (
+        "ghcr.io/kubetee-ai/litellm-database:1.110.2-kubetee.29"
+        "@sha256:aac5260385e8976e013c592298facc4767f0242bcb96451ad90d8cf825b71e54"
+    )
+    production = "bd78dea08eb90c76eb1cabd83d1b97417f5f057d49627bf61de08dfd47b538e1"
+    # Keep this test independent of later publications: drop a signed .29
+    # production entry and restore the .29 staging entry if it aged out.
+    staging_29 = {
+        "image_ref": image,
+        "measurement": (
+            "20f0e183b7844cc835118d804699ab8b6cdab297414d8f54d70331378ff0d7fd"
+            "d8a7548a0253ba561bec21e13a0dcc67"
+        ),
+        "host_data": "a34e7ab2a5e071c7d9c5b2b7296ec3353ab298a79b106191e2d69a364179c610",
+        "measured_at": "2026-12-03T11:58:45Z",
+        "pods": ["litellm-75b8c6d988-7dfm8", "litellm-75b8c6d988-ptvtk", "litellm-bd4bcbfc9-fs79f"],
+    }
+    live["release_measurements"] = [
+        existing for existing in live["release_measurements"]
+        if existing["image_ref"] != image
+    ] + [staging_29]
+    action, entry = production_derivation.plan(live, deepcopy(live), **request(
+        image_ref=image, recomputed_image_ref=image,
+        requested_host_data=production, recomputed_host_data=production,
+    ))
+    assert action == "sign"
+    assert entry["measurement"] == (
+        "20f0e183b7844cc835118d804699ab8b6cdab297414d8f54d70331378ff0d7fd"
+        "d8a7548a0253ba561bec21e13a0dcc67"
+    )
+    assert entry["derivation"]["staging_host_data"] == (
+        "a34e7ab2a5e071c7d9c5b2b7296ec3353ab298a79b106191e2d69a364179c610"
+    )
+    updated = release_measurements.add_release_measurement(live, entry)
+    validator = jsonschema.Draft202012Validator(
+        json.loads(SCHEMA.read_text()), format_checker=jsonschema.FormatChecker()
+    )
+    assert list(validator.iter_errors(updated)) == []
+    # The current production .22 tuple stays admitted during the rollout.
+    assert release_measurements.release_is_admitted(
+        updated, image_ref=live["provenance"]["image_ref"],
+        measurement=live["snp"]["launch_measurement"]["sha384"],
+        host_data=live["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+    )
+
+
+@pytest.mark.parametrize(
+    "probe",
+    [
+        lambda d: d.pop("fleet_commit"),
+        lambda d: d.update(kind="measured-in-production"),
+        lambda d: d.update(fleet_repository="KubeTEE-AI/fleet-kubetee"),
+        lambda d: d.update(initdata_path="litellm/staging/initdata-litellm.toml"),
+        lambda d: d.update(staging_host_data="0D" * 32),
+        lambda d: d.update(staging_measured_at="2026-12-03T12:00:00Z"),
+        lambda d: d.update(website_run_id=-1),
+        lambda d: d.update(raw_report="SYNTHETIC-TEST-ONLY"),
+    ],
+    ids=("missing-field", "kind", "repository", "path", "host-data", "measured-at",
+         "run-id", "extra-field"),
+)
+def test_readers_and_schema_reject_malformed_provenance(request, probe):
+    _, entry = plan()
+    probe(entry["derivation"])
+    with pytest.raises(ValueError):
+        release_measurements.accepted_release_entries({"release_measurements": [entry]})
+    if request.node.callspec.id == "measured-at":
+        return  # cross-field equality is enforced by readers, not expressible in the schema
+    live = json.loads(LIVE.read_text())
+    live["release_measurements"].insert(0, entry)
+    validator = jsonschema.Draft202012Validator(
+        json.loads(SCHEMA.read_text()), format_checker=jsonschema.FormatChecker()
+    )
+    assert not validator.is_valid(live)
+
+
+def derived(sequence, derived_at):
+    measured = staging_entry(
+        image_ref=IMAGE.replace("test.7", f"test.{sequence}"),
+        measured_at=f"2026-11-{sequence:02d}T00:00:00Z",
+    )
+    action, entry = production_derivation.plan(
+        document(measured), document(measured),
+        **request(
+            image_ref=measured["image_ref"], recomputed_image_ref=measured["image_ref"],
+            requested_host_data=f"{sequence:02x}" * 32, recomputed_host_data=f"{sequence:02x}" * 32,
+            derived_at=derived_at,
+        ),
+    )
+    assert action == "sign"
+    return entry
+
+
+def test_retention_keeps_the_two_newest_production_entries_beyond_five():
+    first = derived(1, "2026-11-01T01:00:00Z")
+    second = derived(2, "2026-11-02T01:00:00Z")
+    third = derived(3, "2026-11-03T01:00:00Z")
+    newer = [
+        staging_entry(
+            image_ref=IMAGE.replace("test.7", f"test.{sequence}"),
+            host_data=f"{sequence:02x}" * 32,
+            measured_at=f"2026-12-{sequence:02d}T00:00:00Z",
+        )
+        for sequence in range(10, 15)
+    ]
+    state = {"release_measurements": [first, second, *newer[:4]]}
+    state = release_measurements.add_release_measurement(state, third)
+    state = release_measurements.add_release_measurement(state, newer[4])
+    kept = state["release_measurements"]
+    assert kept[:5] == list(reversed(newer))
+    assert third in kept and second in kept
+    assert first not in kept
+
+
+def b64url(data):
+    return base64.urlsafe_b64encode(data).decode().rstrip("=")
+
+
+def signed(record):
+    publisher = load_publisher()
+    return publisher.sign_record(deepcopy(record), private_pem())
+
+
+def private_pem():
+    return KEY.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
+        serialization.NoEncryption(),
+    )
+
+
+def load_publisher():
+    spec = importlib.util.spec_from_file_location(
+        "derivation_test_publisher", ROOT / "scripts/publish-tee-measurements.py"
+    )
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def invoke(tmp_path, public, repository, *extra, **changes):
+    der = KEY.public_key().public_bytes(
+        serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo
+    )
+    (tmp_path / "key.json").write_text(json.dumps({
+        "key_id": "kubetee-measurements-2026-11-25",
+        "spki_der_base64url": b64url(der),
+        "spki_sha256": "sha256:" + hashlib.sha256(der).hexdigest(),
+    }))
+    (tmp_path / "private.pem").write_bytes(private_pem())
+    (tmp_path / "public.json").write_text(json.dumps(public))
+    (tmp_path / "repository.json").write_text(json.dumps(repository))
+    values = {
+        "--image-ref": IMAGE, "--host-data": PRODUCTION_HOST_DATA,
+        "--fleet-commit": FLEET_COMMIT, "--recomputed-image-ref": IMAGE,
+        "--recomputed-host-data": PRODUCTION_HOST_DATA,
+        "--recomputed-fleet-commit": FLEET_COMMIT, "--fleet-commit-on-main": "true",
+        "--website-run-id": "4242",
+    }
+    values.update(changes)
+    argv = [sys.executable, str(DERIVE), "--public-document", str(tmp_path / "public.json"),
+            "--document", str(tmp_path / "repository.json"),
+            "--signing-key", str(tmp_path / "key.json"),
+            "--signing-key-file", str(tmp_path / "private.pem"),
+            "--result-file", str(tmp_path / "result.json")]
+    for name, value in values.items():
+        argv += [name, value]
+    return subprocess.run(argv + list(extra), capture_output=True, text=True)
+
+
+def test_cli_signs_a_new_revision_with_the_derived_entry(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live)
+    assert result.returncode == 0, result.stderr
+    written = json.loads((tmp_path / "repository.json").read_text())
+    assert written["version"] == live["version"] + 1
+    assert written["signature"] != live["signature"]
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "sign"
+    assert release_measurements.release_is_admitted(
+        written, image_ref=IMAGE, measurement=MEASUREMENT, host_data=PRODUCTION_HOST_DATA
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"--host-data": "0f" * 32},
+        {"--fleet-commit-on-main": "false"},
+        {"--recomputed-fleet-commit": "0f" * 20},
+        {"--website-run-id": "01"},
+        {"--image-ref": OTHER_IMAGE, "--recomputed-image-ref": OTHER_IMAGE},
+        {"--image-ref": "not-an-image"},
+    ],
+)
+def test_cli_refusals_leave_the_document_unchanged_and_write_no_payload(tmp_path, changes):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, **changes)
+    assert result.returncode == 1
+    assert "REFUSED" in result.stderr
+    assert json.loads((tmp_path / "repository.json").read_text()) == live
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_cli_refuses_an_unsigned_or_tampered_public_document(tmp_path):
+    live = signed(document())
+    tampered = deepcopy(live)
+    tampered["release_measurements"][0]["pods"] = PODS + ["staging-d.example.invalid"]
+    result = invoke(tmp_path, tampered, live)
+    assert result.returncode == 1
+    assert "signature" in result.stderr
+    assert not (tmp_path / "result.json").exists()

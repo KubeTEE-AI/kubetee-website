@@ -8,13 +8,15 @@ does not call it; measurement collection and publication are separate steps.
 
 ## Entry and production membership
 
-Each entry contains only:
+Each entry contains:
 
 - `image_ref`: the full LiteLLM image tag **and** `@sha256:` digest;
 - `measurement`: the 96-lowercase-hex SNP launch measurement;
 - `host_data`: the 64-lowercase-hex Kata InitData host-data prefix;
 - `measured_at`: an RFC3339 timestamp with a timezone;
-- `pods`: the distinct pod identities whose measurements agreed.
+- `pods`: the distinct pod identities whose measurements agreed;
+- `derivation` (optional, production entries signed before rollout only):
+  see below.
 
 The staging publisher must check its expected pod set before constructing an
 entry. The current staging release requires measurements from all three staging
@@ -49,6 +51,74 @@ projection has no launch measurement and therefore cannot admit a candidate by
 itself; publication must not copy or invent one. New publications use the
 array.
 
+## Production entries derived from staging
+
+Staging InitData declares role `staging-litellm` and production declares
+`litellm`, so a staging guest never reports the production `host_data`, and
+`measure-release.yml` can sign only the staging tuple. The launch measurement
+is the same in both environments (same vCPUs, kernel command line and Kata
+assets). `derive-production-release.yml` signs the production tuple before
+rollout, in two jobs:
+
+1. `recompute` (environment `fleet-kubetee-read`, holds only a read-only deploy
+   key for `pamanseau/fleet-kubetee`, never the signing key) checks out Fleet
+   `main`, requires the requested commit to be an ancestor of `main`, extracts
+   that commit's `scripts/` and `litellm/production` with `git archive` into a
+   sandbox, applies the candidate pin with Fleet's `update-measured-pin.py` and
+   reads the identity with `release-inputs.py`
+   (`scripts/recompute-production-host-data.py`). Fleet's scripts run with
+   `python3 -S` and a minimal environment. The dispatcher's `host_data` must
+   equal the recomputed value.
+2. `sign` (environment `staging-release-signing`, the existing key) verifies
+   the signature of the public document and of the repository copy, then
+   applies `scripts/production_derivation.py`: the public document must hold a
+   directly measured entry (no `derivation`) for the exact `image_ref`, with at
+   least three distinct pods and one launch measurement (or the one the caller
+   names). A derived entry never seeds another derivation. When every rule
+   holds, `scripts/derive-production-release.py` adds this entry with the
+   existing retention, bumps the version and re-signs with the existing signer:
+
+```json
+{
+  "image_ref": "<same as the staging entry>",
+  "measurement": "<staging measurement>",
+  "host_data": "<recomputed production host_data>",
+  "measured_at": "<staging measured_at>",
+  "pods": ["<the staging pods that measured it>"],
+  "derivation": {
+    "kind": "production-initdata-from-staging-measurement",
+    "staging_host_data": "<staging entry host_data>",
+    "staging_measured_at": "<staging entry measured_at>",
+    "fleet_repository": "pamanseau/fleet-kubetee",
+    "fleet_commit": "<40-hex commit on main>",
+    "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+    "website_run_id": 123,
+    "derived_at": "<signing time>"
+  }
+}
+```
+
+An exact tuple that is already signed is not signed again. Every refusal exits
+non-zero before the key is read and writes no payload.
+
+Consumers keep treating every entry as allowlist membership. `derivation` is
+optional and ignored by membership checks: `check-release-publication.py` and
+`release_is_admitted` compare only the three identity fields, and the
+gm-miner reference cache (`attestd/src/kubetee_verify/reference.rs`) reads only
+`image_ref`, `measured_at`, `pods`, `measurement` and `host_data` of each entry.
+Readers here validate `derivation` strictly when it is present.
+
+## Verify-only post-rollout check
+
+`verify-release.yml` (workflow_call and workflow_dispatch, `contents: read`, no
+environment, no secret) runs `scripts/verify-release.py` against a deployed
+gateway. It authenticates every report (AMD chain and v2 binding) and fails at
+once on an unsigned (measurement, host_data) pair, on a candidate host_data
+with an unlisted measurement, or on a pod that leaves the candidate tuple.
+Reports from the previous, still signed release are tolerated while the
+rollout converges; success needs `expected_pods` distinct candidate pods
+followed by consecutive candidate reports. It never signs or writes.
+
 ## Add/replace and retention
 
 ```python
@@ -77,7 +147,10 @@ both duplicate identities and ambiguous duplicates whose timestamps or pods
 differ.
 
 Entries are ordered newest first. Retention keeps the latest five plus any
-older entries matching the root current or previous production identity. For
+older entries matching the root current or previous production identity, plus
+the two most recently derived production entries (by `derivation.derived_at`).
+The root current record is not updated by the derivation lane, so without the
+last rule a live production entry could age out behind newer staging entries. For
 v11 `previous`, which lacks a measurement, protection conservatively matches its
 full `image_ref` and `host_data`; this is retention only, never admission.
 

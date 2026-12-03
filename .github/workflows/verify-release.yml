@@ -1,0 +1,88 @@
+# Verify-only check that every replica of a deployed gateway serves a signed
+# release tuple. Never signs, never writes, holds no secret and no environment.
+# Fleet calls it after a production pin merge (evidence_host llm.kubetee.ai).
+name: verify-release
+
+on:
+  workflow_call:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest that was rolled out"
+        required: true
+        type: string
+      host_data:
+        description: "64-hex InitData SHA-384 prefix of the rolled-out InitData"
+        required: true
+        type: string
+      evidence_host:
+        description: "Gateway attestation hostname"
+        required: false
+        type: string
+        default: "llm.kubetee.ai"
+      expected_pods:
+        description: "Required distinct replica count on the candidate tuple"
+        required: false
+        type: string
+        default: "3"
+      deadline_seconds:
+        description: "Bound for rollout convergence"
+        required: false
+        type: string
+        default: "2400"
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        required: true
+      host_data:
+        required: true
+      evidence_host:
+        required: true
+        default: "llm.kubetee.ai"
+      expected_pods:
+        required: true
+        default: "3"
+      deadline_seconds:
+        required: true
+        default: "2400"
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      CANDIDATE_HOST_DATA: ${{ inputs.host_data }}
+      EVIDENCE_HOST: ${{ inputs.evidence_host }}
+      EXPECTED_PODS: ${{ inputs.expected_pods }}
+      DEADLINE_SECONDS: ${{ inputs.deadline_seconds }}
+    steps:
+      - name: Check out the independent verifier
+        uses: actions/checkout@v4
+        with:
+          repository: KubeTEE-AI/kubetee-website
+          ref: main
+          path: publisher
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verification dependencies
+        run: python3 -m pip install cbor2 cryptography
+
+      - name: Verify every replica against the signed document
+        run: |
+          set -euo pipefail
+          python3 publisher/scripts/verify-release.py \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$CANDIDATE_HOST_DATA" \
+            --evidence-host "$EVIDENCE_HOST" \
+            --expected-pods "$EXPECTED_PODS" \
+            --deadline-seconds "$DEADLINE_SECONDS" \
+            --gap-seconds 5

@@ -1,0 +1,229 @@
+# Sign a production LiteLLM release entry BEFORE rollout.
+#
+# Production InitData declares role `litellm`, staging `staging-litellm`, so a
+# staging guest can never report the production host_data and measure-release
+# can only sign the staging tuple. This workflow signs the production tuple
+# {image_ref, measurement, host_data} only when:
+#   (a) the signed PUBLIC document already holds a directly measured entry for
+#       the exact image_ref, from >= 3 distinct pods (measure-release); its
+#       launch measurement is reused, since staging and production launch the
+#       same guest (vCPUs, kernel command line, Kata assets);
+#   (b) the `recompute` job, which holds no signing key, recomputed the
+#       production host_data itself from a pamanseau/fleet-kubetee commit on
+#       `main` (git archive of that exact commit into a sandbox, Fleet's own
+#       update-measured-pin.py + release-inputs.py); the dispatcher's host_data
+#       is accepted only when it equals that value;
+#   (c) the entry records its provenance in `derivation`.
+# Signing reuses the existing environment, key, signer and retention.
+name: derive-production-release
+run-name: derive-production-release ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest candidate (must be staging-measured)"
+        required: true
+      host_data:
+        description: "Predicted 64-hex production host_data; must equal the recomputed value"
+        required: true
+      fleet_commit:
+        description: "40-hex pamanseau/fleet-kubetee commit on main that holds the production InitData"
+        required: true
+      measurement:
+        description: "Optional exact 96-hex launch measurement"
+        required: false
+        default: ""
+      request_id:
+        description: "Caller correlation id, shown in the run name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  recompute:
+    # Holds only the read-only Fleet deploy key, never the signing key.
+    environment: fleet-kubetee-read
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      image_ref: ${{ steps.recompute.outputs.image_ref }}
+      host_data: ${{ steps.recompute.outputs.host_data }}
+      fleet_commit: ${{ steps.recompute.outputs.fleet_commit }}
+      on_main: ${{ steps.recompute.outputs.on_main }}
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      REQUESTED_HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Refuse any ref but main and malformed inputs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$FLEET_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REQUESTED_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$CANDIDATE_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+
+      - name: Check out the recomputation code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: publisher
+          persist-credentials: false
+
+      - name: Check out Fleet main read-only
+        uses: actions/checkout@v4
+        with:
+          repository: pamanseau/fleet-kubetee
+          ref: main
+          fetch-depth: 0
+          path: fleet
+          ssh-key: ${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Recompute production host_data at the Fleet commit
+        id: recompute
+        run: |
+          set -euo pipefail
+          python3 -S publisher/scripts/recompute-production-host-data.py \
+            --fleet-dir fleet \
+            --main-ref refs/remotes/origin/main \
+            --fleet-commit "$FLEET_COMMIT" \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$REQUESTED_HOST_DATA" \
+            --github-output "$GITHUB_OUTPUT"
+
+  sign:
+    needs: recompute
+    environment: staging-release-signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: measure-release-publication
+      cancel-in-progress: false
+    env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      REQUESTED_HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      CANDIDATE_MEASUREMENT: ${{ inputs.measurement }}
+      RECOMPUTED_IMAGE_REF: ${{ needs.recompute.outputs.image_ref }}
+      RECOMPUTED_HOST_DATA: ${{ needs.recompute.outputs.host_data }}
+      RECOMPUTED_FLEET_COMMIT: ${{ needs.recompute.outputs.fleet_commit }}
+      FLEET_COMMIT_ON_MAIN: ${{ needs.recompute.outputs.on_main }}
+    steps:
+      - name: Check out publisher
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install verification dependencies
+        run: python3 -m pip install cbor2 cryptography jsonschema pytest pyyaml
+
+      - name: Run admission and derivation tests
+        run: |
+          python3 -m pytest -q \
+            tests/test_release_measurements.py \
+            tests/test_production_derivation.py \
+            tests/test_release_publication_cli.py
+
+      - name: Derive and sign the production entry
+        id: derive
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          EXTRA=()
+          if [ -n "$CANDIDATE_MEASUREMENT" ]; then
+            EXTRA=(--measurement "$CANDIDATE_MEASUREMENT")
+          fi
+          python3 scripts/derive-production-release.py \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$REQUESTED_HOST_DATA" \
+            --fleet-commit "$FLEET_COMMIT" \
+            --recomputed-image-ref "$RECOMPUTED_IMAGE_REF" \
+            --recomputed-host-data "$RECOMPUTED_HOST_DATA" \
+            --recomputed-fleet-commit "$RECOMPUTED_FLEET_COMMIT" \
+            --fleet-commit-on-main "$FLEET_COMMIT_ON_MAIN" \
+            --website-run-id "$GITHUB_RUN_ID" \
+            --document public/.well-known/tee-measurements.json \
+            --result-file "$RUNNER_TEMP/derive-result.json" \
+            "${EXTRA[@]}"
+          ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/derive-result.json")
+          case "$ACTION" in
+            sign|already-admitted) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected derivation action $ACTION" >&2; exit 1 ;;
+          esac
+
+      - name: Validate the complete signed document
+        if: steps.derive.outputs.action == 'sign'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-measurements.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed document validates against schema", schema["title"])
+          PY
+
+      - name: Independently admit the exact candidate from the signed file
+        if: steps.derive.outputs.action == 'sign'
+        run: |
+          python3 scripts/check-release-publication.py \
+            --document public/.well-known/tee-measurements.json \
+            --image-ref "$CANDIDATE_IMAGE_REF" \
+            --host-data "$RECOMPUTED_HOST_DATA"
+
+      - name: Commit and publish only the signed record
+        if: steps.derive.outputs.action == 'sign'
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-measurements.json
+          git diff --cached --check
+          git commit -m "attestation: publish production release derived from staging for $CANDIDATE_IMAGE_REF"
+          git push origin HEAD:main
+
+      - name: Deploy the signed record through GitHub Pages
+        if: steps.derive.outputs.action == 'sign'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
+
+      - name: Read back public publication before declaring success
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            if python3 scripts/check-release-publication.py \
+              --image-ref "$CANDIDATE_IMAGE_REF" \
+              --host-data "$RECOMPUTED_HOST_DATA"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "signed production candidate did not become publicly readable in time" >&2
+          exit 1

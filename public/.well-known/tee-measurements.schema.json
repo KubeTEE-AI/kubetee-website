@@ -62,6 +62,30 @@
             "minItems": 1,
             "uniqueItems": true,
             "items": {"type": "string", "pattern": "^[0-9a-z][0-9a-z.-]+$"}
+          },
+          "derivation": {
+            "description": "Present only on a production entry signed before rollout: measurement and pods come from the directly measured staging entry for the same image_ref, host_data was recomputed by the website from the production InitData at fleet_commit on pamanseau/fleet-kubetee main. Consumers that only test membership may ignore it.",
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["kind", "staging_host_data", "staging_measured_at", "fleet_repository", "fleet_commit", "initdata_path", "website_run_id", "derived_at"],
+            "properties": {
+              "kind": {"const": "production-initdata-from-staging-measurement"},
+              "staging_host_data": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "staging_measured_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?([Zz]|[+-]\\d{2}:\\d{2})$"
+              },
+              "fleet_repository": {"const": "pamanseau/fleet-kubetee"},
+              "fleet_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+              "initdata_path": {"const": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml"},
+              "website_run_id": {"type": "integer", "minimum": 1},
+              "derived_at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}[Tt]\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?([Zz]|[+-]\\d{2}:\\d{2})$"
+              }
+            }
           }
         }
       }
