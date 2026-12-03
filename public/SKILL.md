@@ -183,23 +183,20 @@ btcli wallet balance "$WALLET" --network finney --json
 
 ### Mint gamma
 
-Preview the mint. For a **new** deposit, the user may also choose a daily
-spend cap in gamma. Spends above the cap in one day fail, so the cap must be
-at least `$USD` if they want to spend it all today:
-
-```bash
-btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \
-  --amount-tao "$TAO" --rate-tolerance 0.05 --daily-spend-cap-gamma <CAP> \
-  -w "$WALLET" --dry-run --json
-```
-
-For a deposit that **already exists** (`gamma show` in Step 6 returns it),
-leave the cap out; a mint naming a different cap fails:
+Preview the mint. It sets no daily spend cap:
 
 ```bash
 btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \
   --amount-tao "$TAO" --rate-tolerance 0.05 -w "$WALLET" --dry-run --json
 ```
+
+If this mint opens a **new** deposit (`preview.deposit_balance_gamma` is
+`null`), ask the user whether they want a daily spend cap, in gamma (at least
+0.1). Spends above the cap in one day fail. If they say no, or do not answer,
+keep the command as it is and set no cap. Only if they name an amount, add
+`--daily-spend-cap-gamma <CAP>` to the preview and run it again. Never add a
+cap to a mint into an existing deposit: a mint naming a cap different from
+the deposit's fails.
 
 Show the user the cost in TAO (`spend_tao` plus `fee_tao`), the gamma they
 get (`preview.gamma`, which is the USD credit) and the least they can get
@@ -439,7 +436,16 @@ spend. Deposit gamma that has not been spent stays in the user's deposit:
 
 ```bash
 btcli --network finney gamma show --netuid 90 --hotkey "$WALLET/$HOTKEY" --json
-btcli --network finney gamma set-cap --help
+```
+
+`daily_spend_cap_gamma` in that output is the deposit's cap (`null` means
+none). Change or remove it only when the user asks, with a dry-run first:
+
+```bash
+btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
+  --daily-spend-cap-gamma <CAP> -w "$WALLET" --dry-run --json
+btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
+  --remove-cap -w "$WALLET" --dry-run --json
 ```
 
 ## Errors

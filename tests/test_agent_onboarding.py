@@ -76,6 +76,14 @@ class OnboardingSkillTest(unittest.TestCase):
                 self.assertNotIn("--yes", block, verb)
         self.assertIn("explicit yes", self.doc)
 
+    def test_daily_cap_only_when_the_user_asks(self):
+        mints = [b for b in self.blocks if "gamma mint" in b]
+        self.assertTrue(mints)
+        for block in mints:
+            self.assertNotIn("--daily-spend-cap-gamma", block)
+        self.assertIn("ask the user whether they want a daily spend cap", self.doc)
+        self.assertIn("If they say no, or do not answer", self.doc)
+
     def test_asks_for_credit_in_usd_not_tao(self):
         self.assertIn("how much KubeTEE credit they want, in US", self.doc)
         self.assertIn("Do not ask\nthem for a TAO amount", self.doc)
