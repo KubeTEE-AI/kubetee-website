@@ -54,7 +54,7 @@ def synthetic_chain(monkeypatch):
 
 def captures(*documents):
     return [
-        (document, f"2026-12-02T00:00:0{index}Z")
+        (document, f"2099-01-01T00:00:0{index}Z")
         for index, document in enumerate(documents)
     ]
 
@@ -70,7 +70,7 @@ def test_three_authenticated_pods_with_the_same_identity_make_one_entry():
         "image_ref": IMAGE,
         "measurement": MEASUREMENT,
         "host_data": HOST_DATA,
-        "measured_at": "2026-12-02T00:00:02Z",
+        "measured_at": "2099-01-01T00:00:02Z",
         "pods": ["test-a", "test-b", "test-c"],
     }]
     release_measurements.accepted_release_entries({"release_measurements": entries})
@@ -152,11 +152,11 @@ def test_the_collector_ignores_previous_release_reports_during_the_rollout():
     """A stale report must not poison the capture set for later attempts."""
     import types
     reports = iter([
-        (envelope("old-a", host_data="05" * 32), "2026-12-02T00:00:00Z"),
-        (envelope("test-a"), "2026-12-02T00:00:01Z"),
-        (envelope("old-b", host_data="05" * 32), "2026-12-02T00:00:02Z"),
-        (envelope("test-b"), "2026-12-02T00:00:03Z"),
-        (envelope("test-c"), "2026-12-02T00:00:04Z"),
+        (envelope("old-a", host_data="05" * 32), "2099-01-01T00:00:00Z"),
+        (envelope("test-a"), "2099-01-01T00:00:01Z"),
+        (envelope("old-b", host_data="05" * 32), "2099-01-01T00:00:02Z"),
+        (envelope("test-b"), "2099-01-01T00:00:03Z"),
+        (envelope("test-c"), "2099-01-01T00:00:04Z"),
     ])
     args = types.SimpleNamespace(
         evidence_host="staging.example.invalid", image_ref=IMAGE, host_data=HOST_DATA,
@@ -169,7 +169,7 @@ def test_the_collector_ignores_previous_release_reports_during_the_rollout():
         "image_ref": IMAGE,
         "measurement": MEASUREMENT,
         "host_data": HOST_DATA,
-        "measured_at": "2026-12-02T00:00:04Z",
+        "measured_at": "2099-01-01T00:00:04Z",
         "pods": ["test-a", "test-b", "test-c"],
     }]
 
@@ -177,8 +177,8 @@ def test_the_collector_ignores_previous_release_reports_during_the_rollout():
 def test_the_collector_never_accepts_a_smaller_set_at_the_deadline():
     import types
     now = [0.0]
-    reports = iter([(envelope("test-a"), "2026-12-02T00:00:00Z")]
-                   + [(envelope("old-a", host_data="05" * 32), "2026-12-02T00:00:01Z")] * 10)
+    reports = iter([(envelope("test-a"), "2099-01-01T00:00:00Z")]
+                   + [(envelope("old-a", host_data="05" * 32), "2099-01-01T00:00:01Z")] * 10)
 
     def sleep(seconds):
         now[0] += 30

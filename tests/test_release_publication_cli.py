@@ -44,7 +44,7 @@ def signed_document():
             "image_ref": IMAGE,
             "measurement": MEASUREMENT,
             "host_data": HOST_DATA,
-            "measured_at": "2026-12-02T00:00:00Z",
+            "measured_at": "2099-01-01T00:00:00Z",
             "pods": ["test-a", "test-b", "test-c"],
         },
     )
