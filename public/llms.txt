@@ -20,8 +20,8 @@ Hermes Agent can also install it as a skill:
 
 ## Endpoints
 
-- OpenAI-compatible API: https://llm.kubetee.ai/v1
-- Anthropic Messages API: https://llm.kubetee.ai/v1/messages (currently the `moonshotai/*` models)
+- OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
+- Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed model)
 - MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; Firecrawl, DeepWiki, Hugging Face, Desearch, Taostats)
 - Skills Hub: https://llm.kubetee.ai/skill-hub/skills (same `sk-` key; Agent Skills for customers, installed by the onboarding skill)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json

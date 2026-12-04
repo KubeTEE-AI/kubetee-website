@@ -473,11 +473,10 @@ a config file that is committed or shared.
 
 | Interface | Base URL | Auth |
 |---|---|---|
-| OpenAI-compatible (`/v1/chat/completions`, `/v1/models`) | `https://llm.kubetee.ai/v1` | `Authorization: Bearer $KUBETEE_API_KEY` |
+| OpenAI-compatible (`/v1/chat/completions`, `/v1/responses`, `/v1/models`) | `https://llm.kubetee.ai/v1` | `Authorization: Bearer $KUBETEE_API_KEY` |
 | Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
 
-The Anthropic route currently works for the `moonshotai/*` models; use the
-OpenAI route for the others.
+Every model from `list-models` works on all three routes.
 
 Test:
 
