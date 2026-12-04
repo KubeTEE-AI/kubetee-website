@@ -47,6 +47,10 @@ class LlmsTxtTest(unittest.TestCase):
         self.assertIn("https://llm.kubetee.ai/mcp", self.doc)
         self.assertIn("https://llm.kubetee.ai/skill-hub/skills", self.doc)
 
+    def test_no_route_is_limited_to_one_model_family(self):
+        self.assertNotIn("currently the `moonshotai/*`", self.doc)
+        self.assertIn("Responses", self.doc)
+
     def test_no_secrets(self):
         for pattern in SECRET_PATTERNS:
             self.assertIsNone(re.search(pattern, self.doc))
@@ -67,6 +71,10 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertLessEqual(len(match.group(1)), 100)
         self.assertIn("canonical_url: https://kubetee.ai/SKILL.md", meta)
         self.assertIn("service_hotkey: " + SERVICE, meta)
+
+    def test_every_route_works_for_every_model(self):
+        self.assertIn("`/v1/responses`", self.doc)
+        self.assertNotIn("currently works for the `moonshotai/*`", self.doc)
 
     def test_code_fences_are_balanced(self):
         self.assertEqual(self.doc.count("```") % 2, 0)
