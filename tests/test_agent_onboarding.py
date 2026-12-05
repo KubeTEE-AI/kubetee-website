@@ -1,6 +1,10 @@
 """Guard the public agent onboarding: llms.txt map + SKILL.md procedure."""
 
+import hashlib
+import json
 import re
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -42,6 +46,9 @@ class LlmsTxtTest(unittest.TestCase):
             SERVICE,
         ):
             self.assertIn(needle, self.doc)
+
+    def test_points_to_the_skill_index(self):
+        self.assertIn("https://kubetee.ai/.well-known/skills/index.json", self.doc)
 
     def test_names_the_mcp_gateway_and_the_skills_hub(self):
         self.assertIn("https://llm.kubetee.ai/mcp", self.doc)
@@ -157,11 +164,50 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("KUBETEE_API_KEY=", block)
         self.assertIn('headers.get("ETag"', block)
         self.assertIn("hashlib.sha256", block)
-        self.assertIn('"skills", "kubetee"', block)
+        self.assertIn('"skills", "kubetee-hub"', block)
         self.assertIn("redirect_request", block)
         self.assertNotRegex(block, r"print\([^)]*\bkey\b")
         self.assertNotIn("extractall", block)
         self.assertIn("hermes $P skills list", self.doc)
+
+    def test_checks_for_a_newer_version_before_use(self):
+        step0 = self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
+        self.assertIn("https://kubetee.ai/.well-known/skills/index.json", step0)
+        self.assertIn("hermes skills update kubetee", step0)
+        self.assertIn("https://kubetee.ai/SKILL.md", step0)
+        self.assertIn("Hub block of Step 5 again", step0)
+        self.assertIn("do not overwrite anything", step0)
+        self.assertNotIn("--force", step0)
+        self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
+
+    def test_volatile_catalog_facts_are_read_live(self):
+        for name in ("Firecrawl", "DeepWiki", "Taostats", "Desearch", "$0.01", "glm-5.3-flash"):
+            self.assertNotIn(name, self.doc)
+        provider = next(b for b in self.blocks if "provider.json" in b and "ids = " in b)
+        self.assertIn('m.get("mode") in (None, "chat")', provider)
+
+    def test_hub_sync_is_a_rerunnable_script(self):
+        block = next(b for b in self.blocks if "kubetee-hub-sync.py" in b and "cat >" in b)
+        self.assertIn('"$HOME_DIR/scripts/kubetee-hub-sync.py"', block)
+        self.assertIn(".hub-digest", block)
+        self.assertIn("if old == digest:", block)
+        self.assertIn('os.path.exists(os.path.join(dest, name, ".hub-digest"))', block)
+        # Hub skills never live inside this skill's own directory: an update replaces it whole.
+        self.assertNotIn('dest = os.path.join(home, "skills", "kubetee")\n', block)
+
+    def test_weekly_update_is_optional_and_runs_no_model(self):
+        section = self.doc.split("### Weekly update (Hermes, optional)", 1)[1].split("###", 1)[0]
+        self.assertIn("Only if they say yes", section)
+        block = next(b for b in self.blocks if "cron create" in b)
+        self.assertIn("--script kubetee-update.sh --no-agent", block)
+        self.assertIn("hermes skills update kubetee", block)
+        self.assertNotIn("--force", block)
+        self.assertIn("cron status", block)
+        self.assertIn("install the gateway only if they ask", section)
+
+    def test_no_command_stored_in_a_variable(self):
+        for block in self.blocks:
+            self.assertNotRegex(block, r'(?m)^[A-Z]+="(btcli|hermes) ')
 
     def test_key_management_uses_token_not_value(self):
         for op in ("rename-key", "block-key", "unblock-key", "delete-key"):
@@ -171,6 +217,31 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("btcli service show --netuid 90 --network finney", self.doc)
         self.assertIn("document  https://llm.kubetee.ai/gamma/services.json", self.doc)
         self.assertIn("publisher  the subnet owner", self.doc)
+
+
+class SkillIndexTest(unittest.TestCase):
+    """The well-known index is how installed copies learn there is a new version."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.skill = (ROOT / "SKILL.md").read_bytes()
+        cls.index = json.loads((ROOT / ".well-known/skills/index.json").read_text(encoding="utf-8"))
+
+    def test_index_describes_the_published_skill(self):
+        (entry,) = self.index["skills"]
+        meta = frontmatter(self.skill.decode("utf-8"))
+        self.assertEqual(entry["name"], "kubetee")
+        self.assertEqual(entry["files"], ["SKILL.md"])
+        self.assertRegex(meta, r"(?m)^version: " + re.escape(entry["version"]) + "$")
+        self.assertEqual(entry["sha256"], hashlib.sha256(self.skill).hexdigest())
+
+    def test_well_known_copy_is_byte_identical(self):
+        self.assertEqual((ROOT / ".well-known/skills/kubetee/SKILL.md").read_bytes(), self.skill)
+
+    def test_a_changed_skill_has_a_new_version(self):
+        script = ROOT.parent / "scripts" / "sync-skill-index.py"
+        result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 
 if __name__ == "__main__":

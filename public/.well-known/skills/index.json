@@ -1,0 +1,14 @@
+{
+  "skills": [
+    {
+      "name": "kubetee",
+      "description": "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup.",
+      "files": [
+        "SKILL.md"
+      ],
+      "version": "1.1.0",
+      "sha256": "b010b3c93c950c16af2c4d74111645e7a538967d56a268e02907510dc73bccba",
+      "canonical_url": "https://kubetee.ai/SKILL.md"
+    }
+  ]
+}

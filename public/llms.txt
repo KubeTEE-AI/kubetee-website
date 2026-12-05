@@ -17,12 +17,15 @@
 To onboard, tell your agent: "Fetch https://kubetee.ai/SKILL.md and follow it."
 Hermes Agent can also install it as a skill:
 `hermes skills install https://kubetee.ai/SKILL.md`.
+The skill index https://kubetee.ai/.well-known/skills/index.json carries the
+current version; the skill checks it before every use, so an installed copy
+does not go stale.
 
 ## Endpoints
 
 - OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
-- Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed model)
-- MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; Firecrawl, DeepWiki, Hugging Face, Desearch, Taostats)
+- Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed chat model)
+- MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; MCP `tools/list` shows the current tools)
 - Skills Hub: https://llm.kubetee.ai/skill-hub/skills (same `sk-` key; Agent Skills for customers, installed by the onboarding skill)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json
 - API schema: https://llm.kubetee.ai/gamma/openapi.json
