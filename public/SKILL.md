@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.0
+version: 1.1.1
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -79,13 +79,17 @@ If it prints this copy's `version` (in the frontmatter above), continue. If
 it prints another version, get the new copy before doing anything else, tell
 the user which version you moved from and to, and follow the new copy:
 
-- **Hermes Agent:** run `hermes skills update kubetee`, then load the
-  `kubetee` skill again. If Hermes skips it because of local edits, or says it
-  was not installed from a URL or a registry, do not overwrite anything:
-  tell the user, then read https://kubetee.ai/SKILL.md and follow that. If the
-  profile has KubeTEE Hub skills, run the Hub block of Step 5 again from the
-  new copy: it updates them, and moves skills that an older version put in
-  `skills/kubetee/` to `skills/kubetee-hub/`.
+- **Hermes Agent:** if the profile has KubeTEE Hub skills, first run the Hub
+  block of Step 5 from https://kubetee.ai/SKILL.md: it updates them and moves
+  skills that version 1.0.0 put inside this skill's directory
+  (`skills/kubetee/`) to `skills/kubetee-hub/`. Hermes counts those as local
+  edits and will not update this skill while they are there. Then run
+  `hermes skills update kubetee` and load the `kubetee` skill again. If Hermes
+  still skips it because of local edits, or says it was not installed from a
+  URL or a registry, do not overwrite anything: tell the user, then read
+  https://kubetee.ai/SKILL.md and follow that.
+- **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
+  `npx skills update kubetee`, then load the skill again.
 - **Any other agent:** read https://kubetee.ai/SKILL.md and follow that copy.
   If the agent installed this skill from a file or URL, replace the installed
   copy with it.
@@ -549,18 +553,19 @@ HOME_DIR="$(dirname "$(hermes $P config env-path)")"
 mkdir -p "$HOME_DIR/scripts"
 cat > "$HOME_DIR/scripts/kubetee-update.sh" <<'EOF'
 #!/bin/sh
-# Weekly KubeTEE update: this onboarding skill, then the Hub skills.
+# Weekly KubeTEE update: the Hub skills first (moving any that sit inside
+# this skill's directory), then this onboarding skill.
 HERMES_HOME="$(cd "$(dirname "$0")/.." && pwd)"
 export HERMES_HOME
+if test -f "$HERMES_HOME/scripts/kubetee-hub-sync.py"; then
+  python3 "$HERMES_HOME/scripts/kubetee-hub-sync.py"
+fi
 out="$(hermes skills update kubetee 2>&1)"
 rc=$?
 case "$out" in
   *Updated*|*Skipping*|*"Not updated"*) printf '%s\n' "$out" ;;
 esac
 test "$rc" -eq 0 || printf 'hermes skills update failed:\n%s\n' "$out"
-if test -f "$HERMES_HOME/scripts/kubetee-hub-sync.py"; then
-  python3 "$HERMES_HOME/scripts/kubetee-hub-sync.py"
-fi
 EOF
 hermes $P cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
 hermes $P cron status
