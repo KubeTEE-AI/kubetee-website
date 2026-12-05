@@ -476,7 +476,7 @@ a config file that is committed or shared.
 | OpenAI-compatible (`/v1/chat/completions`, `/v1/responses`, `/v1/models`) | `https://llm.kubetee.ai/v1` | `Authorization: Bearer $KUBETEE_API_KEY` |
 | Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
 
-Every model from `list-models` works on all three routes.
+Every chat model from `list-models` (`"mode": "chat"`) works on all three routes.
 
 Test:
 
