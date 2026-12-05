@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from copy import deepcopy
+from datetime import datetime, timedelta, timezone
 import hashlib
 import importlib.util
 import json
@@ -193,7 +194,13 @@ def test_live_candidate_29_derives_the_predicted_production_tuple():
     )
     production = "bd78dea08eb90c76eb1cabd83d1b97417f5f057d49627bf61de08dfd47b538e1"
     # Keep this test independent of later publications: drop a signed .29
-    # production entry and restore the .29 staging entry if it aged out.
+    # production entry and restore the .29 staging entry if it aged out. Date
+    # the restored basis just after the newest live entry, or retention drops
+    # the derived entry as soon as a newer release is published.
+    newest = max(
+        datetime.strptime(existing["measured_at"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+        for existing in live["release_measurements"]
+    )
     staging_29 = {
         "image_ref": image,
         "measurement": (
@@ -201,7 +208,7 @@ def test_live_candidate_29_derives_the_predicted_production_tuple():
             "d8a7548a0253ba561bec21e13a0dcc67"
         ),
         "host_data": "a34e7ab2a5e071c7d9c5b2b7296ec3353ab298a79b106191e2d69a364179c610",
-        "measured_at": "2026-12-03T11:58:45Z",
+        "measured_at": (newest + timedelta(seconds=1)).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "pods": ["litellm-75b8c6d988-7dfm8", "litellm-75b8c6d988-ptvtk", "litellm-bd4bcbfc9-fs79f"],
     }
     live["release_measurements"] = [
@@ -225,7 +232,10 @@ def test_live_candidate_29_derives_the_predicted_production_tuple():
         json.loads(SCHEMA.read_text()), format_checker=jsonschema.FormatChecker()
     )
     assert list(validator.iter_errors(updated)) == []
-    # The current production .22 tuple stays admitted during the rollout.
+    assert release_measurements.release_is_admitted(
+        updated, image_ref=image, measurement=entry["measurement"], host_data=production,
+    )
+    # The current production tuple stays admitted during the rollout.
     assert release_measurements.release_is_admitted(
         updated, image_ref=live["provenance"]["image_ref"],
         measurement=live["snp"]["launch_measurement"]["sha384"],
