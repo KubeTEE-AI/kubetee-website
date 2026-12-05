@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.0.0
+version: 1.1.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -23,11 +23,13 @@ USD credit (1 gamma = 1 USD). There is no account, email or card.
 
 This skill takes an agent from nothing to a working setup:
 
+0. make sure this copy of the skill is the current one;
 1. check the tools and the on-chain service;
 2. create or assign a dedicated Bittensor wallet;
 3. deposit gamma and confirm the credit;
 4. create an `sk-` key for the agent;
-5. configure Hermes (or another agent): provider, MCP tools and KubeTEE skills;
+5. configure Hermes (or another agent): provider, MCP tools and KubeTEE skills,
+   and optionally a weekly update;
 6. manage keys and top up later.
 
 ## Rules for the agent following this skill
@@ -54,6 +56,42 @@ Fixed values used below:
 NETUID=90
 SERVICE=5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
 ```
+
+## Step 0 — use the current version of this skill
+
+This skill changes when KubeTEE adds features or changes the setup, and an
+installed copy does not update itself. Every time you use it, first read the
+published version:
+
+```bash
+python3 - <<'EOF'
+import json, sys, urllib.request
+try:
+    with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
+        index = json.load(r)
+    print(next(s["version"] for s in index["skills"] if s["name"] == "kubetee"))
+except Exception as e:
+    sys.exit("could not read the published version: %s" % e)
+EOF
+```
+
+If it prints this copy's `version` (in the frontmatter above), continue. If
+it prints another version, get the new copy before doing anything else, tell
+the user which version you moved from and to, and follow the new copy:
+
+- **Hermes Agent:** run `hermes skills update kubetee`, then load the
+  `kubetee` skill again. If Hermes skips it because of local edits, or says it
+  was not installed from a URL or a registry, do not overwrite anything:
+  tell the user, then read https://kubetee.ai/SKILL.md and follow that. If the
+  profile has KubeTEE Hub skills, run the Hub block of Step 5 again from the
+  new copy: it updates them, and moves skills that an older version put in
+  `skills/kubetee/` to `skills/kubetee-hub/`.
+- **Any other agent:** read https://kubetee.ai/SKILL.md and follow that copy.
+  If the agent installed this skill from a file or URL, replace the installed
+  copy with it.
+
+If the version cannot be read, say so to the user and continue with this
+copy.
 
 ## Step 1 — tools and service check
 
@@ -173,7 +211,8 @@ EOF
 
 ### Fund the coldkey
 
-The coldkey pays `$TAO` plus a small fee (about τ0.0008). Check the free
+The coldkey pays `$TAO` plus a small network fee, shown as `fee_tao` in the
+mint preview below (about τ0.0008 recently). Check the free
 balance. If it is lower than that, give the user the `coldkey_ss58` address
 and the amount to send, and wait until the TAO has arrived:
 
@@ -305,8 +344,9 @@ Default profile instead:
 P=""
 ```
 
-Add the provider with every model the hotkey can use, read from
-`list-models`, and make `moonshotai/kimi-k3.1-pro` the default (pick another
+Add the provider with every chat model the hotkey can use, read from
+`list-models` (embedding models, `"mode": "embedding"`, are left out), and
+make `moonshotai/kimi-k3.1-pro` the default (pick another
 id from the list if the user prefers). Model ids must be used exactly as
 listed; short names are refused:
 
@@ -314,7 +354,8 @@ listed; short names are refused:
 btcli --network finney service call --netuid 90 list-models -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/models.json"
 python3 - "$KEYDIR/models.json" > "$KEYDIR/provider.json" <<'EOF'
 import json, sys
-ids = [m["id"] for m in json.load(open(sys.argv[1]))["body"]["data"]]
+ids = [m["id"] for m in json.load(open(sys.argv[1]))["body"]["data"]
+       if m.get("mode") in (None, "chat")]
 if not ids:
     sys.exit("no models returned")
 default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
@@ -375,10 +416,11 @@ provider-restricted, not sealed, and show them `hermes $P auth list`.
 
 ### MCP tools (Hermes)
 
-The same key reaches KubeTEE's MCP gateway: Firecrawl (web search, scrape,
-crawl), DeepWiki, Hugging Face, Desearch and Taostats. Tool calls are charged
-to the same credit; Taostats costs $0.01 a call and Desearch what its upstream
-reports, the others nothing. Add it with the key read from the profile's
+The same key reaches KubeTEE's MCP gateway: tools for web search and
+scraping, code and model documentation, Bittensor data and more. Which tool
+servers the key reaches can change without a new version of this skill;
+`mcp test` below lists them as they are today. Some tool calls are charged to
+the same credit as inference. Add it with the key read from the profile's
 `.env` (`${KUBETEE_API_KEY}` is resolved by Hermes, never written into the
 config):
 
@@ -393,24 +435,32 @@ hermes $P mcp test kubetee
 
 KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub
 (`https://llm.kubetee.ai/skill-hub/skills`). The Hub needs the `sk-` key, so
-`hermes skills install` cannot fetch from it. This block lists the skills the
-key may use, downloads each one, checks its SHA-256 against the digest the Hub
-states, and installs it into the profile's `skills/kubetee/` directory. It
+`hermes skills install` cannot fetch from it. This block saves a sync script
+in the profile's `scripts/` directory and runs it. The script lists the skills
+the key may use, downloads each one, checks its SHA-256 against the digest the
+Hub states, and installs it into the profile's `skills/kubetee-hub/` directory (not
+`skills/kubetee/`: that is this skill's own directory, which `hermes skills
+update` replaces whole). It
 reads the key from the profile's `.env` and prints only names, versions and
 digests:
 
 ```bash
 ENV_FILE="$(hermes $P config env-path)"
-python3 - "$ENV_FILE" <<'EOF'
+HOME_DIR="$(dirname "$ENV_FILE")"
+mkdir -p "$HOME_DIR/scripts"
+cat > "$HOME_DIR/scripts/kubetee-hub-sync.py" <<'EOF'
+"""Install or update the KubeTEE Hub skills this Hermes profile's key may use."""
 import hashlib, io, json, os, re, shutil, sys, zipfile
 import urllib.error, urllib.request
-env = sys.argv[1]
+home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+env = os.path.join(home, ".env")
 key = next((l.split("=", 1)[1].strip() for l in open(env)
             if l.startswith("KUBETEE_API_KEY=")), "")
 if not key.startswith("sk-"):
     sys.exit("no KUBETEE_API_KEY in " + env)
 HUB = "https://llm.kubetee.ai/skill-hub/skills"
-dest = os.path.join(os.path.dirname(env), "skills", "kubetee")
+dest = os.path.join(home, "skills", "kubetee-hub")
+legacy = os.path.join(home, "skills", "kubetee")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
@@ -430,14 +480,25 @@ while offset is not None:
 if not skills:
     sys.exit("the Hub lists no skills for this key")
 os.makedirs(dest, exist_ok=True)
+listed = set()
 for skill in skills:
     name = skill["name"]
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
         sys.exit("refused skill name: %r" % name)
+    listed.add(name)
     data, etag = get(HUB + "/" + name + "/archive")
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     if etag != digest:
         sys.exit("%s: digest mismatch, nothing installed for it" % name)
+    old_copy = os.path.join(legacy, name)
+    if os.path.isfile(os.path.join(old_copy, "SKILL.md")):
+        shutil.rmtree(old_copy)
+        print("moved", name, "to skills/kubetee-hub/")
+    final = os.path.join(dest, name)
+    marker = os.path.join(final, ".hub-digest")
+    old = open(marker).read().strip() if os.path.exists(marker) else None
+    if old == digest:
+        continue
     archive = zipfile.ZipFile(io.BytesIO(data))
     members = [m for m in archive.infolist() if not m.is_dir()]
     names = [m.filename for m in members]
@@ -451,19 +512,66 @@ for skill in skills:
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(archive.read(m))
-    final = os.path.join(dest, name)
+    with open(os.path.join(tmp, ".hub-digest"), "w") as f:
+        f.write(digest)
     shutil.rmtree(final, ignore_errors=True)
     os.rename(tmp, final)
-    print("installed", name, skill.get("version"), digest)
+    print("updated" if old else "installed", name, skill.get("version"), digest)
+for name in sorted(os.listdir(dest)):
+    if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
+        shutil.rmtree(os.path.join(dest, name))
+        print("removed", name, "(no longer offered by the Hub)")
 EOF
+python3 "$HOME_DIR/scripts/kubetee-hub-sync.py"
+rc=$?
 hermes $P skills list
+test "$rc" -eq 0
 ```
 
-Every name the block printed must appear in `hermes $P skills list`. Tell the
-user which skills were installed. Run the block again later to update them;
-remove one by deleting its directory under `skills/kubetee/`. Restart any
-running Hermes session of this profile so it loads the MCP tools and the
-skills.
+The script prints each skill it installs, updates or removes; a run that
+changes nothing prints nothing. Every installed name must appear in
+`hermes $P skills list`. Tell the user which skills were installed. Run the
+script again to update them (Step 0 and the weekly update below do). It
+removes only skills it installed itself, once the Hub stops offering them.
+Skills an older version of this skill put in `skills/kubetee/` are moved to
+`skills/kubetee-hub/`.
+Restart any running Hermes session of this profile so it loads the MCP tools
+and the skills.
+
+### Weekly update (Hermes, optional)
+
+Ask the user: **should Hermes check every week for a new version of this
+skill and of the KubeTEE Hub skills, and install it?** Only if they say yes,
+add the job. It runs a script, not the model, so it costs no credit:
+
+```bash
+HOME_DIR="$(dirname "$(hermes $P config env-path)")"
+mkdir -p "$HOME_DIR/scripts"
+cat > "$HOME_DIR/scripts/kubetee-update.sh" <<'EOF'
+#!/bin/sh
+# Weekly KubeTEE update: this onboarding skill, then the Hub skills.
+HERMES_HOME="$(cd "$(dirname "$0")/.." && pwd)"
+export HERMES_HOME
+out="$(hermes skills update kubetee 2>&1)"
+rc=$?
+case "$out" in
+  *Updated*|*Skipping*|*"Not updated"*) printf '%s\n' "$out" ;;
+esac
+test "$rc" -eq 0 || printf 'hermes skills update failed:\n%s\n' "$out"
+if test -f "$HERMES_HOME/scripts/kubetee-hub-sync.py"; then
+  python3 "$HERMES_HOME/scripts/kubetee-hub-sync.py"
+fi
+EOF
+hermes $P cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
+hermes $P cron status
+```
+
+The job runs on Mondays at 09:00 and prints only when something changed or
+failed; `hermes $P cron runs` shows its output. `hermes skills update` never
+overwrites a skill the user edited: it reports it instead. Cron jobs fire only
+while the Hermes gateway runs. If `cron status` says no scheduler serves the
+profile, tell the user, and install the gateway only if they ask. Remove the
+job with `hermes $P cron remove kubetee-update`.
 
 ### Other agents
 
@@ -476,24 +584,25 @@ a config file that is committed or shared.
 | OpenAI-compatible (`/v1/chat/completions`, `/v1/responses`, `/v1/models`) | `https://llm.kubetee.ai/v1` | `Authorization: Bearer $KUBETEE_API_KEY` |
 | Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
 
-Every chat model from `list-models` (`"mode": "chat"`) works on all three routes.
+Every model from `list-models` whose `mode` is `chat` or absent works on all
+three routes. Other modes (for example `"mode": "embedding"`) do not.
 
-Test:
+Test, with `<CHAT_MODEL>` replaced by one of those ids:
 
 ```bash
 curl --fail-with-body -sS https://llm.kubetee.ai/v1/chat/completions \
   -H "Authorization: Bearer ${KUBETEE_API_KEY}" -H "Content-Type: application/json" \
-  -d '{"model": "z-ai/glm-5.3-flash", "messages": [{"role": "user", "content": "Reply with exactly: KubeTEE OK"}], "max_tokens": 300}'
+  -d '{"model": "<CHAT_MODEL>", "messages": [{"role": "user", "content": "Reply with exactly: KubeTEE OK"}], "max_tokens": 300}'
 ```
 
 ### Without a key (hotkey-signed)
 
 btcli can call every operation signed by the hotkey itself (`btauth/1`), with
-no `sk-` key:
+no `sk-` key (`<CHAT_MODEL>` as above):
 
 ```bash
 btcli --network finney service call --netuid 90 create-chat-completion \
-  --inputs '{"model": "z-ai/glm-5.3-flash", "messages": [{"role": "user", "content": "Hello"}]}' \
+  --inputs '{"model": "<CHAT_MODEL>", "messages": [{"role": "user", "content": "Hello"}]}' \
   -w "$WALLET" -H "$HOTKEY" --json
 ```
 
@@ -504,12 +613,12 @@ btcli --network finney service call --netuid 90 create-chat-completion \
 All of these are signed by the hotkey and cost nothing on chain:
 
 ```bash
-B="btcli --network finney service call --netuid 90"
-$B list-keys -w "$WALLET" -H "$HOTKEY" --json
-$B rename-key --key <TOKEN> --key-alias <NEW_NAME> -w "$WALLET" -H "$HOTKEY" --json
-$B block-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
-$B unblock-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
-$B delete-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+B() { btcli --network finney service call --netuid 90 "$@"; }
+B list-keys -w "$WALLET" -H "$HOTKEY" --json
+B rename-key --key <TOKEN> --key-alias <NEW_NAME> -w "$WALLET" -H "$HOTKEY" --json
+B block-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+B unblock-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+B delete-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
 ```
 
 `list-keys` shows each key's alias, `token` (a hash, not the key) and spend.

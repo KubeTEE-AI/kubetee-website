@@ -1,0 +1,685 @@
+---
+name: kubetee
+description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
+version: 1.1.0
+author: KubeTEE AI
+license: MIT
+metadata:
+  canonical_url: https://kubetee.ai/SKILL.md
+  netuid: 90
+  service_hotkey: 5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
+  services_document: https://llm.kubetee.ai/gamma/services.json
+  api_base_url: https://llm.kubetee.ai/v1
+  tested_with: btcli 11.3.8, Hermes Agent 0.23.6
+---
+
+# KubeTEE onboarding
+
+KubeTEE runs AI inference inside hardware trusted execution environments
+(AMD SEV-SNP gateway, Intel TDX + NVIDIA confidential GPUs) on Bittensor
+subnet 90. You pay with **gamma**: the wallet owner turns TAO into gamma, then
+spends gamma at the KubeTEE service, and that hotkey gets the same amount of
+USD credit (1 gamma = 1 USD). There is no account, email or card.
+
+This skill takes an agent from nothing to a working setup:
+
+0. make sure this copy of the skill is the current one;
+1. check the tools and the on-chain service;
+2. create or assign a dedicated Bittensor wallet;
+3. deposit gamma and confirm the credit;
+4. create an `sk-` key for the agent;
+5. configure Hermes (or another agent): provider, MCP tools and KubeTEE skills,
+   and optionally a weekly update;
+6. manage keys and top up later.
+
+## Rules for the agent following this skill
+
+- **Ask before every money step.** Minting and spending are irreversible
+  chain transactions. First ask the user how much credit they want, in US
+  dollars (1 gamma = 1 USD). Then show the dry-run preview, get the user's
+  explicit yes for that exact amount, and only then execute. Never pick an
+  amount yourself.
+- **Never reveal secrets.** Never print, paste, log or upload a seed phrase,
+  mnemonic, coldkey file, private key or `sk-` value. Commands below send
+  those to files with mode 600, never to your output.
+- **Use a dedicated wallet** with a small balance. Never use `--overwrite`.
+  Never touch a wallet the user did not name for this purpose.
+- **Fail closed.** If a check below does not match exactly, stop and tell the
+  user. Do not work around it.
+- Run each block on its own and check its exit code before continuing. If
+  your shell does not keep variables between commands, set `WALLET`,
+  `HOTKEY`, `SERVICE`, `KEYDIR` and `P` again at the top of each block.
+
+Fixed values used below:
+
+```bash
+NETUID=90
+SERVICE=5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
+```
+
+## Step 0 — use the current version of this skill
+
+This skill changes when KubeTEE adds features or changes the setup, and an
+installed copy does not update itself. Every time you use it, first read the
+published version:
+
+```bash
+python3 - <<'EOF'
+import json, sys, urllib.request
+try:
+    with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
+        index = json.load(r)
+    print(next(s["version"] for s in index["skills"] if s["name"] == "kubetee"))
+except Exception as e:
+    sys.exit("could not read the published version: %s" % e)
+EOF
+```
+
+If it prints this copy's `version` (in the frontmatter above), continue. If
+it prints another version, get the new copy before doing anything else, tell
+the user which version you moved from and to, and follow the new copy:
+
+- **Hermes Agent:** run `hermes skills update kubetee`, then load the
+  `kubetee` skill again. If Hermes skips it because of local edits, or says it
+  was not installed from a URL or a registry, do not overwrite anything:
+  tell the user, then read https://kubetee.ai/SKILL.md and follow that. If the
+  profile has KubeTEE Hub skills, run the Hub block of Step 5 again from the
+  new copy: it updates them, and moves skills that an older version put in
+  `skills/kubetee/` to `skills/kubetee-hub/`.
+- **Any other agent:** read https://kubetee.ai/SKILL.md and follow that copy.
+  If the agent installed this skill from a file or URL, replace the installed
+  copy with it.
+
+If the version cannot be read, say so to the user and continue with this
+copy.
+
+## Step 1 — tools and service check
+
+btcli 11.3.8 or newer is required (`service` and `gamma` commands):
+
+```bash
+btcli --version
+```
+
+If it is missing or older, ask the user, then install or upgrade it with
+[uv](https://docs.astral.sh/uv/):
+
+```bash
+uv tool install --force bittensor
+btcli --version
+```
+
+Check that the service is published on chain:
+
+```bash
+btcli service show --netuid 90 --network finney
+```
+
+Continue only if the output shows **all** of:
+
+- `hotkey  5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE`
+- `publisher  the subnet owner`
+- `document  https://llm.kubetee.ai/gamma/services.json`
+
+## Step 2 — wallet
+
+Ask the user: **create a new dedicated wallet, or assign an existing one?**
+Set `WALLET` to the chosen name and keep `HOTKEY=default` unless the user
+names another hotkey.
+
+### Create a new wallet
+
+```bash
+WALLET=kubetee-agent
+HOTKEY=default
+if test -e ~/.bittensor/wallets/"$WALLET"; then
+  echo "wallet $WALLET exists: ask the user for another name"; false
+else
+  btcli wallet create -w "$WALLET" -H "$HOTKEY" --no-password --json > /dev/null
+fi
+```
+
+The output goes to `/dev/null` because it contains the seed phrases. Tell the
+user, without opening the files, that the recovery phrases are stored in
+`~/.bittensor/wallets/<WALLET>/coldkey` and `.../hotkeys/<HOTKEY>` (field
+`secretPhrase`) and that they should back them up offline. `--no-password`
+stores the coldkey unencrypted so you can sign without prompts; this is why
+the wallet must be dedicated and hold only a small balance. If the user wants
+a password-protected coldkey, they create the wallet themselves and run the
+two Step 3 transactions themselves.
+
+### Assign an existing wallet
+
+Use only a wallet the user names for this purpose:
+
+```bash
+WALLET=<name the user gave>
+HOTKEY=default
+```
+
+### Show the addresses (public, safe to print)
+
+```bash
+btcli wallet show -w "$WALLET" -H "$HOTKEY" --offline --json
+```
+
+`coldkey_ss58` receives TAO. `hotkey_ss58` is the KubeTEE account: its
+credit, its `sk-` keys and its signed requests all belong to it.
+
+## Step 3 — deposit gamma
+
+### Choose the amount
+
+Ask the user one question: **how much KubeTEE credit they want, in US
+dollars.** 1 gamma buys 1 USD of credit, and the minimum is 0.1. Do not ask
+them for a TAO amount: the agent works that out next.
+
+```bash
+USD=<USD>
+```
+
+### Quote the TAO needed
+
+`btcli gamma mint` takes TAO, so price the USD amount with dry-runs. They
+sign nothing and work before the wallet is funded:
+
+```bash
+TAO=$(python3 - "$WALLET" "$HOTKEY" "$USD" <<'EOF'
+import json, math, subprocess, sys
+wallet, hotkey, usd = sys.argv[1], sys.argv[2], float(sys.argv[3])
+if usd < 0.1:
+    sys.exit("the minimum is 0.1 USD")
+def quote(tao):
+    out = subprocess.run(
+        ["btcli", "--network", "finney", "gamma", "mint", "--netuid", "90",
+         "--hotkey", f"{wallet}/{hotkey}", "--amount-tao", f"{tao:.9f}",
+         "--rate-tolerance", "0.05", "-w", wallet, "--dry-run", "--json"],
+        capture_output=True, text=True, check=True).stdout
+    return float(json.loads(out)["preview"]["gamma"])
+tao = usd / (quote(0.01) / 0.01)
+for _ in range(4):
+    gamma = quote(tao)
+    if gamma >= usd:
+        break
+    tao *= usd / gamma * 1.001
+else:
+    sys.exit("could not quote enough gamma for %s USD" % usd)
+print(f"{math.ceil(tao * 1e9) / 1e9:.9f}")
+EOF
+) && echo "τ$TAO buys about $USD USD of credit"
+```
+
+### Fund the coldkey
+
+The coldkey pays `$TAO` plus a small network fee, shown as `fee_tao` in the
+mint preview below (about τ0.0008 recently). Check the free
+balance. If it is lower than that, give the user the `coldkey_ss58` address
+and the amount to send, and wait until the TAO has arrived:
+
+```bash
+btcli wallet balance "$WALLET" --network finney --json
+```
+
+### Mint gamma
+
+Preview the mint. It sets no daily spend cap:
+
+```bash
+btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \
+  --amount-tao "$TAO" --rate-tolerance 0.05 -w "$WALLET" --dry-run --json
+```
+
+If this mint opens a **new** deposit (`preview.deposit_balance_gamma` is
+`null`), ask the user whether they want a daily spend cap, in gamma (at least
+0.1). Spends above the cap in one day fail. If they say no, or do not answer,
+keep the command as it is and set no cap. Only if they name an amount, add
+`--daily-spend-cap-gamma <CAP>` to the preview and run it again. Never add a
+cap to a mint into an existing deposit: a mint naming a cap different from
+the deposit's fails.
+
+Show the user the cost in TAO (`spend_tao` plus `fee_tao`), the gamma they
+get (`preview.gamma`, which is the USD credit) and the least they can get
+(`preview.minimum_gamma`). `violations` must be empty. Only after an explicit
+yes, run the same command with `--yes` instead of `--dry-run`.
+
+### Spend gamma at KubeTEE
+
+Spending turns deposit gamma into KubeTEE credit for the hotkey. Record the
+credit before spending, so the new credit can be confirmed afterwards (a
+hotkey that has never spent shows zeros):
+
+```bash
+btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
+```
+
+Spend the amount the user chose. If the price moved and the mint returned
+less than `$USD`, tell the user and spend what the mint returned instead.
+Preview first:
+
+```bash
+btcli --network finney gamma spend --netuid 90 --service-hotkey "$SERVICE" \
+  --proxy-for self --amount-gamma "$USD" -w "$WALLET" -H "$HOTKEY" --dry-run --json
+```
+
+Check `signer_address` is the user's `hotkey_ss58`, `args.service_hotkey_ss58`
+is `5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE`, and `violations` is
+empty. After the user confirms, run it with `--yes` instead of `--dry-run`.
+The spend has no TAO fee.
+
+### Confirm the credit
+
+KubeTEE credits a spend once it is finalized, normally within a minute.
+Check again until `credited_usd` has grown by the amount spent:
+
+```bash
+btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
+```
+
+`remaining_usd` must equal `credited_usd - used_usd`. If the credit has not
+grown after 3 minutes, stop and report it with the extrinsic id from the
+spend output.
+
+## Step 4 — create an sk- key for the agent
+
+Many agents (Hermes, OpenAI and Anthropic SDKs, coding CLIs) need a bearer
+key. A key spends from the hotkey's one balance. Ask the user for a key name
+and an optional per-key USD cap (`--max-budget`).
+
+The key is returned once. This block writes it straight to a private
+directory and prints only the key name:
+
+```bash
+KEYDIR="$HOME/.config/kubetee-onboarding"
+mkdir -p "$HOME/.config" && mkdir -m 700 -p "$KEYDIR"
+umask 077
+btcli --network finney service call --netuid 90 generate-key \
+  --key-alias <KEY_NAME> -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/out.json"
+python3 - "$KEYDIR" <<'EOF'
+import json, os, sys
+d = sys.argv[1]
+try:
+    body = json.load(open(os.path.join(d, "out.json"))).get("body") or {}
+except ValueError:
+    sys.exit("generate-key failed: see the btcli error above")
+key = body.get("key", "")
+if not key.startswith("sk-"):
+    sys.exit("no key returned: " + str(body.get("error") or body)[:200])
+with open(os.path.join(d, "key"), "w") as f:
+    f.write(key)
+print("created key", body.get("key_alias"))
+EOF
+rc=$?
+rm -f "$KEYDIR/out.json"
+test "$rc" -eq 0
+```
+
+The key now sits in `$KEYDIR/key`. Step 5 moves it into the agent's secret
+store and deletes the directory.
+
+## Step 5 — configure the agent
+
+### Hermes Agent
+
+Do all four parts, in this order: the provider, the key, the MCP tools and
+the KubeTEE skills. The setup is complete only when each part's check passes.
+
+Ask the user: **add KubeTEE to the current (default) profile, or create a new
+KubeTEE-only profile?** A separate profile is recommended for confidential
+work: a model picker cannot then send that work to another provider.
+
+New profile (names are lowercase letters and digits). Check the name is free
+first; if it is taken, ask the user for another name or whether to reuse that
+profile:
+
+```bash
+PROFILE=kubetee
+hermes profile list
+hermes profile create "$PROFILE" --no-credentials --description "KubeTEE confidential inference"
+P="-p $PROFILE"
+```
+
+Default profile instead:
+
+```bash
+P=""
+```
+
+Add the provider with every chat model the hotkey can use, read from
+`list-models` (embedding models, `"mode": "embedding"`, are left out), and
+make `moonshotai/kimi-k3.1-pro` the default (pick another
+id from the list if the user prefers). Model ids must be used exactly as
+listed; short names are refused:
+
+```bash
+btcli --network finney service call --netuid 90 list-models -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/models.json"
+python3 - "$KEYDIR/models.json" > "$KEYDIR/provider.json" <<'EOF'
+import json, sys
+ids = [m["id"] for m in json.load(open(sys.argv[1]))["body"]["data"]
+       if m.get("mode") in (None, "chat")]
+if not ids:
+    sys.exit("no models returned")
+default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
+print(json.dumps({"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
+                  "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
+                  "default_model": default, "discover_models": False, "models": ids}))
+EOF
+hermes $P config set providers.kubetee "$(cat "$KEYDIR/provider.json")"
+hermes $P config set model.provider custom:kubetee
+hermes $P config set model.base_url https://llm.kubetee.ai/v1
+hermes $P config set model.default "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["default_model"])' "$KEYDIR/provider.json")"
+hermes $P config set model.api_mode chat_completions
+```
+
+For a KubeTEE-only profile, also remove fallbacks and borrowed logins:
+
+```bash
+hermes $P config set fallback_providers '[]'
+hermes $P config set auth.adopt_external_logins false
+```
+
+Move the key into the profile's `.env` without printing it, replacing any old
+`KUBETEE_API_KEY` line:
+
+```bash
+ENV_FILE="$(hermes $P config env-path)"
+python3 - "$KEYDIR/key" "$ENV_FILE" <<'EOF'
+import os, sys
+key = open(sys.argv[1]).read().strip()
+path = sys.argv[2]
+lines = open(path).read().splitlines() if os.path.exists(path) else []
+lines = [l for l in lines if not l.startswith("KUBETEE_API_KEY=")]
+lines.append("KUBETEE_API_KEY=" + key)
+fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write("\n".join(lines) + "\n")
+os.chmod(path, 0o600)
+print("key stored in", path)
+EOF
+rm -rf "$KEYDIR"
+```
+
+Verify with a real call:
+
+```bash
+hermes $P status
+hermes $P chat -q "Reply with exactly: KubeTEE OK"
+```
+
+`status` must show `Provider: custom:kubetee` and list `KubeTEE` under
+`Providers`. If the reply does not arrive, check the credit (Step 3) before
+changing anything else.
+
+`Providers` may also list logins this profile shares with the default
+profile (for example Nous Portal, Anthropic or xAI): a new profile can still
+read the default profile's OAuth logins. Tell the user the profile is
+provider-restricted, not sealed, and show them `hermes $P auth list`.
+
+### MCP tools (Hermes)
+
+The same key reaches KubeTEE's MCP gateway: tools for web search and
+scraping, code and model documentation, Bittensor data and more. Which tool
+servers the key reaches can change without a new version of this skill;
+`mcp test` below lists them as they are today. Some tool calls are charged to
+the same credit as inference. Add it with the key read from the profile's
+`.env` (`${KUBETEE_API_KEY}` is resolved by Hermes, never written into the
+config):
+
+```bash
+hermes $P config set mcp_servers.kubetee '{"url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer ${KUBETEE_API_KEY}"}}'
+hermes $P mcp test kubetee
+```
+
+`mcp test` must connect and list the tools.
+
+### KubeTEE skills (Hermes)
+
+KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub
+(`https://llm.kubetee.ai/skill-hub/skills`). The Hub needs the `sk-` key, so
+`hermes skills install` cannot fetch from it. This block saves a sync script
+in the profile's `scripts/` directory and runs it. The script lists the skills
+the key may use, downloads each one, checks its SHA-256 against the digest the
+Hub states, and installs it into the profile's `skills/kubetee-hub/` directory (not
+`skills/kubetee/`: that is this skill's own directory, which `hermes skills
+update` replaces whole). It
+reads the key from the profile's `.env` and prints only names, versions and
+digests:
+
+```bash
+ENV_FILE="$(hermes $P config env-path)"
+HOME_DIR="$(dirname "$ENV_FILE")"
+mkdir -p "$HOME_DIR/scripts"
+cat > "$HOME_DIR/scripts/kubetee-hub-sync.py" <<'EOF'
+"""Install or update the KubeTEE Hub skills this Hermes profile's key may use."""
+import hashlib, io, json, os, re, shutil, sys, zipfile
+import urllib.error, urllib.request
+home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+env = os.path.join(home, ".env")
+key = next((l.split("=", 1)[1].strip() for l in open(env)
+            if l.startswith("KUBETEE_API_KEY=")), "")
+if not key.startswith("sk-"):
+    sys.exit("no KUBETEE_API_KEY in " + env)
+HUB = "https://llm.kubetee.ai/skill-hub/skills"
+dest = os.path.join(home, "skills", "kubetee-hub")
+legacy = os.path.join(home, "skills", "kubetee")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+opener = urllib.request.build_opener(NoRedirect)
+def get(url):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    try:
+        with opener.open(req, timeout=60) as r:
+            return r.read(64 * 1024 * 1024), r.headers.get("ETag", "").strip('"')
+    except urllib.error.HTTPError as e:
+        sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
+skills, offset = [], 0
+while offset is not None:
+    page = json.loads(get(HUB + "?limit=100&offset=%d" % offset)[0])
+    skills += page["skills"]
+    offset = page.get("next_offset")
+if not skills:
+    sys.exit("the Hub lists no skills for this key")
+os.makedirs(dest, exist_ok=True)
+listed = set()
+for skill in skills:
+    name = skill["name"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
+        sys.exit("refused skill name: %r" % name)
+    listed.add(name)
+    data, etag = get(HUB + "/" + name + "/archive")
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if etag != digest:
+        sys.exit("%s: digest mismatch, nothing installed for it" % name)
+    old_copy = os.path.join(legacy, name)
+    if os.path.isfile(os.path.join(old_copy, "SKILL.md")):
+        shutil.rmtree(old_copy)
+        print("moved", name, "to skills/kubetee-hub/")
+    final = os.path.join(dest, name)
+    marker = os.path.join(final, ".hub-digest")
+    old = open(marker).read().strip() if os.path.exists(marker) else None
+    if old == digest:
+        continue
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    members = [m for m in archive.infolist() if not m.is_dir()]
+    names = [m.filename for m in members]
+    if "SKILL.md" not in names or any(
+            n.startswith("/") or "\\" in n or ".." in n.split("/") for n in names):
+        sys.exit("%s: unsafe or incomplete archive" % name)
+    tmp = os.path.join(dest, "." + name + ".new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    for m in members:
+        path = os.path.join(tmp, *m.filename.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(archive.read(m))
+    with open(os.path.join(tmp, ".hub-digest"), "w") as f:
+        f.write(digest)
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(tmp, final)
+    print("updated" if old else "installed", name, skill.get("version"), digest)
+for name in sorted(os.listdir(dest)):
+    if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
+        shutil.rmtree(os.path.join(dest, name))
+        print("removed", name, "(no longer offered by the Hub)")
+EOF
+python3 "$HOME_DIR/scripts/kubetee-hub-sync.py"
+rc=$?
+hermes $P skills list
+test "$rc" -eq 0
+```
+
+The script prints each skill it installs, updates or removes; a run that
+changes nothing prints nothing. Every installed name must appear in
+`hermes $P skills list`. Tell the user which skills were installed. Run the
+script again to update them (Step 0 and the weekly update below do). It
+removes only skills it installed itself, once the Hub stops offering them.
+Skills an older version of this skill put in `skills/kubetee/` are moved to
+`skills/kubetee-hub/`.
+Restart any running Hermes session of this profile so it loads the MCP tools
+and the skills.
+
+### Weekly update (Hermes, optional)
+
+Ask the user: **should Hermes check every week for a new version of this
+skill and of the KubeTEE Hub skills, and install it?** Only if they say yes,
+add the job. It runs a script, not the model, so it costs no credit:
+
+```bash
+HOME_DIR="$(dirname "$(hermes $P config env-path)")"
+mkdir -p "$HOME_DIR/scripts"
+cat > "$HOME_DIR/scripts/kubetee-update.sh" <<'EOF'
+#!/bin/sh
+# Weekly KubeTEE update: this onboarding skill, then the Hub skills.
+HERMES_HOME="$(cd "$(dirname "$0")/.." && pwd)"
+export HERMES_HOME
+out="$(hermes skills update kubetee 2>&1)"
+rc=$?
+case "$out" in
+  *Updated*|*Skipping*|*"Not updated"*) printf '%s\n' "$out" ;;
+esac
+test "$rc" -eq 0 || printf 'hermes skills update failed:\n%s\n' "$out"
+if test -f "$HERMES_HOME/scripts/kubetee-hub-sync.py"; then
+  python3 "$HERMES_HOME/scripts/kubetee-hub-sync.py"
+fi
+EOF
+hermes $P cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
+hermes $P cron status
+```
+
+The job runs on Mondays at 09:00 and prints only when something changed or
+failed; `hermes $P cron runs` shows its output. `hermes skills update` never
+overwrites a skill the user edited: it reports it instead. Cron jobs fire only
+while the Hermes gateway runs. If `cron status` says no scheduler serves the
+profile, tell the user, and install the gateway only if they ask. Remove the
+job with `hermes $P cron remove kubetee-update`.
+
+### Other agents
+
+Store the key from `$KEYDIR/key` in the agent's own secret store or
+environment as `KUBETEE_API_KEY`, then delete `$KEYDIR`. Never put the value in
+a config file that is committed or shared.
+
+| Interface | Base URL | Auth |
+|---|---|---|
+| OpenAI-compatible (`/v1/chat/completions`, `/v1/responses`, `/v1/models`) | `https://llm.kubetee.ai/v1` | `Authorization: Bearer $KUBETEE_API_KEY` |
+| Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
+
+Every model from `list-models` whose `mode` is `chat` or absent works on all
+three routes. Other modes (for example `"mode": "embedding"`) do not.
+
+Test, with `<CHAT_MODEL>` replaced by one of those ids:
+
+```bash
+curl --fail-with-body -sS https://llm.kubetee.ai/v1/chat/completions \
+  -H "Authorization: Bearer ${KUBETEE_API_KEY}" -H "Content-Type: application/json" \
+  -d '{"model": "<CHAT_MODEL>", "messages": [{"role": "user", "content": "Reply with exactly: KubeTEE OK"}], "max_tokens": 300}'
+```
+
+### Without a key (hotkey-signed)
+
+btcli can call every operation signed by the hotkey itself (`btauth/1`), with
+no `sk-` key (`<CHAT_MODEL>` as above):
+
+```bash
+btcli --network finney service call --netuid 90 create-chat-completion \
+  --inputs '{"model": "<CHAT_MODEL>", "messages": [{"role": "user", "content": "Hello"}]}' \
+  -w "$WALLET" -H "$HOTKEY" --json
+```
+
+`btcli service show --netuid 90 --network finney` lists all operations.
+
+## Step 6 — manage keys and credit
+
+All of these are signed by the hotkey and cost nothing on chain:
+
+```bash
+B() { btcli --network finney service call --netuid 90 "$@"; }
+B list-keys -w "$WALLET" -H "$HOTKEY" --json
+B rename-key --key <TOKEN> --key-alias <NEW_NAME> -w "$WALLET" -H "$HOTKEY" --json
+B block-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+B unblock-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+B delete-key --key <TOKEN> -w "$WALLET" -H "$HOTKEY" --json
+```
+
+`list-keys` shows each key's alias, `token` (a hash, not the key) and spend.
+The other commands take that `token` as `--key`, never the `sk-` value. A
+blocked key is refused until unblocked. A lost key cannot be shown again:
+delete it and create a new one (Step 4).
+
+Check credit at any time:
+
+```bash
+btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
+```
+
+To top up, ask the user how many US dollars of credit to add and repeat
+Step 3 from "Choose the amount". If unspent gamma already in the deposit
+covers that amount, skip the quote and the mint and go straight to the
+spend. Deposit gamma that has not been spent stays in the user's deposit:
+
+```bash
+btcli --network finney gamma show --netuid 90 --hotkey "$WALLET/$HOTKEY" --json
+```
+
+`daily_spend_cap_gamma` in that output is the deposit's cap (`null` means
+none). Change or remove it only when the user asks, with a dry-run first:
+
+```bash
+btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
+  --daily-spend-cap-gamma <CAP> -w "$WALLET" --dry-run --json
+btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
+  --remove-cap -w "$WALLET" --dry-run --json
+```
+
+## Errors
+
+| Response | Meaning | Action |
+|---|---|---|
+| `402` `insufficient_balance` | No credit left for this hotkey | Check balance, top up (Step 3) |
+| `401` `unknown_account` | The hotkey has never spent gamma at KubeTEE | Do Step 3 first |
+| `401` `Key is blocked` | The `sk-` key was blocked | `unblock-key`, or use another key (Step 6) |
+| `401` on a signed request | Wrong receiver, stale or reused nonce, or changed body | Use btcli; do not hand-build signatures |
+| `400`/`403` on a model | Model id shortened or not offered | Use an id from `list-models` |
+| Spend fails `ServiceDoesNotExist` | The on-chain service record changed | Stop; re-run Step 1 |
+
+## Verify the confidential computing claim
+
+The gateway proves it runs in an AMD SEV-SNP guest. Fetch evidence with a
+fresh nonce and check it with the independent verifier, failing closed on any
+mismatch:
+
+```bash
+curl -sS --get https://llm.kubetee.ai/v1/attestation \
+  --data-urlencode "nonce=$(openssl rand -hex 32)" -o attestation.json
+```
+
+- Verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
+- Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
+
+## References
+
+- Services document: https://llm.kubetee.ai/gamma/services.json
+- API schema: https://llm.kubetee.ai/gamma/openapi.json
+- Bittensor services guide: https://www.bittensor.com/docs/guides/services
+- Bittensor gamma guide: https://www.bittensor.com/docs/guides/gamma
+- Agent map: https://kubetee.ai/llms.txt
