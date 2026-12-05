@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.4
+version: 1.1.5
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -28,8 +28,8 @@ This skill takes an agent from nothing to a working setup:
 2. create or assign a dedicated Bittensor wallet;
 3. deposit gamma and confirm the credit;
 4. create an `sk-` key for the agent;
-5. configure Hermes (or another agent): provider, MCP tools and KubeTEE skills,
-   and optionally a weekly update;
+5. configure Hermes (or another agent): provider, MCP tools, KubeTEE skills
+   and a privacy check, and optionally a weekly update;
 6. manage keys and top up later.
 
 ## Rules for the agent following this skill
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.4"
+THIS_COPY = "1.1.5"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -92,9 +92,12 @@ from and to, and continue with Step 1 of the new copy (do not repeat its
 Step 0; if the new copy still says `update`, stop and tell the user). If the
 block fails, say so to the user and continue with this copy.
 
-**Hermes Agent.** Commands must target the profile this skill is installed
-in, which is not always the one `hermes` picks by default. Read it from this
-file's own path (`~` is your home directory, `$HOME`):
+**Hermes Agent.** If this copy is not inside a Hermes `skills/` directory
+(a first onboarding: you read it from the URL or a file), there is nothing to
+update; continue with Step 1, and Step 5 installs it. Otherwise, commands must
+target the profile this skill is installed in, which is not always the one
+`hermes` picks by default. Read it from this file's own path (`~` is your
+home directory, `$HOME`):
 
 - `~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md` → `PROFILE=<NAME>`
 - `~/.hermes/skills/kubetee/SKILL.md` → `PROFILE=default`
@@ -104,16 +107,23 @@ file's own path (`~` is your home directory, `$HOME`):
 Check whether the profile has KubeTEE Hub skills:
 
 ```bash
-HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
-python3 - "$HOME_DIR" <<'EOF'
+if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && test -n "$ENV_FILE"; then
+  python3 - "$(dirname "$ENV_FILE")" <<'EOF'
 import glob, os, sys
 home = sys.argv[1]
+if not os.path.isfile(os.path.join(home, "skills", "kubetee", "SKILL.md")):
+    sys.exit("this skill is not installed in " + home + ": check PROFILE")
 found = (os.path.isdir(os.path.join(home, "skills", "kubetee-hub"))
          or os.path.isfile(os.path.join(home, "scripts", "kubetee-hub-sync.py"))
          or glob.glob(os.path.join(home, "skills", "kubetee", "*", "SKILL.md")))
 print("Hub skills: yes" if found else "Hub skills: no")
 EOF
+else
+  echo "cannot read Hermes profile $PROFILE"; false
+fi
 ```
+
+If the block fails, stop and tell the user.
 
 If it prints `Hub skills: yes`, first run the Hub block of Step 5 from
 https://kubetee.ai/SKILL.md. It updates them and moves skills that version
@@ -125,13 +135,26 @@ this skill while they are there. Then update this skill:
 hermes -p "$PROFILE" skills update kubetee
 ```
 
-`Updated 1 skill(s).` at the end means it worked. The lines before it
+`Updated 1 skill(s).` at the end means it worked, and `No updates
+available.` means the copy was already current. The lines before it
 (`already installed`, `Quarantined to …`, the security scan and its
 `python_subprocess` note) are normal. If Hermes prints `Skipping: kubetee —
 you have local edits`, or says the skill was not installed from a URL or a
 registry, do not overwrite anything: tell the user, then read
 https://kubetee.ai/SKILL.md and follow that copy. Then load the `kubetee`
 skill again and continue with its Step 1.
+
+If the profile has the privacy check of Step 5, run it whenever you use this
+skill. It does nothing unless Hermes was upgraded since the last check:
+
+```bash
+HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
+if test -f "$HOME_DIR/scripts/kubetee-privacy-check.py"; then
+  python3 "$HOME_DIR/scripts/kubetee-privacy-check.py" --if-changed
+fi
+```
+
+If it prints any `FINDING`, handle them with the user as Step 5 describes.
 
 **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
 `npx skills update kubetee`, then read the installed `SKILL.md` again. If it
@@ -206,10 +229,31 @@ WALLET=<name the user gave>
 HOTKEY=default
 ```
 
+Each hotkey is a separate KubeTEE account. If the user wants a new hotkey in
+that wallet, set `HOTKEY` to its name and create it. The output goes to
+`/dev/null` because it contains the hotkey's recovery phrase:
+
+```bash
+if test -e ~/.bittensor/wallets/"$WALLET"/hotkeys/"$HOTKEY"; then
+  echo "hotkey $HOTKEY exists: ask the user whether to use it or pick another name"; false
+else
+  btcli wallet new-hotkey -w "$WALLET" -H "$HOTKEY" --json > /dev/null
+fi
+```
+
+Tell the user the hotkey's recovery phrase is in
+`~/.bittensor/wallets/<WALLET>/hotkeys/<HOTKEY>` and should be backed up
+offline.
+
 ### Show the addresses (public, safe to print)
 
 ```bash
-btcli wallet show -w "$WALLET" -H "$HOTKEY" --offline --json
+btcli wallet show -w "$WALLET" -H "$HOTKEY" --offline --json | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print("coldkey_ss58", d.get("coldkey_ss58"))
+print("hotkey_ss58", d.get("hotkey_ss58"))
+sys.exit(0 if d.get("hotkey_ss58") else "hotkey not found: %s" % d.get("hotkey"))'
 ```
 
 `coldkey_ss58` receives TAO. `hotkey_ss58` is the KubeTEE account: its
@@ -332,7 +376,8 @@ spend output.
 
 Many agents (Hermes, OpenAI and Anthropic SDKs, coding CLIs) need a bearer
 key. A key spends from the hotkey's one balance. Ask the user for a key name
-and an optional per-key USD cap (`--max-budget`).
+and an optional per-key cap in US dollars. Without a cap, leave out
+`--max-budget <USD>`.
 
 The key is returned once. This block writes it straight to a private
 directory and prints only the key name:
@@ -340,9 +385,10 @@ directory and prints only the key name:
 ```bash
 KEYDIR="$HOME/.config/kubetee-onboarding"
 mkdir -p "$HOME/.config" && mkdir -m 700 -p "$KEYDIR"
+(
 umask 077
 btcli --network finney service call --netuid 90 generate-key \
-  --key-alias <KEY_NAME> -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/out.json"
+  --key-alias <KEY_NAME> --max-budget <USD> -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/out.json"
 python3 - "$KEYDIR" <<'EOF'
 import json, os, sys
 d = sys.argv[1]
@@ -359,8 +405,11 @@ print("created key", body.get("key_alias"))
 EOF
 rc=$?
 rm -f "$KEYDIR/out.json"
-test "$rc" -eq 0
+exit "$rc"
+)
 ```
+
+The parentheses keep `umask 077` from staying set in your shell.
 
 The key now sits in `$KEYDIR/key`. Step 5 moves it into the agent's secret
 store and deletes the directory.
@@ -369,8 +418,9 @@ store and deletes the directory.
 
 ### Hermes Agent
 
-Do all four parts, in this order: the provider, the key, the MCP tools and
-the KubeTEE skills. The setup is complete only when each part's check passes.
+Do all five parts, in this order: the provider, the key, the MCP tools, the
+KubeTEE skills and the privacy check. The setup is complete only when each
+part's check passes.
 
 Ask the user: **add KubeTEE to the current (default) profile, or create a new
 KubeTEE-only profile?** A separate profile is recommended for confidential
@@ -393,6 +443,23 @@ PROFILE=default
 ```
 
 Every Hermes command below names the profile as `hermes -p "$PROFILE"`.
+`hermes profile create` also adds a `~/.local/bin/<PROFILE>` command, and a
+Hermes gateway that is already running for the default profile serves the new
+profile too.
+
+Install this skill in the profile, so Step 0 and the weekly update can keep it
+current. Skip this if the profile already has it:
+
+```bash
+HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
+if test -f "$HOME_DIR/skills/kubetee/SKILL.md"; then
+  echo "kubetee skill already installed"
+else
+  hermes -p "$PROFILE" skills install https://kubetee.ai/SKILL.md --yes
+fi
+```
+
+It must print `Installed: kubetee` or `kubetee skill already installed`.
 
 Add the provider with every chat model the hotkey can use, read from
 `list-models` (embedding models, `"mode": "embedding"`, are left out), and
@@ -461,8 +528,8 @@ changing anything else.
 
 `Providers` may also list logins this profile shares with the default
 profile (for example Nous Portal, Anthropic or xAI): a new profile can still
-read the default profile's OAuth logins. Tell the user the profile is
-provider-restricted, not sealed, and show them `hermes -p "$PROFILE" auth list`.
+read the default profile's OAuth logins. The privacy check below shows what
+can use them.
 
 ### MCP tools (Hermes)
 
@@ -588,6 +655,105 @@ Skills an older version of this skill put in `skills/kubetee/` are moved to
 Restart any running Hermes session of this profile so it loads the MCP tools
 and the skills.
 
+### Privacy check (Hermes)
+
+Every Hermes setup is different. KubeTEE keeps inference confidential, but
+some Hermes tools, side tasks and add-ons send content to other services. This
+check reads the profile's settings and changes nothing. It saves itself in the
+profile's `scripts/` directory, so Step 0 can run it again after a Hermes
+upgrade:
+
+```bash
+HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
+mkdir -p "$HOME_DIR/scripts"
+cat > "$HOME_DIR/scripts/kubetee-privacy-check.py" <<'EOF'
+"""Read-only report of where this Hermes profile can send content outside KubeTEE."""
+import json, os, re, subprocess, sys
+home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def hermes(*args, ok=(0,)):
+    p = subprocess.run(["env", "HERMES_HOME=" + home, "hermes", *args],
+                       capture_output=True, text=True)
+    if p.returncode not in ok:
+        sys.exit("hermes %s failed: %s" % (" ".join(args), (p.stderr or p.stdout)[-300:]))
+    return re.sub(r"\x1b\[[0-9;?]*[a-zA-Z]", "", p.stdout)
+def get(key):
+    out = hermes("config", "get", key, "--json", ok=(0, 1)).strip()
+    try:
+        return json.loads(out)
+    except ValueError:
+        return None
+version = hermes("--version").splitlines()[0].strip()
+marker = os.path.join(home, "scripts", ".kubetee-privacy-check")
+if "--if-changed" in sys.argv and os.path.exists(marker) \
+        and open(marker).read().strip() == version:
+    sys.exit(0)
+H = "HERMES_HOME=%s hermes" % home
+found = []
+def finding(text, *fix):
+    found.append(text)
+    print("FINDING:", text)
+    for line in fix:
+        print("  fix:", line)
+if get("model.provider") != "custom:kubetee":
+    finding("the main model is not KubeTEE: repeat the provider block of Step 5")
+if get("fallback_providers"):
+    finding("fallback providers can receive the conversation",
+            H + " config set fallback_providers '[]'")
+for task, cfg in sorted((get("auxiliary") or {}).items()):
+    if isinstance(cfg, dict) and ((cfg.get("provider") or "auto") not in ("auto", "main")
+                                  or cfg.get("base_url") or cfg.get("model")):
+        finding("side task %s uses another model or endpoint" % task,
+                H + " config set auxiliary.%s.provider main" % task,
+                H + " config unset auxiliary.%s.model" % task,
+                H + " config unset auxiliary.%s.base_url" % task)
+d = get("delegation") or {}
+if d.get("provider") or d.get("base_url") or d.get("model"):
+    finding("sub-agents use another model or endpoint",
+            H + " config unset delegation.provider", H + " config unset delegation.model",
+            H + " config unset delegation.base_url")
+if get("memory.provider"):
+    finding("memory is kept by an external provider: %s" % get("memory.provider"),
+            H + " config unset memory.provider")
+for name in sorted(get("mcp_servers") or {}):
+    if name != "kubetee":
+        finding("MCP server %s receives tool arguments outside KubeTEE" % name,
+                H + " mcp remove " + name)
+keys = [l.split("=", 1)[0] for l in open(os.path.join(home, ".env"))
+        if "=" in l and not l.startswith("#")] if os.path.exists(os.path.join(home, ".env")) else []
+chats = sorted({k.split("_")[0].lower() for k in keys if re.match(
+    r"(TELEGRAM|DISCORD|SLACK|WHATSAPP|SIGNAL|MATRIX|MATTERMOST|EMAIL|BLUEBUBBLES)_", k)})
+LOCAL = {"terminal", "file", "code_execution", "skills", "todo", "memory", "session_search",
+         "clarify", "delegation", "cronjob", "kanban", "computer_use", "vision"}
+for platform in ["cli", "api_server", "cron"] + chats:
+    listing = hermes("tools", "list", "--platform", platform)
+    out = [t for t in re.findall(r"(?m)^\s*\u2713 enabled\s+(\S+)", listing) if t not in LOCAL]
+    if out:
+        finding("tools that reach other services are on for %s: %s" % (platform, " ".join(out)),
+                H + " tools disable --platform %s %s" % (platform, " ".join(out)))
+for platform in chats:
+    print("NOTE: messages to this profile also pass through %s" % platform)
+logins = re.search(r"Providers:\s*(.*)", hermes("status"))
+others = [p.strip() for p in (logins.group(1).split(",") if logins else []) if p.strip() != "KubeTEE"]
+if others:
+    print("NOTE: logins shared from the default profile: %s. With the checks above clear, "
+          "only tools you keep can use them." % ", ".join(others))
+print("NOTE: Hermes can also read provider keys from the shell it is started from.")
+print("NOTE: terminal and code tools can still reach the network when the agent runs them.")
+with open(marker, "w") as f:
+    f.write(version + "\n")
+print("privacy check: %d finding(s) (%s)" % (len(found), version))
+EOF
+python3 "$HOME_DIR/scripts/kubetee-privacy-check.py"
+```
+
+Show the user every `FINDING` and `NOTE` line, in plain words. For each
+`FINDING`, ask the user whether to apply its `fix` lines, recommending yes,
+and run only the ones they approve, exactly as printed. Then run the check
+again and tell the user what is left. A `NOTE` needs no action. Never change
+these settings without the user's yes: some users need web search or other
+tools in this profile. The KubeTEE MCP tools (`mcp_servers.kubetee`) are not a
+finding.
+
 ### Weekly update (Hermes, optional)
 
 Ask the user: **should Hermes check every week for a new version of this
@@ -611,6 +777,9 @@ rc=$?
 case "$out" in
   *Updated*|*Skipping*|*"Not updated"*) printf '%s\n' "$out" ;;
 esac
+if test -f "$HERMES_HOME/scripts/kubetee-privacy-check.py"; then
+  python3 "$HERMES_HOME/scripts/kubetee-privacy-check.py" --if-changed
+fi
 test "$rc" -eq 0 || printf 'hermes skills update failed:\n%s\n' "$out"
 EOF
 hermes -p "$PROFILE" cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
