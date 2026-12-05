@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.2
+version: 1.1.3
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -48,7 +48,7 @@ This skill takes an agent from nothing to a working setup:
   user. Do not work around it.
 - Run each block on its own and check its exit code before continuing. If
   your shell does not keep variables between commands, set `WALLET`,
-  `HOTKEY`, `SERVICE`, `KEYDIR` and `P` again at the top of each block.
+  `HOTKEY`, `SERVICE`, `KEYDIR` and `PROFILE` again at the top of each block.
 
 Fixed values used below:
 
@@ -66,7 +66,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.2"
+THIS_COPY = "1.1.3"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -90,17 +90,17 @@ block fails, say so to the user and continue with this copy.
 
 **Hermes Agent.** Commands must target the profile this skill is installed
 in, which is not always the one `hermes` picks by default. Read it from this
-file's own path:
+file's own path (`~` is your home directory, `$HOME`):
 
-- `~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md` → `P="-p <NAME>"`
-- `~/.hermes/skills/kubetee/SKILL.md` → `P=""` (the default profile)
-- anywhere else, `<HOME>/skills/kubetee/SKILL.md` → run each `hermes $P …`
-  command below as `env HERMES_HOME=<HOME> hermes …` instead
+- `~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md` → `PROFILE=<NAME>`
+- `~/.hermes/skills/kubetee/SKILL.md` → `PROFILE=default`
+- anywhere else, `<DIR>/skills/kubetee/SKILL.md` → `export HERMES_HOME=<DIR>`
+  and `PROFILE=default`
 
 Check whether the profile has KubeTEE Hub skills:
 
 ```bash
-HOME_DIR="$(dirname "$(hermes $P config env-path)")"
+HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
 python3 - "$HOME_DIR" <<'EOF'
 import glob, os, sys
 home = sys.argv[1]
@@ -118,7 +118,7 @@ https://kubetee.ai/SKILL.md. It updates them and moves skills that version
 this skill while they are there. Then update this skill:
 
 ```bash
-hermes $P skills update kubetee
+hermes -p "$PROFILE" skills update kubetee
 ```
 
 `Updated 1 skill(s).` at the end means it worked. The lines before it
@@ -380,14 +380,15 @@ profile:
 PROFILE=kubetee
 hermes profile list
 hermes profile create "$PROFILE" --no-credentials --description "KubeTEE confidential inference"
-P="-p $PROFILE"
 ```
 
 Default profile instead:
 
 ```bash
-P=""
+PROFILE=default
 ```
+
+Every Hermes command below names the profile as `hermes -p "$PROFILE"`.
 
 Add the provider with every chat model the hotkey can use, read from
 `list-models` (embedding models, `"mode": "embedding"`, are left out), and
@@ -408,25 +409,25 @@ print(json.dumps({"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
                   "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
                   "default_model": default, "discover_models": False, "models": ids}))
 EOF
-hermes $P config set providers.kubetee "$(cat "$KEYDIR/provider.json")"
-hermes $P config set model.provider custom:kubetee
-hermes $P config set model.base_url https://llm.kubetee.ai/v1
-hermes $P config set model.default "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["default_model"])' "$KEYDIR/provider.json")"
-hermes $P config set model.api_mode chat_completions
+hermes -p "$PROFILE" config set providers.kubetee "$(cat "$KEYDIR/provider.json")"
+hermes -p "$PROFILE" config set model.provider custom:kubetee
+hermes -p "$PROFILE" config set model.base_url https://llm.kubetee.ai/v1
+hermes -p "$PROFILE" config set model.default "$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["default_model"])' "$KEYDIR/provider.json")"
+hermes -p "$PROFILE" config set model.api_mode chat_completions
 ```
 
 For a KubeTEE-only profile, also remove fallbacks and borrowed logins:
 
 ```bash
-hermes $P config set fallback_providers '[]'
-hermes $P config set auth.adopt_external_logins false
+hermes -p "$PROFILE" config set fallback_providers '[]'
+hermes -p "$PROFILE" config set auth.adopt_external_logins false
 ```
 
 Move the key into the profile's `.env` without printing it, replacing any old
 `KUBETEE_API_KEY` line:
 
 ```bash
-ENV_FILE="$(hermes $P config env-path)"
+ENV_FILE="$(hermes -p "$PROFILE" config env-path)"
 python3 - "$KEYDIR/key" "$ENV_FILE" <<'EOF'
 import os, sys
 key = open(sys.argv[1]).read().strip()
@@ -446,8 +447,8 @@ rm -rf "$KEYDIR"
 Verify with a real call:
 
 ```bash
-hermes $P status
-hermes $P chat -q "Reply with exactly: KubeTEE OK"
+hermes -p "$PROFILE" status
+hermes -p "$PROFILE" chat -q "Reply with exactly: KubeTEE OK"
 ```
 
 `status` must show `Provider: custom:kubetee` and list `KubeTEE` under
@@ -457,7 +458,7 @@ changing anything else.
 `Providers` may also list logins this profile shares with the default
 profile (for example Nous Portal, Anthropic or xAI): a new profile can still
 read the default profile's OAuth logins. Tell the user the profile is
-provider-restricted, not sealed, and show them `hermes $P auth list`.
+provider-restricted, not sealed, and show them `hermes -p "$PROFILE" auth list`.
 
 ### MCP tools (Hermes)
 
@@ -470,8 +471,8 @@ the same credit as inference. Add it with the key read from the profile's
 config):
 
 ```bash
-hermes $P config set mcp_servers.kubetee '{"url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer ${KUBETEE_API_KEY}"}}'
-hermes $P mcp test kubetee
+hermes -p "$PROFILE" config set mcp_servers.kubetee '{"url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer ${KUBETEE_API_KEY}"}}'
+hermes -p "$PROFILE" mcp test kubetee
 ```
 
 `mcp test` must connect and list the tools.
@@ -490,7 +491,7 @@ reads the key from the profile's `.env` and prints only names, versions and
 digests:
 
 ```bash
-ENV_FILE="$(hermes $P config env-path)"
+ENV_FILE="$(hermes -p "$PROFILE" config env-path)"
 HOME_DIR="$(dirname "$ENV_FILE")"
 mkdir -p "$HOME_DIR/scripts"
 cat > "$HOME_DIR/scripts/kubetee-hub-sync.py" <<'EOF'
@@ -569,13 +570,13 @@ for name in sorted(os.listdir(dest)):
 EOF
 python3 "$HOME_DIR/scripts/kubetee-hub-sync.py"
 rc=$?
-hermes $P skills list
+hermes -p "$PROFILE" skills list
 test "$rc" -eq 0
 ```
 
 The script prints each skill it installs, updates or removes; a run that
 changes nothing prints nothing. Every installed name must appear in
-`hermes $P skills list`. Tell the user which skills were installed. Run the
+`hermes -p "$PROFILE" skills list`. Tell the user which skills were installed. Run the
 script again to update them (Step 0 and the weekly update below do). It
 removes only skills it installed itself, once the Hub stops offering them.
 Skills an older version of this skill put in `skills/kubetee/` are moved to
@@ -590,7 +591,7 @@ skill and of the KubeTEE Hub skills, and install it?** Only if they say yes,
 add the job. It runs a script, not the model, so it costs no credit:
 
 ```bash
-HOME_DIR="$(dirname "$(hermes $P config env-path)")"
+HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
 mkdir -p "$HOME_DIR/scripts"
 cat > "$HOME_DIR/scripts/kubetee-update.sh" <<'EOF'
 #!/bin/sh
@@ -608,16 +609,16 @@ case "$out" in
 esac
 test "$rc" -eq 0 || printf 'hermes skills update failed:\n%s\n' "$out"
 EOF
-hermes $P cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
-hermes $P cron status
+hermes -p "$PROFILE" cron create "0 9 * * 1" --name kubetee-update --script kubetee-update.sh --no-agent
+hermes -p "$PROFILE" cron status
 ```
 
 The job runs on Mondays at 09:00 and prints only when something changed or
-failed; `hermes $P cron runs` shows its output. `hermes skills update` never
+failed; `hermes -p "$PROFILE" cron runs` shows its output. `hermes skills update` never
 overwrites a skill the user edited: it reports it instead. Cron jobs fire only
 while the Hermes gateway runs. If `cron status` says no scheduler serves the
 profile, tell the user, and install the gateway only if they ask. Remove the
-job with `hermes $P cron remove kubetee-update`.
+job with `hermes -p "$PROFILE" cron remove kubetee-update`.
 
 ### Other agents
 
