@@ -226,6 +226,15 @@ class OnboardingSkillTest(unittest.TestCase):
         step0 = self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
         self.assertIn("kubetee-privacy-check.py\" --if-changed", step0)
 
+    def test_privacy_check_follows_changes_and_images(self):
+        section = self.doc.split("### Privacy check (Hermes)", 1)[1].split("\n### ", 1)[0]
+        # Later runs follow settings changes, not only Hermes upgrades, and stay quiet about declined findings.
+        self.assertIn('files = [hermes("config", "path").strip(), os.path.join(home, ".env")]', section)
+        self.assertIn("if text in seen:", section)
+        self.assertIn("config set auxiliary.vision.provider main", section)
+        step3 = self.doc.split("## Step 3", 1)[1].split("### Quote the TAO needed", 1)[0]
+        self.assertIn("If they do not, skip to Step 4.", step3)
+
     def test_hermes_profile_is_a_quoted_name(self):
         # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
         self.assertNotRegex(self.doc, r"\$P\b")

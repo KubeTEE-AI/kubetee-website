@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.5
+version: 1.1.6
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.5"
+THIS_COPY = "1.1.6"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -145,7 +145,8 @@ https://kubetee.ai/SKILL.md and follow that copy. Then load the `kubetee`
 skill again and continue with its Step 1.
 
 If the profile has the privacy check of Step 5, run it whenever you use this
-skill. It does nothing unless Hermes was upgraded since the last check:
+skill. It prints nothing unless Hermes or the profile's settings changed and
+there is a new finding:
 
 ```bash
 HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
@@ -229,8 +230,9 @@ WALLET=<name the user gave>
 HOTKEY=default
 ```
 
-Each hotkey is a separate KubeTEE account. If the user wants a new hotkey in
-that wallet, set `HOTKEY` to its name and create it. The output goes to
+Each hotkey is a separate KubeTEE account. If the user names a hotkey that
+already exists, set `HOTKEY` to it and skip the next block. If the user wants
+a new hotkey in that wallet, set `HOTKEY` to its name and create it. The output goes to
 `/dev/null` because it contains the hotkey's recovery phrase:
 
 ```bash
@@ -263,7 +265,16 @@ credit, its `sk-` keys and its signed requests all belong to it.
 
 ### Choose the amount
 
-Ask the user one question: **how much KubeTEE credit they want, in US
+If the hotkey was used with KubeTEE before, check its credit first:
+
+```bash
+btcli --network finney service balance --netuid 90 -w "$WALLET" -H "$HOTKEY" --json
+```
+
+If `remaining_usd` is above zero, tell the user the amount and ask whether to
+add more. If they do not, skip to Step 4.
+
+Otherwise ask the user one question: **how much KubeTEE credit they want, in US
 dollars.** 1 gamma buys 1 USD of credit, and the minimum is 0.1. Do not ask
 them for a TAO amount: the agent works that out next.
 
@@ -660,8 +671,8 @@ and the skills.
 Every Hermes setup is different. KubeTEE keeps inference confidential, but
 some Hermes tools, side tasks and add-ons send content to other services. This
 check reads the profile's settings and changes nothing. It saves itself in the
-profile's `scripts/` directory, so Step 0 can run it again after a Hermes
-upgrade:
+profile's `scripts/` directory, so Step 0 and the weekly update can run it
+again when Hermes or the profile's settings change:
 
 ```bash
 HOME_DIR="$(dirname "$(hermes -p "$PROFILE" config env-path)")"
@@ -682,15 +693,22 @@ def get(key):
         return json.loads(out)
     except ValueError:
         return None
+def stamp():
+    files = [hermes("config", "path").strip(), os.path.join(home, ".env")]
+    return [version] + [os.path.getmtime(f) if os.path.exists(f) else 0 for f in files]
 version = hermes("--version").splitlines()[0].strip()
-marker = os.path.join(home, "scripts", ".kubetee-privacy-check")
-if "--if-changed" in sys.argv and os.path.exists(marker) \
-        and open(marker).read().strip() == version:
+marker = os.path.join(home, "scripts", ".kubetee-privacy-check.json")
+last = json.load(open(marker)) if os.path.exists(marker) else {}
+quiet = "--if-changed" in sys.argv
+if quiet and last.get("stamp") == stamp():
     sys.exit(0)
+seen = set(last.get("findings", [])) if quiet else set()
 H = "HERMES_HOME=%s hermes" % home
 found = []
 def finding(text, *fix):
     found.append(text)
+    if text in seen:
+        return
     print("FINDING:", text)
     for line in fix:
         print("  fix:", line)
@@ -699,6 +717,9 @@ if get("model.provider") != "custom:kubetee":
 if get("fallback_providers"):
     finding("fallback providers can receive the conversation",
             H + " config set fallback_providers '[]'")
+if (get("auxiliary.vision.provider") or "auto") == "auto":
+    finding("images go to OpenRouter, Nous Portal or DeepInfra if KubeTEE cannot take them",
+            H + " config set auxiliary.vision.provider main")
 for task, cfg in sorted((get("auxiliary") or {}).items()):
     if isinstance(cfg, dict) and ((cfg.get("provider") or "auto") not in ("auto", "main")
                                   or cfg.get("base_url") or cfg.get("model")):
@@ -730,6 +751,13 @@ for platform in ["cli", "api_server", "cron"] + chats:
     if out:
         finding("tools that reach other services are on for %s: %s" % (platform, " ".join(out)),
                 H + " tools disable --platform %s %s" % (platform, " ".join(out)))
+if quiet:
+    new = [f for f in found if f not in seen]
+    if new:
+        print("privacy check: %d new finding(s) (%s)" % (len(new), version))
+    with open(marker, "w") as f:
+        json.dump({"stamp": stamp(), "findings": found}, f)
+    sys.exit(0)
 for platform in chats:
     print("NOTE: messages to this profile also pass through %s" % platform)
 logins = re.search(r"Providers:\s*(.*)", hermes("status"))
@@ -740,7 +768,7 @@ if others:
 print("NOTE: Hermes can also read provider keys from the shell it is started from.")
 print("NOTE: terminal and code tools can still reach the network when the agent runs them.")
 with open(marker, "w") as f:
-    f.write(version + "\n")
+    json.dump({"stamp": stamp(), "findings": found}, f)
 print("privacy check: %d finding(s) (%s)" % (len(found), version))
 EOF
 python3 "$HOME_DIR/scripts/kubetee-privacy-check.py"
@@ -752,7 +780,8 @@ and run only the ones they approve, exactly as printed. Then run the check
 again and tell the user what is left. A `NOTE` needs no action. Never change
 these settings without the user's yes: some users need web search or other
 tools in this profile. The KubeTEE MCP tools (`mcp_servers.kubetee`) are not a
-finding.
+finding. A declined finding is not raised again by those later runs; a new
+one is.
 
 ### Weekly update (Hermes, optional)
 
