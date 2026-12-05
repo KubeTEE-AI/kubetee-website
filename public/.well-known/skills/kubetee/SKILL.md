@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.1
+version: 1.1.2
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -60,42 +60,83 @@ SERVICE=5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
 ## Step 0 — use the current version of this skill
 
 This skill changes when KubeTEE adds features or changes the setup, and an
-installed copy does not update itself. Every time you use it, first read the
-published version:
+installed copy does not update itself. Every time you use it, first compare
+this copy with the published one. The block knows this copy's version:
 
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
+THIS_COPY = "1.1.2"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
-    print(next(s["version"] for s in index["skills"] if s["name"] == "kubetee"))
+    published = next(s["version"] for s in index["skills"] if s["name"] == "kubetee")
 except Exception as e:
     sys.exit("could not read the published version: %s" % e)
+def key(v):
+    return tuple(int(x) for x in v.split("."))
+if key(published) > key(THIS_COPY):
+    print("update: this copy is %s, the published skill is %s" % (THIS_COPY, published))
+else:
+    print("current: %s (published %s)" % (THIS_COPY, published))
 EOF
 ```
 
-If it prints this copy's `version` (in the frontmatter above), continue. If
-it prints another version, get the new copy before doing anything else, tell
-the user which version you moved from and to, and follow the new copy:
+If it prints `current`, continue with Step 1. If it prints `update`, get the
+new copy before doing anything else, tell the user which version you moved
+from and to, and continue with Step 1 of the new copy (do not repeat its
+Step 0; if the new copy still says `update`, stop and tell the user). If the
+block fails, say so to the user and continue with this copy.
 
-- **Hermes Agent:** if the profile has KubeTEE Hub skills, first run the Hub
-  block of Step 5 from https://kubetee.ai/SKILL.md: it updates them and moves
-  skills that version 1.0.0 put inside this skill's directory
-  (`skills/kubetee/`) to `skills/kubetee-hub/`. Hermes counts those as local
-  edits and will not update this skill while they are there. Then run
-  `hermes skills update kubetee` and load the `kubetee` skill again. If Hermes
-  still skips it because of local edits, or says it was not installed from a
-  URL or a registry, do not overwrite anything: tell the user, then read
-  https://kubetee.ai/SKILL.md and follow that.
-- **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
-  `npx skills update kubetee`, then load the skill again.
-- **Any other agent:** read https://kubetee.ai/SKILL.md and follow that copy.
-  If the agent installed this skill from a file or URL, replace the installed
-  copy with it.
+**Hermes Agent.** Commands must target the profile this skill is installed
+in, which is not always the one `hermes` picks by default. Read it from this
+file's own path:
 
-If the version cannot be read, say so to the user and continue with this
-copy.
+- `~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md` → `P="-p <NAME>"`
+- `~/.hermes/skills/kubetee/SKILL.md` → `P=""` (the default profile)
+- anywhere else, `<HOME>/skills/kubetee/SKILL.md` → run each `hermes $P …`
+  command below as `env HERMES_HOME=<HOME> hermes …` instead
+
+Check whether the profile has KubeTEE Hub skills:
+
+```bash
+HOME_DIR="$(dirname "$(hermes $P config env-path)")"
+python3 - "$HOME_DIR" <<'EOF'
+import glob, os, sys
+home = sys.argv[1]
+found = (os.path.isdir(os.path.join(home, "skills", "kubetee-hub"))
+         or os.path.isfile(os.path.join(home, "scripts", "kubetee-hub-sync.py"))
+         or glob.glob(os.path.join(home, "skills", "kubetee", "*", "SKILL.md")))
+print("Hub skills: yes" if found else "Hub skills: no")
+EOF
+```
+
+If it prints `Hub skills: yes`, first run the Hub block of Step 5 from
+https://kubetee.ai/SKILL.md. It updates them and moves skills that version
+1.0.0 put inside this skill's directory (`skills/kubetee/`) to
+`skills/kubetee-hub/`; Hermes counts those as local edits and will not update
+this skill while they are there. Then update this skill:
+
+```bash
+hermes $P skills update kubetee
+```
+
+`Updated 1 skill(s).` at the end means it worked. The lines before it
+(`already installed`, `Quarantined to …`, the security scan and its
+`python_subprocess` note) are normal. If Hermes prints `Skipping: kubetee —
+you have local edits`, or says the skill was not installed from a URL or a
+registry, do not overwrite anything: tell the user, then read
+https://kubetee.ai/SKILL.md and follow that copy. Then load the `kubetee`
+skill again and continue with its Step 1.
+
+**Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
+`npx skills update kubetee`, then read the installed `SKILL.md` again. If it
+still has the old version (a single-agent install is copied, not linked),
+read https://kubetee.ai/SKILL.md and follow that.
+
+**Any other agent:** read https://kubetee.ai/SKILL.md and follow that copy.
+If the agent installed this skill from a file or URL, replace the installed
+copy with it.
 
 ## Step 1 — tools and service check
 

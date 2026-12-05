@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Publish public/SKILL.md through the Agent Skills well-known index.
 
-Copies the skill to public/.well-known/skills/kubetee/SKILL.md and records its
+Stamps the frontmatter version into Step 0's THIS_COPY, copies the skill to
+public/.well-known/skills/kubetee/SKILL.md and records its
 version and SHA-256 in public/.well-known/skills/index.json. Run it after every
 edit to public/SKILL.md, after bumping the frontmatter `version`: installed
 copies compare that version with the index before each use, so a change
@@ -58,6 +59,13 @@ def main() -> int:
     args = parser.parse_args()
 
     data = SKILL.read_bytes()
+    version = frontmatter_field(data.decode("utf-8"), "version")
+    stamped = re.sub(rb'(?m)^THIS_COPY = "[^"]*"$', b'THIS_COPY = "' + version.encode() + b'"', data)
+    if stamped != data:
+        if args.check:
+            sys.exit('Step 0\'s THIS_COPY differs from the frontmatter version: run scripts/sync-skill-index.py')
+        SKILL.write_bytes(stamped)
+        data = stamped
     base = published(args.base)
     if base is not None and base != data:
         if frontmatter_field(base.decode("utf-8"), "version") == frontmatter_field(data.decode("utf-8"), "version"):
