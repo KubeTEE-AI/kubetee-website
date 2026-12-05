@@ -175,7 +175,8 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("https://kubetee.ai/.well-known/skills/index.json", step0)
         self.assertIn("hermes skills update kubetee", step0)
         self.assertIn("https://kubetee.ai/SKILL.md", step0)
-        self.assertIn("Hub block of Step 5 again", step0)
+        self.assertIn("first run the Hub\n  block of Step 5", step0)
+        self.assertIn("npx skills update kubetee", step0)
         self.assertIn("do not overwrite anything", step0)
         self.assertNotIn("--force", step0)
         self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
@@ -204,6 +205,9 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotIn("--force", block)
         self.assertIn("cron status", block)
         self.assertIn("install the gateway only if they ask", section)
+        script = block.split("<<'EOF'", 1)[1]
+        # Hub skills must leave this skill's directory before Hermes will update it.
+        self.assertLess(script.index("kubetee-hub-sync.py"), script.index("hermes skills update kubetee"))
 
     def test_no_command_stored_in_a_variable(self):
         for block in self.blocks:
