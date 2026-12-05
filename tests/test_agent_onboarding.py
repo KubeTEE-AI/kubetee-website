@@ -192,6 +192,14 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotIn("--force", step0)
         self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
 
+    def test_problems_are_reported_as_github_issues(self):
+        section = self.doc.split("## Report a problem", 1)[1].split("\n## ", 1)[0]
+        self.assertIn("https://github.com/KubeTEE-AI/kubetee-website", section)
+        self.assertIn("open it only with\ntheir yes", section)
+        self.assertIn("`sk-` value", section)
+        self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-website", section)
+        self.assertIn('"Report a problem"', self.doc.split("## Step 0", 1)[0])
+
     def test_hermes_profile_is_a_quoted_name(self):
         # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
         self.assertNotRegex(self.doc, r"\$P\b")
