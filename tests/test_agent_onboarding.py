@@ -151,7 +151,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotIn("--auth header", self.doc)
 
     def test_hermes_setup_always_includes_mcp_and_skills(self):
-        self.assertIn("Do all four parts", self.doc)
+        self.assertIn("Do all five parts", self.doc)
         hermes = self.doc.split("### Hermes Agent", 1)[1].split("### Other agents", 1)[0]
         self.assertIn("### MCP tools (Hermes)", hermes)
         self.assertIn("### KubeTEE skills (Hermes)", hermes)
@@ -199,6 +199,32 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("`sk-` value", section)
         self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-website", section)
         self.assertIn('"Report a problem"', self.doc.split("## Step 0", 1)[0])
+
+    def test_e2e_gaps_from_1_1_4_are_closed(self):
+        step0 = self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
+        # The Hub check fails closed when the profile cannot be read.
+        self.assertIn('echo "cannot read Hermes profile $PROFILE"; false', step0)
+        self.assertIn("No updates\navailable.", step0)
+        step2 = self.doc.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
+        self.assertIn('btcli wallet new-hotkey -w "$WALLET" -H "$HOTKEY" --json > /dev/null', step2)
+        self.assertIn('sys.exit(0 if d.get("hotkey_ss58") else', step2)
+        step4 = self.doc.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
+        self.assertIn("--max-budget <USD>", step4)
+        self.assertIn("(\numask 077\n", step4)
+        step5 = self.doc.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+        self.assertIn('hermes -p "$PROFILE" skills install https://kubetee.ai/SKILL.md --yes', step5)
+
+    def test_privacy_check_reports_and_asks(self):
+        section = self.doc.split("### Privacy check (Hermes)", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("changes nothing", section)
+        self.assertIn("run only the ones they approve", section)
+        self.assertIn('if name != "kubetee":', section)
+        # Inside a named profile, "hermes -p default" with HERMES_HOME reads the default profile.
+        self.assertIn('subprocess.run(["env", "HERMES_HOME=" + home, "hermes", *args],', section)
+        self.assertNotIn("os.environ", section)
+        self.assertNotIn('"-p", "default"', section)
+        step0 = self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
+        self.assertIn("kubetee-privacy-check.py\" --if-changed", step0)
 
     def test_hermes_profile_is_a_quoted_name(self):
         # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
