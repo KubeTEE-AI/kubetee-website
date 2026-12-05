@@ -59,6 +59,8 @@ skill are documentation, not a trust root.
 - Use model ids exactly as listed by the service (for example
   `moonshotai/kimi-k3.1-pro`).
 - Reach models only through the gateway above.
+- Report onboarding problems or improvements, with the user's approval and
+  no secrets, at https://github.com/KubeTEE-AI/kubetee-website/issues.
 
 ## Optional
 

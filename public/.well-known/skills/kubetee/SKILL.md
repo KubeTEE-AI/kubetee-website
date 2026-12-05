@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.3
+version: 1.1.4
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -46,6 +46,10 @@ This skill takes an agent from nothing to a working setup:
   Never touch a wallet the user did not name for this purpose.
 - **Fail closed.** If a check below does not match exactly, stop and tell the
   user. Do not work around it.
+- **Report what does not work.** If a step fails although you followed it
+  exactly, its output differs from what this skill says, or an instruction is
+  unclear or could be better, offer the user a GitHub issue (see
+  "Report a problem").
 - Run each block on its own and check its exit code before continuing. If
   your shell does not keep variables between commands, set `WALLET`,
   `HOTKEY`, `SERVICE`, `KEYDIR` and `PROFILE` again at the top of each block.
@@ -66,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.3"
+THIS_COPY = "1.1.4"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -723,6 +727,39 @@ curl -sS --get https://llm.kubetee.ai/v1/attestation \
 - Verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
 - Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
 
+## Report a problem
+
+Open an issue on https://github.com/KubeTEE-AI/kubetee-website when a step
+fails although you followed it exactly, a command prints something other than
+what this skill says, an instruction is unclear, or the onboarding could be
+better. Reporting does not replace failing closed: stop first, then report.
+
+Issues are public. Write a draft and show it to the user; open it only with
+their yes. Never put in it a seed phrase, mnemonic, coldkey file, private key,
+`sk-` value, key token or `.env` content. Leave out wallet names, SS58
+addresses, balances and local paths unless the user agrees to share them.
+
+Title: `SKILL.md <version>: <short summary>`. Body:
+
+- skill version, and the step and block involved;
+- agent and version (for example Hermes Agent 0.23.6), OS and shell;
+- the command run, what this skill said should happen, and what happened
+  (the output, with anything sensitive removed);
+- for an improvement: what was unclear or missing, and a suggested change.
+
+Check for an open issue on the same problem first, and add to it instead of
+opening another. With the GitHub CLI signed in as the user:
+
+```bash
+gh issue list --repo KubeTEE-AI/kubetee-website --search "SKILL.md in:title" --state open
+gh issue create --repo KubeTEE-AI/kubetee-website \
+  --title "SKILL.md <version>: <summary>" --body-file issue.md
+```
+
+Without `gh`, give the user the draft and the link
+https://github.com/KubeTEE-AI/kubetee-website/issues/new to submit it
+themselves.
+
 ## References
 
 - Services document: https://llm.kubetee.ai/gamma/services.json
@@ -730,3 +767,4 @@ curl -sS --get https://llm.kubetee.ai/v1/attestation \
 - Bittensor services guide: https://www.bittensor.com/docs/guides/services
 - Bittensor gamma guide: https://www.bittensor.com/docs/guides/gamma
 - Agent map: https://kubetee.ai/llms.txt
+- Issues: https://github.com/KubeTEE-AI/kubetee-website/issues
