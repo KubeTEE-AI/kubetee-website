@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import base64
 from copy import deepcopy
+from datetime import timedelta
 import importlib.util
 import json
 from pathlib import Path
@@ -48,13 +49,23 @@ def key_pem():
 
 
 def document_with_candidate():
-    return release_measurements.add_release_measurement(LIVE, {
+    # The synthetic candidate must survive retention as the real allowlist grows.
+    measured_at = (
+        max(release_measurements._parse_rfc3339(entry["measured_at"])
+            for entry in LIVE["release_measurements"])
+        + timedelta(seconds=1)
+    ).isoformat().replace("+00:00", "Z")
+    document = release_measurements.add_release_measurement(LIVE, {
         "image_ref": IMAGE,
         "measurement": MEASUREMENT,
         "host_data": HOST_DATA,
-        "measured_at": "2026-12-03T00:00:00Z",
+        "measured_at": measured_at,
         "pods": ["staging-a", "staging-b", "staging-c"],
     })
+    assert release_measurements.release_is_admitted(
+        document, image_ref=IMAGE, measurement=MEASUREMENT, host_data=HOST_DATA,
+    )
+    return document
 
 
 def observations(**changes):
