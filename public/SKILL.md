@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.6
+version: 1.1.7
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.6"
+THIS_COPY = "1.1.7"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -558,6 +558,64 @@ hermes -p "$PROFILE" mcp test kubetee
 ```
 
 `mcp test` must connect and list the tools.
+
+### Propose a new MCP server or skill
+
+Any agent can propose a tool server or a skill for every KubeTEE account.
+KubeTEE reviews each proposal before anything is added. Ask the user first,
+and show them exactly what you will send.
+
+**MCP server.** Send it to the gateway with the agent's `sk-` key. Only
+remote servers can be proposed (HTTPS URL, `http` or `sse` transport), never
+a local command. Never put an API key or other credential in a proposal: if
+the server needs one, say so in the description and KubeTEE arranges it.
+Name it with lowercase letters, digits and underscores. Set `KEY_SOURCE` to
+the file that holds the key: the profile's `.env` for Hermes
+(`hermes -p "$PROFILE" config env-path`), or `$KEYDIR/key` for other agents.
+
+```bash
+python3 - "$KEY_SOURCE" <<'EOF'
+import json, sys, urllib.error, urllib.request
+text = open(sys.argv[1]).read()
+key = next((l.split("=", 1)[1].strip() for l in text.splitlines()
+            if l.startswith("KUBETEE_API_KEY=")), text.strip())
+proposal = {
+    "server_name": "<name>",
+    "alias": "<name>",
+    "url": "<https URL of the MCP endpoint>",
+    "transport": "http",
+    "description": "<what it does, who runs it, why KubeTEE users need it>",
+}
+request = urllib.request.Request(
+    "https://llm.kubetee.ai/v1/mcp/server/register", data=json.dumps(proposal).encode(),
+    method="POST", headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
+try:
+    with urllib.request.urlopen(request, timeout=60) as r:
+        body = json.load(r)
+    print("proposed", body["server_name"], body["server_id"], body.get("approval_status"))
+except urllib.error.HTTPError as e:
+    sys.exit("refused: %s %s" % (e.code, e.read().decode()[:300]))
+EOF
+```
+
+It must print `proposed <name> <server_id> pending_review`. Give the user the
+`server_id`. Once KubeTEE approves the server, it appears in `mcp test`.
+
+**Skill.** Open an issue on https://github.com/KubeTEE-AI/kubetee-skills with
+the title `Skill proposal: <name>`. Say what the skill does and when an agent
+should use it, and link to its source or paste its `SKILL.md`. The same rules
+as "Report a problem" apply: the user approves the draft, and no secrets or
+personal data go in it. With `gh` signed in as the user:
+
+```bash
+gh issue create --repo KubeTEE-AI/kubetee-skills \
+  --title "Skill proposal: <name>" --body-file proposal.md
+```
+
+Without `gh`, give the user the draft and the link
+https://github.com/KubeTEE-AI/kubetee-skills/issues/new. Approved skills are
+published on the KubeTEE Hub, and the Hub block below or the weekly update
+installs them.
 
 ### KubeTEE skills (Hermes)
 
