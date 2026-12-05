@@ -147,7 +147,7 @@ class OnboardingSkillTest(unittest.TestCase):
         block = next(b for b in self.blocks if "mcp_servers.kubetee" in b)
         self.assertIn('"Authorization": "Bearer ${KUBETEE_API_KEY}"', block)
         self.assertIn('"url": "https://llm.kubetee.ai/mcp"', block)
-        self.assertIn("hermes $P mcp test kubetee", block)
+        self.assertIn('hermes -p "$PROFILE" mcp test kubetee', block)
         self.assertNotIn("--auth header", self.doc)
 
     def test_hermes_setup_always_includes_mcp_and_skills(self):
@@ -159,7 +159,7 @@ class OnboardingSkillTest(unittest.TestCase):
 
     def test_hub_skills_install_is_authenticated_and_digest_checked(self):
         block = next(b for b in self.blocks if "skill-hub/skills" in b and "python3" in b)
-        self.assertIn('ENV_FILE="$(hermes $P config env-path)"', block)
+        self.assertIn('ENV_FILE="$(hermes -p "$PROFILE" config env-path)"', block)
         self.assertIn('"Authorization": "Bearer " + key', block)
         self.assertIn("KUBETEE_API_KEY=", block)
         self.assertIn('headers.get("ETag"', block)
@@ -168,28 +168,38 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("redirect_request", block)
         self.assertNotRegex(block, r"print\([^)]*\bkey\b")
         self.assertNotIn("extractall", block)
-        self.assertIn("hermes $P skills list", self.doc)
+        self.assertIn('hermes -p "$PROFILE" skills list', self.doc)
 
     def test_checks_for_a_newer_version_before_use(self):
         step0 = self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
         self.assertIn("https://kubetee.ai/.well-known/skills/index.json", step0)
-        self.assertIn("hermes $P skills update kubetee", step0)
+        self.assertIn('hermes -p "$PROFILE" skills update kubetee', step0)
         self.assertNotRegex(step0, r"(?m)^hermes skills")
         version = re.search(r"(?m)^version: (.*)$", frontmatter(self.doc)).group(1)
         self.assertIn('THIS_COPY = "%s"' % version, step0)
         self.assertIn("if key(published) > key(THIS_COPY):", step0)
-        self.assertIn('P="-p <NAME>"', step0)
+        self.assertIn("PROFILE=<NAME>", step0)
+        self.assertIn("PROFILE=default", step0)
         self.assertIn("Updated 1 skill(s).", step0)
         self.assertIn("do not repeat its\nStep 0", step0)
         self.assertIn('print("Hub skills: yes" if found else "Hub skills: no")', step0)
         self.assertNotIn("ls -d", step0)
         self.assertIn("https://kubetee.ai/SKILL.md", step0)
         self.assertIn("first run the Hub block of Step 5", step0)
-        self.assertLess(step0.index("first run the Hub block"), step0.index("hermes $P skills update kubetee"))
+        self.assertLess(step0.index("first run the Hub block"), step0.index('hermes -p "$PROFILE" skills update kubetee'))
         self.assertIn("npx skills update kubetee", step0)
         self.assertIn("do not overwrite anything", step0)
         self.assertNotIn("--force", step0)
         self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
+
+    def test_hermes_profile_is_a_quoted_name(self):
+        # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
+        self.assertNotRegex(self.doc, r"\$P\b")
+        self.assertNotRegex(self.doc, r"(?m)^P=")
+        for block in self.blocks:
+            for line in re.findall(r"(?m)^\s*hermes [^\n]*", block):
+                if line.split()[1] != "profile":
+                    self.assertIn('hermes -p "$PROFILE" ', line)
 
     def test_volatile_catalog_facts_are_read_live(self):
         for name in ("Firecrawl", "DeepWiki", "Taostats", "Desearch", "$0.01", "glm-5.3-flash"):
