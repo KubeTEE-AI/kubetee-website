@@ -235,6 +235,14 @@ class OnboardingSkillTest(unittest.TestCase):
         step3 = self.doc.split("## Step 3", 1)[1].split("### Quote the TAO needed", 1)[0]
         self.assertIn("If they do not, skip to Step 4.", step3)
 
+    def test_users_can_propose_mcp_servers_and_skills(self):
+        section = self.doc.split("### Propose a new MCP server or skill", 1)[1].split("\n### ", 1)[0]
+        self.assertIn("https://llm.kubetee.ai/v1/mcp/server/register", section)
+        self.assertIn("Never put an API key or other credential in a proposal", section)
+        self.assertIn("Ask the user first", section)
+        self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-skills", section)
+        self.assertNotIn("os.environ", section)
+
     def test_hermes_profile_is_a_quoted_name(self):
         # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
         self.assertNotRegex(self.doc, r"\$P\b")
