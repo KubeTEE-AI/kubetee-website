@@ -13,7 +13,11 @@ to predict it. Fleet's scripts are standard-library only and run with
 GitHub output files or tokens.
 
 A dispatcher-supplied host_data is accepted only when it equals the value
-recomputed here. With ``--deployed`` no pin is substituted: the commit must
+recomputed here. A commit that already pins the candidate (a production
+layout change that keeps the image) has no pin to substitute, and Fleet's
+update-measured-pin.py refuses a pin equal to the current one, so that commit
+is read as deployed instead, with the deployed checks below. With
+``--deployed`` no pin is substituted: the commit must
 already pin the candidate (a merged production pin), and the full InitData
 SHA-384 and the compressed blob SHA-256 are also reported for the promotion
 of the current record. Standard library only. No key or credential is read.
@@ -118,6 +122,19 @@ def recompute(
         _extract(fleet_dir, fleet_commit, tree)
         production = tree / FLEET_PRODUCTION_DIR
         env = _minimal_env(root)
+        current = subprocess.run(
+            [python, "-S", str(tree / "scripts/release-inputs.py"),
+             "--prod-dir", str(production)],
+            cwd=root, env=env, capture_output=True, text=True, check=False,
+        )
+        if current.returncode == 0 and _pinned_image_ref(current.stdout) == image_ref:
+            # A layout change that keeps the pin: there is nothing to
+            # substitute, so read the commit as deployed, with its checks.
+            identity = deployed(
+                fleet_dir, fleet_commit=fleet_commit, image_ref=image_ref,
+                requested_host_data=requested_host_data, main_ref=main_ref, python=python,
+            )
+            return {key: identity[key] for key in ("image_ref", "host_data", "fleet_commit", "on_main")}
         update = subprocess.run(
             [python, "-S", str(tree / "scripts/update-measured-pin.py"),
              "--prod-dir", str(production), "--new-pin", match.group(1)],
@@ -161,6 +178,15 @@ def recompute(
 
 
 _CC_INIT_DATA = re.compile(r'cc_init_data: "([A-Za-z0-9+/=]*)"')
+
+
+def _pinned_image_ref(stdout: str) -> str | None:
+    """The image_ref Fleet's release-inputs.py reports, or None if unreadable."""
+    try:
+        identity = json.loads(stdout)
+    except json.JSONDecodeError:
+        return None
+    return identity.get("image_ref") if isinstance(identity, dict) else None
 
 
 def deployed(

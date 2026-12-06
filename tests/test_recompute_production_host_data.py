@@ -267,6 +267,44 @@ def test_deployed_cli_writes_the_hashes(fleet, tmp_path):
     assert any(line.startswith("compressed_blob_sha256=") for line in lines)
 
 
+def refuse_same_pin(fleet):
+    """Fleet's update-measured-pin.py refuses a pin the commit already carries."""
+    (fleet / "scripts/update-measured-pin.py").write_text(
+        'import sys\nsys.exit("REFUSED: new pin equals the current pin")\n'
+    )
+    git(fleet, "commit", "-q", "-am", "same-pin refusal")
+    return git(fleet, "rev-parse", "HEAD")
+
+
+def test_a_layout_change_that_keeps_the_pin_is_read_from_the_commit(fleet):
+    _, toml_text, _ = deployed_fleet(fleet, toml_text='role = "litellm"\nlayout = "sealed"\npin = %r\n'
+                                     % IMAGE.split(":", 1)[1])
+    commit = refuse_same_pin(fleet)
+    host_data = hashlib.sha384(toml_text.encode()).hexdigest()[:64]
+    result = recompute.recompute(
+        fleet, fleet_commit=commit, image_ref=IMAGE,
+        requested_host_data=host_data, main_ref="main",
+    )
+    assert result == {"image_ref": IMAGE, "host_data": host_data,
+                      "fleet_commit": commit, "on_main": True}
+
+
+def test_a_layout_change_that_keeps_the_pin_gets_the_deployed_checks(fleet):
+    _, toml_text, _ = deployed_fleet(fleet)
+    commit = refuse_same_pin(fleet)
+    with pytest.raises(ValueError, match="does not equal the deployed"):
+        recompute.recompute(
+            fleet, fleet_commit=commit, image_ref=IMAGE,
+            requested_host_data="00" * 32, main_ref="main",
+        )
+    _, toml_text, _ = deployed_fleet(fleet, blob_toml='role = "attacker"\n')
+    with pytest.raises(ValueError, match="does not decompress"):
+        recompute.recompute(
+            fleet, fleet_commit=git(fleet, "rev-parse", "HEAD"), image_ref=IMAGE,
+            requested_host_data=hashlib.sha384(toml_text.encode()).hexdigest()[:64], main_ref="main",
+        )
+
+
 @pytest.mark.skipif("KUBETEE_FLEET_DIR" not in os.environ, reason="needs a fleet-kubetee checkout")
 def test_real_fleet_main_reads_the_deployed_29_production_identity():
     fleet = Path(os.environ["KUBETEE_FLEET_DIR"])
