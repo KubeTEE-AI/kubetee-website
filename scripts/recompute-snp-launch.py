@@ -1,0 +1,236 @@
+#!/usr/bin/env python3
+"""Recompute an SNP launch measurement for a new kernel command line.
+
+Runs in promote-production-release.yml's ``guest`` job, which holds no
+environment and no secret. Every input is public: the kernel command line the
+production guests boot with, and the repository copy of tee-measurements.json,
+which names the Kata version, the SNP firmware and guest kernel hashes, the vCPU
+count and model, and the measurement tool with its artifact hash.
+
+1. Download the Kata release tarball for the named version from GitHub and
+   require the SHA-256 pinned below (the digest GitHub publishes for the asset).
+2. Extract the SNP firmware and the guest kernel and require the SHA-256 values
+   the document names.
+3. Download the measurement tool's artifact from PyPI, require the SHA-256 the
+   document names, install it into a fresh virtual environment, and run it over
+   the firmware and kernel with the command line, at the document's vCPU count
+   and model.
+4. Write the recomputation that production_promotion.promote checks.
+
+A recomputation proves only that this command line, with the named firmware,
+kernel, vCPUs and tool, yields this measurement. The promotion accepts it only
+when every live production report carries that measurement and every other
+input equals what the signed document names, so only the command line can have
+changed. The SNP command line is measured as SHA-256 over its bytes and one
+terminating NUL (``kernel_cmdline_terminator: nul`` in the document).
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import ssl
+import subprocess
+import sys
+import urllib.request
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import production_promotion  # noqa: E402
+
+# The SNP firmware and guest kernel of each Kata release, by its published
+# tarball. A new Kata version is a new launch class and needs a new pin here.
+KATA_RELEASES = {
+    "4.4.0": {
+        "url": (
+            "https://github.com/kata-containers/kata-containers/releases/download/4.4.0/"
+            "kata-static-4.4.0-amd64.tar.zst"
+        ),
+        "sha256": "ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986",
+        "firmware": "./opt/kata/share/ovmf/AMDSEV.fd",
+        "kernel": "./opt/kata/share/kata-containers/vmlinuz-6.18.62-211",
+    },
+}
+# x86 COMMAND_LINE_SIZE is 2048 bytes including the terminating NUL.
+MAX_CMDLINE = 2047
+MAX_DOWNLOAD = 2 * 1024 * 1024 * 1024
+_HEX64 = re.compile(r"[0-9a-f]{64}")
+_HEX96 = re.compile(r"[0-9a-f]{96}")
+_TOOL_SOURCE = re.compile(r"https://pypi\.org/project/sev-snp-measure/([0-9]+(?:\.[0-9]+){1,3})/")
+
+
+def cmdline_sha256(cmdline: str) -> str:
+    """SHA-256 of the command line and its NUL, as SNP measures it."""
+    if not isinstance(cmdline, str) or not 1 <= len(cmdline) <= MAX_CMDLINE:
+        raise ValueError(f"the kernel command line must be 1 to {MAX_CMDLINE} characters")
+    if any(not 0x20 <= ord(character) <= 0x7E for character in cmdline):
+        raise ValueError("the kernel command line must be printable ASCII on one line")
+    return hashlib.sha256(cmdline.encode("ascii") + b"\0").hexdigest()
+
+
+def _digest(value: object, name: str) -> str:
+    if not isinstance(value, str) or not value.startswith("sha256:") or _HEX64.fullmatch(value[7:]) is None:
+        raise ValueError(f"the document's {name} is not a sha256: digest")
+    return value[7:]
+
+
+def release_for(document: dict) -> dict[str, str]:
+    version = document["snp"]["guest"].get("kata_version")
+    release = KATA_RELEASES.get(version)
+    if release is None:
+        raise ValueError(f"no pinned Kata release for kata_version {version!r}")
+    return release
+
+
+def tool_release(document: dict) -> tuple[str, str]:
+    launch = document["snp"]["launch_measurement"]
+    if launch.get("tool") != "sev-snp-measure":
+        raise ValueError("the document's measurement tool is not sev-snp-measure")
+    match = _TOOL_SOURCE.fullmatch(str(launch.get("tool_source", "")))
+    if match is None:
+        raise ValueError("the document's tool_source is not a PyPI sev-snp-measure release")
+    return "sev-snp-measure", match.group(1)
+
+
+def build_update(document: dict, *, measurement: str, cmdline: str) -> dict:
+    guest, launch = document["snp"]["guest"], document["snp"]["launch_measurement"]
+    if not isinstance(measurement, str) or _HEX96.fullmatch(measurement) is None:
+        raise ValueError("the recomputed measurement is not 96 lowercase hex characters")
+    return production_promotion._validated_guest_update({
+        "launch_measurement": measurement,
+        "kernel_cmdline_sha256": cmdline_sha256(cmdline),
+        "firmware_sha256": _digest(guest.get("firmware_sha256"), "firmware_sha256"),
+        "kernel_sha256": _digest(guest.get("kernel_sha256"), "kernel_sha256"),
+        "vcpus": guest.get("effective_vcpus"),
+        "vcpu_type": guest.get("cpu_family"),
+        "tool_artifact_sha256": _digest(launch.get("tool_artifact_sha256"), "tool_artifact_sha256"),
+    })
+
+
+def require_sha256(path: Path, expected: str, what: str) -> None:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for block in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(block)
+    if digest.hexdigest() != expected:
+        raise ValueError(f"{what} has SHA-256 {digest.hexdigest()}, not {expected}")
+
+
+def _context() -> ssl.SSLContext:
+    context = ssl.create_default_context()
+    context.minimum_version = ssl.TLSVersion.TLSv1_3
+    return context
+
+
+def download(url: str, destination: Path) -> Path:
+    if not url.startswith("https://"):
+        raise ValueError(f"refusing a non-HTTPS download: {url}")
+    request = urllib.request.Request(url, headers={"User-Agent": "kubetee-recompute-snp-launch"})
+    size = 0
+    with urllib.request.urlopen(request, context=_context(), timeout=120) as response, destination.open("wb") as out:
+        for block in iter(lambda: response.read(1 << 20), b""):
+            size += len(block)
+            if size > MAX_DOWNLOAD:
+                raise ValueError(f"{url} is larger than {MAX_DOWNLOAD} bytes")
+            out.write(block)
+    return destination
+
+
+def tool_artifact_url(document: dict) -> str:
+    name, version = tool_release(document)
+    expected = _digest(document["snp"]["launch_measurement"].get("tool_artifact_sha256"), "tool_artifact_sha256")
+    request = urllib.request.Request(f"https://pypi.org/pypi/{name}/{version}/json")
+    with urllib.request.urlopen(request, context=_context(), timeout=60) as response:
+        files = json.load(response).get("urls", [])
+    matches = [entry["url"] for entry in files if entry.get("digests", {}).get("sha256") == expected]
+    if len(matches) != 1:
+        raise ValueError(f"PyPI lists no single {name} {version} artifact with SHA-256 {expected}")
+    return matches[0]
+
+
+def extract(tarball: Path, members: list[str], destination: Path) -> list[Path]:
+    destination.mkdir(parents=True, exist_ok=True)
+    unzstd = subprocess.Popen(["zstd", "-dc", "--", str(tarball)], stdout=subprocess.PIPE)
+    if unzstd.stdout is None:
+        raise ValueError("zstd did not open its output pipe")
+    untar = subprocess.run(["tar", "-xf", "-", "-C", str(destination), "--", *members], stdin=unzstd.stdout)
+    unzstd.stdout.close()
+    if unzstd.wait() != 0 or untar.returncode != 0:
+        raise ValueError("the Kata release did not extract the firmware and kernel")
+    return [destination / member for member in members]
+
+
+def install_tool(artifact: Path, venv: Path) -> Path:
+    if venv.exists():
+        shutil.rmtree(venv)
+    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
+    # --no-deps: the SNP path needs only the standard library, and the declared
+    # cryptography dependency would be an input no digest pins.
+    subprocess.run(
+        [str(venv / "bin" / "python"), "-m", "pip", "install", "--disable-pip-version-check",
+         "--no-input", "--quiet", "--no-deps", str(artifact)],
+        check=True,
+    )
+    return venv / "bin" / "sev-snp-measure"
+
+
+def measure(tool: Path, firmware: Path, kernel: Path, cmdline: str, *, vcpus: int, vcpu_type: str) -> str:
+    argv = [
+        str(tool), "--mode", "snp", "--vcpus", str(vcpus), "--vcpu-type", vcpu_type,
+        "--ovmf", str(firmware), "--kernel", str(kernel), "--append", cmdline,
+        "--output-format", "hex",
+    ]
+    result = subprocess.run(argv, capture_output=True, text=True, timeout=300)
+    if result.returncode != 0:
+        raise ValueError(f"sev-snp-measure failed: {result.stderr.strip()[-300:]}")
+    measurement = result.stdout.rstrip("\n")
+    if _HEX96.fullmatch(measurement) is None:
+        raise ValueError("sev-snp-measure did not print exactly one 96-hex measurement")
+    return measurement
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--document", type=Path, required=True)
+    parser.add_argument("--kernel-cmdline", required=True)
+    parser.add_argument("--work-dir", type=Path, required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--kata-tarball", type=Path, help="a local copy of the release tarball (still hash-checked)")
+    parser.add_argument("--tool-artifact", type=Path, help="a local copy of the tool artifact (still hash-checked)")
+    args = parser.parse_args()
+    try:
+        document = json.loads(args.document.read_text())
+        cmdline_sha256(args.kernel_cmdline)
+        guest = document["snp"]["guest"]
+        release = release_for(document)
+        work = args.work_dir
+        work.mkdir(parents=True, exist_ok=True)
+        tarball = args.kata_tarball or download(release["url"], work / release["url"].rsplit("/", 1)[1])
+        require_sha256(tarball, release["sha256"], "the Kata release tarball")
+        firmware, kernel = extract(tarball, [release["firmware"], release["kernel"]], work / "kata")
+        require_sha256(firmware, _digest(guest.get("firmware_sha256"), "firmware_sha256"), "the SNP firmware")
+        require_sha256(kernel, _digest(guest.get("kernel_sha256"), "kernel_sha256"), "the guest kernel")
+        if args.tool_artifact is not None:
+            artifact = args.tool_artifact
+        else:
+            url = tool_artifact_url(document)
+            artifact = download(url, work / url.rsplit("/", 1)[1])
+        launch = document["snp"]["launch_measurement"]
+        require_sha256(artifact, _digest(launch.get("tool_artifact_sha256"), "tool_artifact_sha256"),
+                       "the sev-snp-measure artifact")
+        tool = install_tool(artifact, work / "venv")
+        measurement = measure(tool, firmware, kernel, args.kernel_cmdline,
+                              vcpus=guest.get("effective_vcpus"), vcpu_type=guest.get("cpu_family"))
+        update = build_update(document, measurement=measurement, cmdline=args.kernel_cmdline)
+    except (Exception, SystemExit) as exc:
+        print(f"RECOMPUTATION REFUSED: {exc}", file=sys.stderr)
+        return 1
+    args.output.write_text(json.dumps(update, sort_keys=True) + "\n")
+    print("RECOMPUTED: " + json.dumps(update, sort_keys=True))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

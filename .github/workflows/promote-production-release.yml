@@ -32,6 +32,14 @@ on:
       request_id:
         description: "Caller correlation id, shown in the run name"
         required: true
+      kernel_cmdline:
+        description: >-
+          Only when the launch measurement changes with a new kernel command line:
+          the exact command line the production guests boot with (QEMU -append).
+          The guest job recomputes the measurement from the published Kata release;
+          the promotion accepts it only if every live report carries it.
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -158,8 +166,57 @@ jobs:
             --certificate-github-workflow-sha "$SOURCE_COMMIT" \
             "ghcr.io/kubetee-ai/litellm-database@${BASH_REMATCH[1]}" > /dev/null
 
+  guest:
+    # Only for a new kernel command line. Public inputs only: no environment,
+    # no secret. Recomputes the launch measurement from the published Kata
+    # release with the tool the signed document names.
+    if: inputs.kernel_cmdline != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      update: ${{ steps.recompute.outputs.update }}
+    env:
+      KERNEL_CMDLINE: ${{ inputs.kernel_cmdline }}
+    steps:
+      - name: Refuse any ref but main
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+
+      - name: Check out the recomputation code
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Recompute the launch measurement from the published Kata release
+        id: recompute
+        run: |
+          set -euo pipefail
+          command -v zstd > /dev/null
+          python3 scripts/recompute-snp-launch.py \
+            --document public/.well-known/tee-measurements.json \
+            --kernel-cmdline "$KERNEL_CMDLINE" \
+            --work-dir "$RUNNER_TEMP/snp" \
+            --output "$RUNNER_TEMP/guest-update.json"
+          echo "update=$(tr -d '\n' < "$RUNNER_TEMP/guest-update.json")" >> "$GITHUB_OUTPUT"
+
   promote:
-    needs: [recompute, provenance]
+    needs: [recompute, provenance, guest]
+    # A failed or cancelled recomputation never reaches the signer; a skipped
+    # one is accepted only when no command line was given.
+    if: >-
+      !cancelled()
+      && needs.recompute.result == 'success'
+      && needs.provenance.result == 'success'
+      && (needs.guest.result == 'success'
+          || (needs.guest.result == 'skipped' && inputs.kernel_cmdline == ''))
     environment: staging-release-signing
     runs-on: ubuntu-latest
     permissions:
@@ -179,6 +236,7 @@ jobs:
       BUILD_RUN: ${{ needs.provenance.outputs.build_run }}
       SOURCE_COMMIT: ${{ needs.provenance.outputs.source_commit }}
       BASE_IMAGE: ${{ needs.provenance.outputs.base_image }}
+      GUEST_UPDATE: ${{ needs.guest.outputs.update }}
     steps:
       - name: Refuse a recomputation of another release
         run: |
@@ -204,6 +262,7 @@ jobs:
           python3 -m pytest -q \
             tests/test_release_measurements.py \
             tests/test_production_promotion.py \
+            tests/test_recompute_snp_launch.py \
             tests/test_release_publication_cli.py
 
       - name: Authenticate every production replica, promote and sign
@@ -212,6 +271,11 @@ jobs:
           TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
         run: |
           set -euo pipefail
+          GUEST_ARGS=()
+          if [ -n "$GUEST_UPDATE" ]; then
+            printf '%s\n' "$GUEST_UPDATE" > "$RUNNER_TEMP/guest-update.json"
+            GUEST_ARGS=(--guest-update "$RUNNER_TEMP/guest-update.json")
+          fi
           python3 scripts/promote-production-release.py \
             --image-ref "$CANDIDATE_IMAGE_REF" \
             --host-data "$RECOMPUTED_HOST_DATA" \
@@ -224,7 +288,8 @@ jobs:
             --expected-pods 3 \
             --deadline-seconds 600 \
             --document public/.well-known/tee-measurements.json \
-            --result-file "$RUNNER_TEMP/promote-result.json"
+            --result-file "$RUNNER_TEMP/promote-result.json" \
+            "${GUEST_ARGS[@]}"
           ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/promote-result.json")
           case "$ACTION" in
             promote|already-current) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;

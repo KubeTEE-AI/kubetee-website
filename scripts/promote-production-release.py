@@ -122,6 +122,10 @@ def main() -> int:
     parser.add_argument("--signing-key", type=Path, default=checker.DEFAULT_KEY)
     parser.add_argument("--signing-key-file", type=Path, help="private key PEM (tests only)")
     parser.add_argument("--result-file", type=Path, required=True)
+    parser.add_argument(
+        "--guest-update", type=Path,
+        help="JSON recomputation from recompute-snp-launch.py, for a changed launch measurement",
+    )
     args = parser.parse_args()
     try:
         if not 1 <= args.deadline_seconds <= 3600:
@@ -160,6 +164,7 @@ def main() -> int:
             },
             observations=observations,
             expected_pods=args.expected_pods,
+            guest_update=None if args.guest_update is None else json.loads(args.guest_update.read_text()),
         )
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:

@@ -30,9 +30,11 @@ def test_inputs_are_bound_once_into_job_variables_and_never_expanded_in_scripts(
     assert recompute["REQUESTED_HOST_DATA"] == "${{ inputs.host_data }}"
     assert recompute["FLEET_COMMIT"] == "${{ inputs.fleet_commit }}"
     assert document["jobs"]["provenance"]["env"]["CANDIDATE_IMAGE_REF"] == "${{ inputs.image_ref }}"
+    assert document["jobs"]["guest"]["env"]["KERNEL_CMDLINE"] == "${{ inputs.kernel_cmdline }}"
     assert promote["RECOMPUTED_HOST_DATA"] == "${{ needs.recompute.outputs.host_data }}"
     assert promote["BUILD_RUN"] == "${{ needs.provenance.outputs.build_run }}"
-    for environment in (recompute, promote, document["jobs"]["provenance"]["env"]):
+    assert promote["GUEST_UPDATE"] == "${{ needs.guest.outputs.update }}"
+    for environment in (recompute, promote, document["jobs"]["provenance"]["env"], document["jobs"]["guest"]["env"]):
         assert_no_self_references(environment)
     for job in document["jobs"].values():
         for step in job["steps"]:
@@ -53,14 +55,43 @@ def test_only_the_promote_step_sees_the_signing_key_and_it_is_the_staging_signer
     assert "secrets." not in yaml.safe_dump(jobs["provenance"])
     promote = jobs["promote"]
     assert promote["environment"] == "staging-release-signing"
-    assert promote["needs"] == ["recompute", "provenance"]
+    assert promote["needs"] == ["recompute", "provenance", "guest"]
     assert promote["concurrency"]["group"] == "measure-release-publication"
     keyed = [step["name"] for step in promote["steps"] if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
     assert keyed == ["Authenticate every production replica, promote and sign"]
     assert "measurements-signing" not in WORKFLOW.read_text().replace("staging-release-signing", "")
-    for name in ("recompute", "provenance"):
+    for name in ("recompute", "provenance", "guest"):
         assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(jobs[name])
     assert "FLEET_KUBETEE_READ_DEPLOY_KEY" not in yaml.safe_dump(promote)
+
+
+def test_a_new_launch_class_is_recomputed_without_secrets_and_gates_the_promotion():
+    document = load()
+    triggers = document.get("on", document.get(True))
+    kernel_cmdline = triggers["workflow_dispatch"]["inputs"]["kernel_cmdline"]
+    assert kernel_cmdline["required"] is False
+    assert kernel_cmdline["default"] == ""
+    guest = document["jobs"]["guest"]
+    assert guest["if"] == "inputs.kernel_cmdline != ''"
+    assert "environment" not in guest
+    assert guest["permissions"] == {"contents": "read"}
+    assert "secrets." not in yaml.safe_dump(guest)
+    run = "\n".join(step.get("run", "") for step in guest["steps"])
+    assert 'test "$GITHUB_REF" = "refs/heads/main"' in run
+    assert "python3 scripts/recompute-snp-launch.py" in run
+    assert '--kernel-cmdline "$KERNEL_CMDLINE"' in run
+    promote = document["jobs"]["promote"]
+    # A failed or cancelled recomputation never reaches the signer; a skipped
+    # one is acceptable only when no command line was given.
+    condition = " ".join(promote["if"].split())
+    assert "!cancelled()" in condition
+    assert "needs.recompute.result == 'success'" in condition
+    assert "needs.provenance.result == 'success'" in condition
+    assert "needs.guest.result == 'success'" in condition
+    assert "(needs.guest.result == 'skipped' && inputs.kernel_cmdline == '')" in condition
+    text = WORKFLOW.read_text()
+    assert '--guest-update "$RUNNER_TEMP/guest-update.json"' in text
+    assert "tests/test_recompute_snp_launch.py" in text
 
 
 def test_provenance_is_cosign_verified_against_the_kubetee_prod_identity():
