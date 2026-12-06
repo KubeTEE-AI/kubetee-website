@@ -14,8 +14,13 @@ A promotion is allowed only when:
   report carrying the candidate host_data and one launch measurement;
 * that launch measurement equals the one the current record already names.
   A changed launch measurement means changed guest launch inputs (vCPUs,
-  kernel command line, firmware, Kata assets), and the ``snp.guest`` and
-  ``snp.launch_measurement`` descriptions must then be rewritten by hand;
+  kernel command line, firmware, Kata assets). The ``snp.guest`` and
+  ``snp.launch_measurement`` descriptions then change only with a
+  ``guest_update``: a recomputation of the launch measurement with the tool
+  the document names, over the published firmware and kernel it names, at its
+  vCPU count and CPU model, for a new kernel command line. It must equal the
+  measurement every pod reported, so only the command line can have changed.
+  Any other change of launch inputs is still refused here;
 * no observed CHIP_ID is listed as revoked;
 * the provenance comes from the image's verified SLSA attestation.
 
@@ -48,6 +53,55 @@ _POD = re.compile(r"[0-9a-z][0-9a-z.-]+")
 _BUILD_RUN = re.compile(r"https://github\.com/KubeTEE-AI/litellm/actions/runs/[1-9][0-9]*")
 _CONFIG_SOURCE = re.compile(r"git\+https://github\.com/KubeTEE-AI/litellm@([0-9a-f]{40})")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
+_VCPU_TYPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,31}")
+
+GUEST_UPDATE_FIELDS = frozenset({
+    "launch_measurement", "kernel_cmdline_sha256", "firmware_sha256",
+    "kernel_sha256", "vcpus", "vcpu_type", "tool_artifact_sha256",
+})
+
+
+def _validated_guest_update(update: Any) -> dict[str, Any]:
+    """Check the shape of a recomputation; raise before anything is used."""
+    if not isinstance(update, dict) or set(update) != GUEST_UPDATE_FIELDS:
+        raise ValueError("guest update must name exactly " + ", ".join(sorted(GUEST_UPDATE_FIELDS)))
+    for name in ("kernel_cmdline_sha256", "firmware_sha256", "kernel_sha256", "tool_artifact_sha256"):
+        if not isinstance(update[name], str) or _HEX64.fullmatch(update[name]) is None:
+            raise ValueError(f"guest update {name} must be 64 lowercase hex characters")
+    if not isinstance(update["launch_measurement"], str) or _HEX96.fullmatch(update["launch_measurement"]) is None:
+        raise ValueError("guest update launch_measurement must be 96 lowercase hex characters")
+    vcpus = update["vcpus"]
+    if not isinstance(vcpus, int) or isinstance(vcpus, bool) or not 1 <= vcpus <= 512:
+        raise ValueError("guest update vcpus must be an integer from 1 to 512")
+    if not isinstance(update["vcpu_type"], str) or _VCPU_TYPE.fullmatch(update["vcpu_type"]) is None:
+        raise ValueError("guest update vcpu_type is malformed")
+    return dict(update)
+
+
+def _check_guest_update(document: dict[str, Any], update: dict[str, Any], measurement: str) -> None:
+    """Accept a recomputation only for this measurement and a new command line."""
+    if update["launch_measurement"] != measurement:
+        raise ValueError(
+            f"the recomputed launch measurement {update['launch_measurement']} is not "
+            f"the one the live reports carry ({measurement})"
+        )
+    guest = document["snp"]["guest"]
+    named = {
+        "firmware_sha256": guest.get("firmware_sha256"),
+        "kernel_sha256": guest.get("kernel_sha256"),
+        "tool_artifact_sha256": document["snp"]["launch_measurement"].get("tool_artifact_sha256"),
+    }
+    for name, value in named.items():
+        if value != "sha256:" + update[name]:
+            raise ValueError(
+                f"the recomputation used another {name} than the document names: "
+                "only the kernel command line may change through a guest update"
+            )
+    if update["vcpus"] != guest.get("effective_vcpus") or update["vcpu_type"] != guest.get("cpu_family"):
+        raise ValueError(
+            "the recomputation used another vCPU count or model than the document names: "
+            "only the kernel command line may change through a guest update"
+        )
 
 
 def _require(pattern: re.Pattern[str], value: Any, name: str) -> str:
@@ -175,12 +229,14 @@ def promote(
     provenance: dict[str, str],
     observations: Any,
     expected_pods: int = 3,
+    guest_update: Any = None,
 ) -> dict[str, Any]:
     """Return the unsigned next revision with the candidate as current.
 
     ``document`` must already be signature-verified by the caller. The
     previous current record becomes ``previous``; ``release_measurements`` is
-    kept byte for byte.
+    kept byte for byte. ``guest_update`` is the recomputation described in the
+    module docstring, required exactly when the launch measurement changes.
     """
     tag, digest = _split_image_ref(image_ref)
     _require(_HEX64, host_data, "host_data")
@@ -217,10 +273,18 @@ def promote(
     measurement, pods = _validate_observations(
         observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
     )
+    if guest_update is not None:
+        guest_update = _validated_guest_update(guest_update)
     if measurement != current_measurement:
+        if guest_update is None:
+            raise ValueError(
+                f"launch measurement changed from {current_measurement} to {measurement}: "
+                "the snp.guest and snp.launch_measurement descriptions need a reviewed update"
+            )
+        _check_guest_update(document, guest_update, measurement)
+    elif guest_update is not None:
         raise ValueError(
-            f"launch measurement changed from {current_measurement} to {measurement}: "
-            "the snp.guest and snp.launch_measurement descriptions need a reviewed update"
+            "the launch measurement is unchanged: a guest update applies only to a changed measurement"
         )
     if not release_measurements.release_is_admitted(
         document, image_ref=image_ref, measurement=measurement, host_data=host_data,
@@ -258,6 +322,9 @@ def promote(
         f"{FLEET_BLOB}/{fleet_commit}/"
         f"{release_measurements.PRODUCTION_INITDATA_PATH}"
     )
+    if guest_update is not None:
+        snp["launch_measurement"]["sha384"] = guest_update["launch_measurement"]
+        snp["guest"]["kernel_cmdline_sha256"] = "sha256:" + guest_update["kernel_cmdline_sha256"]
 
     chips = sorted({pod["chip_id"] for pod in pods})
     latest = max(pods, key=lambda pod: (release_measurements._parse_rfc3339(pod["verified_at"]), pod["pod"]))

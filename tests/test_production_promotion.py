@@ -48,7 +48,7 @@ def key_pem():
     )
 
 
-def document_with_candidate():
+def document_with_candidate(measurement=MEASUREMENT):
     # The synthetic candidate must survive retention as the real allowlist grows.
     measured_at = (
         max(release_measurements._parse_rfc3339(entry["measured_at"])
@@ -57,13 +57,13 @@ def document_with_candidate():
     ).isoformat().replace("+00:00", "Z")
     document = release_measurements.add_release_measurement(LIVE, {
         "image_ref": IMAGE,
-        "measurement": MEASUREMENT,
+        "measurement": measurement,
         "host_data": HOST_DATA,
         "measured_at": measured_at,
         "pods": ["staging-a", "staging-b", "staging-c"],
     })
     assert release_measurements.release_is_admitted(
-        document, image_ref=IMAGE, measurement=MEASUREMENT, host_data=HOST_DATA,
+        document, image_ref=IMAGE, measurement=measurement, host_data=HOST_DATA,
     )
     return document
 
@@ -213,6 +213,128 @@ def test_a_revoked_chip_cannot_become_current():
     }]
     with pytest.raises(ValueError, match="revoked"):
         promote(document)
+
+
+# A release whose guest boots with another kernel command line has another
+# launch measurement. The promotion may describe it only from a recomputation
+# (sev-snp-measure over the published Kata firmware and kernel) that equals
+# every live report, over the same firmware, kernel, vCPUs, CPU model and tool
+# the signed document already names.
+NEW_MEASUREMENT = "16" * 48
+NEW_CMDLINE_SHA256 = "17" * 32
+PODS = ("litellm-x-aaaaa", "litellm-x-bbbbb", "litellm-x-ccccc")
+
+
+def _hex(value):
+    return value.split(":", 1)[1]
+
+
+def recomputed(**changes):
+    guest, launch = LIVE["snp"]["guest"], LIVE["snp"]["launch_measurement"]
+    update = {
+        "launch_measurement": NEW_MEASUREMENT,
+        "kernel_cmdline_sha256": NEW_CMDLINE_SHA256,
+        "firmware_sha256": _hex(guest["firmware_sha256"]),
+        "kernel_sha256": _hex(guest["kernel_sha256"]),
+        "vcpus": guest["effective_vcpus"],
+        "vcpu_type": guest["cpu_family"],
+        "tool_artifact_sha256": _hex(launch["tool_artifact_sha256"]),
+    }
+    update.update(changes)
+    return update
+
+
+def new_class_observations(measurement=NEW_MEASUREMENT):
+    return observations(**{pod: {"measurement": measurement} for pod in PODS})
+
+
+def promote_new_class(**changes):
+    arguments = {"observations": new_class_observations(), "guest_update": recomputed()}
+    arguments.update(changes)
+    return promote(document_with_candidate(measurement=NEW_MEASUREMENT), **arguments)
+
+
+def test_a_recomputed_command_line_change_becomes_current():
+    before = document_with_candidate(measurement=NEW_MEASUREMENT)
+    updated = promote(before, observations=new_class_observations(), guest_update=recomputed())
+    assert updated["snp"]["launch_measurement"]["sha384"] == NEW_MEASUREMENT
+    assert updated["snp"]["guest"]["kernel_cmdline_sha256"] == "sha256:" + NEW_CMDLINE_SHA256
+    # Only the command line and the measurement move in the launch description.
+    for key, value in before["snp"]["guest"].items():
+        if key not in ("kernel_cmdline_sha256", "agent_policy_ref"):
+            assert updated["snp"]["guest"][key] == value, key
+    for key, value in before["snp"]["launch_measurement"].items():
+        if key != "sha384":
+            assert updated["snp"]["launch_measurement"][key] == value, key
+    assert production_promotion.is_current(updated, image_ref=IMAGE, host_data=HOST_DATA)
+    assert updated["previous"]["image_ref"] == before["provenance"]["image_ref"]
+    assert updated["release_measurements"] == before["release_measurements"]
+
+
+def test_the_recomputed_promotion_validates_signed_and_protects_both_records():
+    before = document_with_candidate(measurement=NEW_MEASUREMENT)
+    updated = promote(before, observations=new_class_observations(), guest_update=recomputed())
+    signed = promote_cli.measure_release.publisher.sign_record(updated, key_pem())
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(signed)
+    old = (before["provenance"]["image_ref"], MEASUREMENT,
+           before["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"])
+    crowded = signed
+    for index in range(7):
+        crowded = release_measurements.add_release_measurement(crowded, {
+            "image_ref": IMAGE.replace("test.9", f"test.{20 + index}"),
+            "measurement": NEW_MEASUREMENT,
+            "host_data": f"{0x40 + index:02x}" * 32,
+            "measured_at": f"2026-12-04T00:00:0{index}Z",
+            "pods": ["s-a", "s-b", "s-c"],
+        })
+    identities = {release_measurements._release_identity(entry) for entry in crowded["release_measurements"]}
+    assert (IMAGE, NEW_MEASUREMENT, HOST_DATA) in identities
+    assert old in identities
+
+
+def test_a_changed_measurement_without_a_recomputation_is_still_refused():
+    with pytest.raises(ValueError, match="need a reviewed update"):
+        promote_new_class(guest_update=None)
+
+
+def test_a_recomputation_that_disagrees_with_the_live_reports_is_refused():
+    with pytest.raises(ValueError, match="live reports"):
+        promote_new_class(guest_update=recomputed(launch_measurement="18" * 48))
+
+
+@pytest.mark.parametrize("changes", [
+    {"firmware_sha256": "19" * 32},
+    {"kernel_sha256": "1a" * 32},
+    {"vcpus": 17},
+    {"vcpu_type": "EPYC-Genoa"},
+    {"tool_artifact_sha256": "1b" * 32},
+])
+def test_a_recomputation_over_other_launch_inputs_is_refused(changes):
+    with pytest.raises(ValueError, match="only the kernel command line"):
+        promote_new_class(guest_update=recomputed(**changes))
+
+
+def test_a_recomputation_needs_a_changed_measurement():
+    with pytest.raises(ValueError, match="unchanged"):
+        promote(guest_update=recomputed(launch_measurement=MEASUREMENT))
+
+
+@pytest.mark.parametrize("update", [
+    {key: value for key, value in recomputed().items() if key != "kernel_cmdline_sha256"},
+    {**recomputed(), "kernel_cmdline": "console=hvc0"},
+    recomputed(kernel_cmdline_sha256="ZZ" * 32),
+    recomputed(kernel_cmdline_sha256="sha256:" + NEW_CMDLINE_SHA256),
+    recomputed(launch_measurement="16" * 47),
+    recomputed(firmware_sha256="19" * 31),
+    recomputed(vcpus=True),
+    recomputed(vcpus="9"),
+    recomputed(vcpus=0),
+    recomputed(vcpu_type=""),
+    "not a recomputation",
+])
+def test_a_malformed_recomputation_is_refused(update):
+    with pytest.raises(ValueError, match="guest update"):
+        promote_new_class(guest_update=update)
 
 
 OTHER_LAYOUT_HOST_DATA = "1e" * 32
@@ -374,7 +496,7 @@ def test_the_collector_retries_transport_only_until_the_deadline(monkeypatch):
         )
 
 
-def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
+def _cli_key(tmp_path):
     key_document = {
         "schema": "kubetee.tee-measurements-signing-key/1",
         "key_id": "kubetee-measurements-2026-11-25",
@@ -385,11 +507,11 @@ def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
     key_document["spki_sha256"] = "sha256:" + hashlib.sha256(der).hexdigest()
     (tmp_path / "key.json").write_text(json.dumps(key_document))
     (tmp_path / "signing.pem").write_bytes(key_pem())
-    signed = promote_cli.measure_release.publisher.sign_record(document_with_candidate(), key_pem())
-    (tmp_path / "public.json").write_text(json.dumps(signed))
-    (tmp_path / "document.json").write_text(json.dumps(signed))
-    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations())
-    argv = [
+    return key_document
+
+
+def _cli_argv(tmp_path):
+    return [
         "promote", "--image-ref", IMAGE, "--host-data", HOST_DATA,
         "--host-data-sha384", HOST_DATA_SHA384, "--compressed-blob-sha256", BLOB,
         "--fleet-commit", FLEET_COMMIT, "--build-run", PROVENANCE["build_run"],
@@ -400,6 +522,15 @@ def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
         "--signing-key-file", str(tmp_path / "signing.pem"),
         "--result-file", str(tmp_path / "result.json"),
     ]
+
+
+def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
+    key_document = _cli_key(tmp_path)
+    signed = promote_cli.measure_release.publisher.sign_record(document_with_candidate(), key_pem())
+    (tmp_path / "public.json").write_text(json.dumps(signed))
+    (tmp_path / "document.json").write_text(json.dumps(signed))
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations())
+    argv = _cli_argv(tmp_path)
     monkeypatch.setattr(sys, "argv", argv)
     assert promote_cli.main() == 0
     assert json.loads((tmp_path / "result.json").read_text())["action"] == "promote"
@@ -420,3 +551,26 @@ def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
     monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations()[:2])
     assert promote_cli.main() == 1
     assert json.loads((tmp_path / "document.json").read_text()) == signed
+
+
+def test_cli_promotes_a_new_launch_class_only_with_its_recomputation(tmp_path, monkeypatch):
+    key_document = _cli_key(tmp_path)
+    signed = promote_cli.measure_release.publisher.sign_record(
+        document_with_candidate(measurement=NEW_MEASUREMENT), key_pem(),
+    )
+    (tmp_path / "public.json").write_text(json.dumps(signed))
+    (tmp_path / "document.json").write_text(json.dumps(signed))
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: new_class_observations())
+
+    # Without a recomputation the changed measurement is refused, nothing written.
+    monkeypatch.setattr(sys, "argv", _cli_argv(tmp_path))
+    assert promote_cli.main() == 1
+    assert json.loads((tmp_path / "document.json").read_text()) == signed
+
+    (tmp_path / "guest.json").write_text(json.dumps(recomputed()))
+    monkeypatch.setattr(sys, "argv", _cli_argv(tmp_path) + ["--guest-update", str(tmp_path / "guest.json")])
+    assert promote_cli.main() == 0
+    promoted = json.loads((tmp_path / "document.json").read_text())
+    promote_cli.checker.verify_document_signature(promoted, key_document)
+    assert promoted["snp"]["launch_measurement"]["sha384"] == NEW_MEASUREMENT
+    assert promoted["snp"]["guest"]["kernel_cmdline_sha256"] == "sha256:" + NEW_CMDLINE_SHA256

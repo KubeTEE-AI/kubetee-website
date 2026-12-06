@@ -126,7 +126,7 @@ followed by consecutive candidate reports. It never signs or writes.
 automated `litellm-release` chain, dispatched only after `verify-release.yml`
 proved every production replica serves the exact signed tuple. It makes that
 release the document's top-level current record and moves the old one to
-`previous`, in three jobs:
+`previous`, in four jobs:
 
 1. `recompute` (environment `fleet-kubetee-read`, no signing key) runs
    `recompute-production-host-data.py --deployed`: the Fleet commit must be on
@@ -138,15 +138,30 @@ release the document's top-level current record and moves the old one to
    the build run, source commit and base image from the verified statement
    (`attested-provenance.py`); a second `cosign verify` binds the image
    signature to that source commit.
-3. `promote` (environment `staging-release-signing`) verifies the public and
+3. `guest` (no environment, no secret) runs only when the dispatch passes
+   `kernel_cmdline`, the exact QEMU `-append` the production guests boot
+   with. `recompute-snp-launch.py` downloads the Kata release the document
+   names (`snp.guest.kata_version`, tarball SHA-256 pinned in the script),
+   requires the SNP firmware and guest kernel to have the SHA-256 values in
+   `snp.guest`, installs the `sev-snp-measure` artifact whose SHA-256 is
+   `snp.launch_measurement.tool_artifact_sha256` (with `--no-deps`: its SNP
+   path needs only the standard library), and recomputes the launch
+   measurement at the document's vCPU count and CPU model. The command line
+   hash covers the terminating NUL (`kernel_cmdline_terminator: nul`).
+4. `promote` (environment `staging-release-signing`) verifies the public and
    repository documents, returns `already-current` without signing when the
    release is already current, and otherwise authenticates fresh evidence from
    all three production replicas and applies
    `scripts/production_promotion.py`: the exact tuple must already be an
    entry, every pod must report the candidate host_data with one launch
-   measurement equal to the one the current record names (a changed
-   measurement means changed guest launch inputs and needs a reviewed edit of
-   `snp.guest`), and no CHIP_ID may be revoked. It updates `provenance`,
+   measurement, and no CHIP_ID may be revoked. That measurement must equal the
+   one the current record names, unless the `guest` job recomputed exactly the
+   measurement every pod reported, over the firmware, kernel, vCPUs, CPU model
+   and tool the document already names: only the kernel command line can
+   then have changed, and the promotion also rewrites
+   `snp.launch_measurement.sha384` and `snp.guest.kernel_cmdline_sha256`. Any
+   other change of launch inputs (Kata version, firmware, vCPUs) is still
+   refused and needs a reviewed edit of `snp.guest`. It updates `provenance`,
    `snp.host_data`, `snp.images`, `snp.guest.agent_policy_ref`,
    `attestation.machine_identity` and `observed_pod_identities`, sets
    `not_before` to the earliest verification, bumps the version and re-signs.
