@@ -289,8 +289,14 @@ def promote(
     new_identity = _current_identity(updated)
     if not any(release_measurements._release_identity(entry) == new_identity for entry in entries):
         raise ValueError("the new current record has no allowlist entry")
+    # The old current entry is matched by its full identity, not its image: after
+    # a layout change that kept the image, the record before it shares the image
+    # and ages out like any previous record.
+    old_identity = (current_image, current_measurement, current_host_data)
     for entry in entries:
-        if release_measurements._is_protected_production_entry(entry, old) and entry["image_ref"] == current_image:
+        if release_measurements._release_identity(entry) != old_identity:
+            continue
+        if release_measurements._is_protected_production_entry(entry, old):
             if not release_measurements._is_protected_production_entry(entry, updated):
                 raise ValueError("promotion would leave the old production entry unprotected")
     return updated
