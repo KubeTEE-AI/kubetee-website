@@ -90,6 +90,23 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Install checksum-pinned helm and PyYAML
+        # Fleet's sealed production encoder renders the chart with helm and
+        # reads it with PyYAML (same pins as Fleet's litellm-measured-pin.yml).
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$BIN"
+          curl -fsSL -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP" linux-amd64/helm
+          install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" "$BIN/helm"
+          echo "$BIN" >> "$GITHUB_PATH"
+          python3 -m pip install pyyaml==6.0.2
+
       - name: Recompute production host_data at the Fleet commit
         id: recompute
         run: |
