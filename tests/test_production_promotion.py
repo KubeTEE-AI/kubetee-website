@@ -215,6 +215,68 @@ def test_a_revoked_chip_cannot_become_current():
         promote(document)
 
 
+OTHER_LAYOUT_HOST_DATA = "1e" * 32
+
+
+def same_image_layout_history():
+    """Current and previous records share one image: a layout change kept the pin."""
+    document = document_with_candidate()
+    current_image = document["provenance"]["image_ref"]
+    newest = max(release_measurements._parse_rfc3339(entry["measured_at"])
+                 for entry in document["release_measurements"])
+    document = release_measurements.add_release_measurement(document, {
+        "image_ref": current_image,
+        "measurement": MEASUREMENT,
+        "host_data": OTHER_LAYOUT_HOST_DATA,
+        "measured_at": (newest + timedelta(seconds=1)).isoformat().replace("+00:00", "Z"),
+        "pods": ["staging-d", "staging-e", "staging-f"],
+    })
+    document["previous"] = {
+        "version": document["version"] - 1,
+        "not_before": document["not_before"],
+        "image_ref": current_image,
+        "source_commit": document["provenance"]["source_commit"],
+        "build_run": document["provenance"]["build_run"],
+        "host_data": {
+            "sha384_uncompressed_initdata_toml": "sha384:" + OTHER_LAYOUT_HOST_DATA + "1f" * 16,
+            "sha384_uncompressed_initdata_toml_prefix32": OTHER_LAYOUT_HOST_DATA,
+        },
+    }
+    return document
+
+
+def test_a_new_release_can_follow_a_layout_change_that_kept_the_image():
+    before = same_image_layout_history()
+    entries = {release_measurements._release_identity(entry): entry for entry in before["release_measurements"]}
+    old_current = production_promotion._current_identity(before)
+    old_previous = (before["previous"]["image_ref"], MEASUREMENT, OTHER_LAYOUT_HOST_DATA)
+    assert old_current[0] == old_previous[0]
+    assert release_measurements._is_protected_production_entry(entries[old_current], before)
+    assert release_measurements._is_protected_production_entry(entries[old_previous], before)
+    updated = promote(before)
+    # The old current record becomes previous and stays protected; the record
+    # before it ages out like any previous record, even though it shares the image.
+    assert release_measurements._is_protected_production_entry(entries[old_current], updated)
+    assert not release_measurements._is_protected_production_entry(entries[old_previous], updated)
+    assert updated["release_measurements"] == before["release_measurements"]
+
+
+def test_promotion_refuses_to_leave_the_old_current_entry_unprotected(monkeypatch):
+    before = document_with_candidate()
+    old_current = production_promotion._current_identity(before)
+    protected = release_measurements._is_protected_production_entry
+
+    def forgets_the_old_current(entry, document):
+        if (document.get("version") == before["version"] + 1
+                and release_measurements._release_identity(entry) == old_current):
+            return False
+        return protected(entry, document)
+
+    monkeypatch.setattr(release_measurements, "_is_protected_production_entry", forgets_the_old_current)
+    with pytest.raises(ValueError, match="old production entry unprotected"):
+        promote(before)
+
+
 def attestation(**changes):
     statement = {
         "_type": "https://in-toto.io/Statement/v0.1",
