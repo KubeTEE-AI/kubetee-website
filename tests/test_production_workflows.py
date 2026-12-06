@@ -61,6 +61,21 @@ def test_fleet_code_runs_without_the_signing_key_and_signing_needs_recomputation
     assert "FLEET_KUBETEE_READ_DEPLOY_KEY" not in yaml.safe_dump(sign)
 
 
+def test_recompute_installs_the_sealed_encoder_tools_pinned_before_recomputing():
+    # Fleet's sealed production encoder renders the chart with helm and reads
+    # it with PyYAML; Fleet's own pin workflow installs the same pins.
+    steps = load(DERIVE)["jobs"]["recompute"]["steps"]
+    names = [step.get("name", "") for step in steps]
+    install = names.index("Install checksum-pinned helm and PyYAML")
+    assert names.index("Set up Python") < install < names.index("Recompute production host_data at the Fleet commit")
+    step = steps[install]
+    assert step["env"]["HELM_VERSION"] == "v4.3.2"
+    assert re.fullmatch(r"[0-9a-f]{64}", step["env"]["HELM_SHA256"])
+    assert '| sha256sum -c -' in step["run"]
+    assert "python3 -m pip install pyyaml==6.0.2" in step["run"]
+    assert "secrets." not in yaml.safe_dump(step)
+
+
 def test_fleet_checkout_is_read_only_and_main_only():
     document = load(DERIVE)
     steps = document["jobs"]["recompute"]["steps"]
