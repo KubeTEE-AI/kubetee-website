@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 46,
+  "version": 47,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -157,7 +157,7 @@
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.6@sha256:c3ed52d8f5b924f935df6321cf2f633462853de63009962fd5554528533d2dce",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "438c66d89f65df547f8f6fa6337563855d68ea31119bcf66985947d0d6807f47",
-      "measured_at": "2026-12-07T01:11:50Z",
+      "measured_at": "2026-12-07T01:13:17Z",
       "pods": [
         "litellm-567597844b-5z4vt",
         "litellm-567597844b-fgtqs",
@@ -244,6 +244,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "TMD65t0n_w0Dp8uydiX7YjKGsCn5L1OzzXhbdc9ZGPxunX8WDEJQ14mOeUP4ilhQIcOGaZqgsHKHmWFMB5UQDg"
+    "sig": "gKMb3kKzGPzc9Flf-5o4StAa18nVe8W9qYbDCW-qIMR5JLEGrrO2bertFoDRqLW6EdeBRWUyRh-7bOVjkYRyCg"
   }
 }
