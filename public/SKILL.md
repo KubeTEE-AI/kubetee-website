@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.7
+version: 1.1.8
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.7"
+THIS_COPY = "1.1.8"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -971,14 +971,44 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 
 ## Verify the confidential computing claim
 
-The gateway proves it runs in an AMD SEV-SNP guest. Fetch evidence with a
-fresh nonce and check it with the independent verifier, failing closed on any
-mismatch:
+The gateway proves it runs in an AMD SEV-SNP guest, and that the TLS key of
+your connection was generated inside that guest. Fetch the evidence with a
+fresh nonce and keep the TLS certificate of the same connection: each gateway
+replica has its own key, so a second connection can reach another replica.
 
 ```bash
-curl -sS --get https://llm.kubetee.ai/v1/attestation \
-  --data-urlencode "nonce=$(openssl rand -hex 32)" -o attestation.json
+python3 - <<'PY'
+import http.client, json, secrets, ssl
+nonce = secrets.token_hex(32)
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+conn = http.client.HTTPSConnection("llm.kubetee.ai", context=ctx, timeout=60)
+conn.request("GET", "/v1/attestation?nonce=" + nonce)
+resp = conn.getresponse()
+body = resp.read()
+leaf = conn.sock.getpeercert(binary_form=True)
+conn.close()
+assert resp.status == 200, resp.status
+assert json.loads(body)["nonce"] == nonce, "evidence nonce is not ours"
+open("attestation.json", "wb").write(body)
+open("tls_leaf.der", "wb").write(leaf)
+PY
+curl -sS https://kubetee.ai/.well-known/tee-measurements.json -o tee-measurements.json
 ```
+
+Check both with the independent verifier (commit `77bb4b5` or later), and
+fail closed on any mismatch:
+
+```bash
+kubetee-attestation-verifier verify --evidence attestation.json --kds=false \
+  --reference tee-measurements.json \
+  --tls-leaf tls_leaf.der --tls-domain llm.kubetee.ai
+```
+
+`PASS tls-key-custody` means this connection ends in the attested guest. It
+covers only that connection. A client that checks the certificate alone,
+without the verifier, cannot tell the guest's key from another valid
+certificate for the name.
 
 - Verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
 - Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
