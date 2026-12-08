@@ -1,7 +1,7 @@
 ---
 name: kubetee
-description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.8
+description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or Claude Code."
+version: 1.2.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -10,7 +10,7 @@ metadata:
   service_hotkey: 5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
   services_document: https://llm.kubetee.ai/gamma/services.json
   api_base_url: https://llm.kubetee.ai/v1
-  tested_with: btcli 11.3.8, Hermes Agent 0.23.6
+  tested_with: btcli 11.3.8, Hermes Agent 0.23.6, Claude Code 2.1.332
 ---
 
 # KubeTEE onboarding
@@ -28,8 +28,8 @@ This skill takes an agent from nothing to a working setup:
 2. create or assign a dedicated Bittensor wallet;
 3. deposit gamma and confirm the credit;
 4. create an `sk-` key for the agent;
-5. configure Hermes (or another agent): provider, MCP tools, KubeTEE skills
-   and a privacy check, and optionally a weekly update;
+5. configure Hermes, Claude Code or another agent: provider, MCP tools,
+   KubeTEE skills and a privacy check (Hermes: optionally a weekly update);
 6. manage keys and top up later.
 
 ## Rules for the agent following this skill
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.8"
+THIS_COPY = "1.2.0"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -156,6 +156,16 @@ fi
 ```
 
 If it prints any `FINDING`, handle them with the user as Step 5 describes.
+
+**Claude Code** (this copy is `~/.claude-kubetee/skills/kubetee/SKILL.md`):
+update the Hub skills, then this skill, then read this file again:
+
+```bash
+if test -f "$HOME/.config/kubetee/kubetee-hub-sync.py"; then
+  python3 "$HOME/.config/kubetee/kubetee-hub-sync.py"
+fi
+curl --fail -sS https://kubetee.ai/SKILL.md -o "$HOME/.claude-kubetee/skills/kubetee/SKILL.md"
+```
 
 **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
 `npx skills update kubetee`, then read the installed `SKILL.md` again. If it
@@ -879,6 +889,220 @@ overwrites a skill the user edited: it reports it instead. Cron jobs fire only
 while the Hermes gateway runs. If `cron status` says no scheduler serves the
 profile, tell the user, and install the gateway only if they ask. Remove the
 job with `hermes -p "$PROFILE" cron remove kubetee-update`.
+
+### Claude Code
+
+Do all four parts, in this order: the launcher, the MCP tools, the KubeTEE
+skills and the privacy notes. The setup is complete only when each part's
+check passes.
+
+Claude Code gets a separate command, `claude-kubetee`, with its own settings
+directory `~/.claude-kubetee`. It works like a KubeTEE-only Hermes profile:
+it sends every request to KubeTEE, and it does not see the plugins, hooks,
+MCP servers or claude.ai login of the user's normal `claude` setup. Plain
+`claude` is not changed.
+
+Move the key into `~/.config/kubetee` and pick the model from `list-models`
+(chat models only). The block prints the ids; `moonshotai/kimi-k3.1-pro` is
+the default, and the user may pick another id from the list:
+
+```bash
+btcli --network finney service call --netuid 90 list-models -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/models.json"
+python3 - "$KEYDIR" <<'EOF'
+import json, os, sys
+keydir = sys.argv[1]
+ids = [m["id"] for m in json.load(open(os.path.join(keydir, "models.json")))["body"]["data"]
+       if m.get("mode") in (None, "chat")]
+if not ids:
+    sys.exit("no models returned")
+default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
+conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+os.makedirs(conf, mode=0o700, exist_ok=True)
+os.chmod(conf, 0o700)
+target = os.path.join(conf, "api-key")
+fd = os.open(target + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write(open(os.path.join(keydir, "key")).read().strip() + "\n")
+os.replace(target + ".new", target)
+with open(os.path.join(conf, "model"), "w") as f:
+    f.write(default + "\n")
+print("key stored in", target)
+print("model:", default)
+print("available:", " ".join(ids))
+EOF
+test $? -eq 0 && rm -rf "$KEYDIR"
+```
+
+To use another model, write its id to `~/.config/kubetee/model`
+(`KUBETEE_MODEL=<id> claude-kubetee` picks one for a single run).
+
+Save the launcher. It reads the key and model when it starts, and it never
+prints the key:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/claude-kubetee" <<'EOF'
+#!/bin/sh
+# Claude Code on KubeTEE (https://llm.kubetee.ai), with its own settings in
+# ~/.claude-kubetee. KUBETEE_CONFIDENTIAL=1 also skips hooks, plugins,
+# CLAUDE.md files, MCP servers and telemetry.
+set -eu
+conf="$HOME/.config/kubetee"
+key="$(cat "$conf/api-key")"
+model="${KUBETEE_MODEL:-$(cat "$conf/model")}"
+unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+export CLAUDE_CONFIG_DIR="$HOME/.claude-kubetee"
+export ANTHROPIC_BASE_URL=https://llm.kubetee.ai
+export ANTHROPIC_MODEL="$model"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$model"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$model"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$model"
+export CLAUDE_CODE_SUBAGENT_MODEL="$model"
+export KUBETEE_API_KEY="$key"
+if [ "${KUBETEE_CONFIDENTIAL:-0}" = 1 ]; then
+  export ANTHROPIC_API_KEY="$key"
+  export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  exec "${CLAUDE_BIN:-claude}" --bare --strict-mcp-config "$@"
+fi
+export ANTHROPIC_AUTH_TOKEN="$key"
+exec "${CLAUDE_BIN:-claude}" "$@"
+EOF
+chmod 755 "$HOME/.local/bin/claude-kubetee"
+mkdir -p "$HOME/.claude-kubetee"
+command -v claude-kubetee || echo "add ~/.local/bin to PATH"
+```
+
+If the user's `claude` is a wrapper script that sets its own login, set
+`CLAUDE_BIN` in the launcher to the real binary (`claude --version` works on
+both).
+
+Verify with a real call. The reply must be `KubeTEE OK`, and the model list
+must name only KubeTEE model ids:
+
+```bash
+claude-kubetee -p "Reply with exactly: KubeTEE OK" --output-format json < /dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(d.get("result"))
+print("models:", " ".join(d.get("modelUsage", {})))
+sys.exit(1 if d.get("is_error") else 0)'
+```
+
+If the reply does not arrive, check the credit (Step 3) before changing
+anything else.
+
+**MCP tools.** Add the KubeTEE MCP gateway to the `claude-kubetee` settings
+only. The single quotes keep `${KUBETEE_API_KEY}` as written: Claude Code
+fills it in from the launcher's environment when it connects, so the key is
+never written into the config:
+
+```bash
+claude-kubetee mcp add --transport http --scope user kubetee https://llm.kubetee.ai/mcp \
+  --header 'Authorization: Bearer ${KUBETEE_API_KEY}'
+claude-kubetee mcp list
+```
+
+`mcp list` must show `kubetee: https://llm.kubetee.ai/mcp (HTTP) - ✔ Connected`.
+
+**KubeTEE skills.** Install this skill, then the Hub skills the key may use.
+The sync script works like the Hermes one: it checks each archive's SHA-256
+against the digest the Hub states, and it replaces or removes only skills it
+installed itself (the ones with a `.hub-digest` file):
+
+```bash
+SKILLS="$HOME/.claude-kubetee/skills"
+mkdir -p "$SKILLS/kubetee" "$HOME/.config/kubetee"
+curl --fail -sS https://kubetee.ai/SKILL.md -o "$SKILLS/kubetee/SKILL.md"
+cat > "$HOME/.config/kubetee/kubetee-hub-sync.py" <<'EOF'
+"""Install or update the KubeTEE Hub skills for claude-kubetee."""
+import hashlib, io, json, os, re, shutil, sys, zipfile
+import urllib.error, urllib.request
+home = os.path.expanduser("~")
+key = open(os.path.join(home, ".config", "kubetee", "api-key")).read().strip()
+if not key.startswith("sk-"):
+    sys.exit("no key in ~/.config/kubetee/api-key")
+HUB = "https://llm.kubetee.ai/skill-hub/skills"
+dest = os.path.join(home, ".claude-kubetee", "skills")
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args, **kwargs):
+        return None
+opener = urllib.request.build_opener(NoRedirect)
+def get(url):
+    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    try:
+        with opener.open(req, timeout=60) as r:
+            return r.read(64 * 1024 * 1024), r.headers.get("ETag", "").strip('"')
+    except urllib.error.HTTPError as e:
+        sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
+skills, offset = [], 0
+while offset is not None:
+    page = json.loads(get(HUB + "?limit=100&offset=%d" % offset)[0])
+    skills += page["skills"]
+    offset = page.get("next_offset")
+if not skills:
+    sys.exit("the Hub lists no skills for this key")
+os.makedirs(dest, exist_ok=True)
+listed = set()
+for skill in skills:
+    name = skill["name"]
+    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name) or name == "kubetee":
+        sys.exit("refused skill name: %r" % name)
+    listed.add(name)
+    final = os.path.join(dest, name)
+    marker = os.path.join(final, ".hub-digest")
+    if os.path.exists(final) and not os.path.exists(marker):
+        print("skipped", name, "(a skill of yours has that name)")
+        continue
+    data, etag = get(HUB + "/" + name + "/archive")
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if etag != digest:
+        sys.exit("%s: digest mismatch, nothing installed for it" % name)
+    old = open(marker).read().strip() if os.path.exists(marker) else None
+    if old == digest:
+        continue
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    members = [m for m in archive.infolist() if not m.is_dir()]
+    names = [m.filename for m in members]
+    if "SKILL.md" not in names or any(
+            n.startswith("/") or "\\" in n or ".." in n.split("/") for n in names):
+        sys.exit("%s: unsafe or incomplete archive" % name)
+    tmp = os.path.join(dest, "." + name + ".new")
+    shutil.rmtree(tmp, ignore_errors=True)
+    for m in members:
+        path = os.path.join(tmp, *m.filename.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "wb") as f:
+            f.write(archive.read(m))
+    with open(os.path.join(tmp, ".hub-digest"), "w") as f:
+        f.write(digest)
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(tmp, final)
+    print("updated" if old else "installed", name, skill.get("version"), digest)
+for name in sorted(os.listdir(dest)):
+    if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
+        shutil.rmtree(os.path.join(dest, name))
+        print("removed", name, "(no longer offered by the Hub)")
+EOF
+python3 "$HOME/.config/kubetee/kubetee-hub-sync.py"
+rc=$?
+ls "$SKILLS"
+test "$rc" -eq 0
+```
+
+Tell the user which skills were installed. They load in new `claude-kubetee`
+sessions; `/skills` lists them. Step 0 runs the script again to update them.
+
+**Privacy notes.** Tell the user, in plain words:
+
+- `claude-kubetee` does not load the plugins, hooks, MCP servers or login of
+  their normal `claude` setup. Whatever they add to `~/.claude-kubetee` later
+  (a plugin, a hook, another MCP server) can send content outside KubeTEE.
+- A project's own `.claude/settings.json` hooks and `CLAUDE.md` files still
+  apply in that project. For sensitive work, run
+  `KUBETEE_CONFIDENTIAL=1 claude-kubetee`: it skips hooks, plugins, `CLAUDE.md`
+  files, MCP servers and Claude Code's telemetry and error reports.
+- Remote Control and Claude Code on the web do not work with `claude-kubetee`:
+  both need a claude.ai login and Anthropic's API.
 
 ### Other agents
 

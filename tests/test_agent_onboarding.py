@@ -280,6 +280,28 @@ class OnboardingSkillTest(unittest.TestCase):
         # Hub skills must leave this skill's directory before Hermes will update it.
         self.assertLess(script.index("kubetee-hub-sync.py"), script.index("hermes skills update kubetee"))
 
+    def test_claude_code_setup_is_isolated_and_keeps_the_key_out_of_config(self):
+        section = self.doc.split("### Claude Code\n", 1)[1].split("### Other agents", 1)[0]
+        launcher = next(b for b in self.blocks if "claude-kubetee\" <<'EOF'" in b)
+        self.assertIn("unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN", launcher)
+        self.assertIn('export CLAUDE_CONFIG_DIR="$HOME/.claude-kubetee"', launcher)
+        self.assertIn("export ANTHROPIC_BASE_URL=https://llm.kubetee.ai\n", launcher)
+        self.assertIn("--bare --strict-mcp-config", launcher)
+        self.assertNotRegex(launcher, r"(echo|printf)[^\n]*\$key")
+        store = next(b for b in self.blocks if '"api-key"' in b and "0o600" in b)
+        self.assertIn('m.get("mode") in (None, "chat")', store)
+        self.assertNotRegex(store, r"print\([^)]*\bkey\)")
+        mcp = next(b for b in self.blocks if "claude-kubetee mcp add" in b)
+        self.assertIn("--header 'Authorization: Bearer ${KUBETEE_API_KEY}'", mcp)
+        self.assertIn("claude-kubetee mcp list", mcp)
+        sync = next(b for b in self.blocks if '"$HOME/.config/kubetee/kubetee-hub-sync.py" <<' in b)
+        for needle in ('headers.get("ETag"', "hashlib.sha256", "redirect_request", ".hub-digest",
+                       'os.path.join(home, ".claude-kubetee", "skills")', "a skill of yours has that name"):
+            self.assertIn(needle, sync)
+        self.assertNotIn("extractall", sync)
+        self.assertIn("Remote Control", section)
+        self.assertIn("KUBETEE_CONFIDENTIAL=1 claude-kubetee", section)
+
     def test_no_command_stored_in_a_variable(self):
         for block in self.blocks:
             self.assertNotRegex(block, r'(?m)^[A-Z]+="(btcli|hermes) ')

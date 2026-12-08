@@ -10,9 +10,10 @@
 - [Onboarding skill](https://kubetee.ai/SKILL.md): the step-by-step procedure
   for an AI agent. It checks the tools and the on-chain service, creates or
   assigns a dedicated wallet, deposits gamma with the user's approval of each
-  amount, creates an `sk-` key, configures Hermes Agent (provider, MCP tools
-  and KubeTEE skills) or any OpenAI- or Anthropic-compatible agent, and
-  manages keys and credit.
+  amount, creates an `sk-` key, configures Hermes Agent or Claude Code
+  (provider, MCP tools and KubeTEE skills) or any OpenAI- or
+  Anthropic-compatible agent, and manages keys and credit. Claude Code gets
+  its own `claude-kubetee` command and settings directory.
 
 To onboard, tell your agent: "Fetch https://kubetee.ai/SKILL.md and follow it."
 Hermes Agent can also install it as a skill:
