@@ -623,14 +623,18 @@ KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub.
 Its public catalog (`https://llm.kubetee.ai/public/skill_hub`) lists each
 published skill with a download URL under
 `https://llm.kubetee.ai/claude-code/plugins/` and the archive's SHA-256.
-Neither needs a key, so the sync works the same for every `sk-` key, including
-keys limited to some routes. This block saves a sync script in the profile's
-`scripts/` directory and runs it. The script reads the catalog, downloads each
-skill, checks its SHA-256 against the digest the catalog states, and installs
-the skill's own directory from the archive into the profile's
-`skills/kubetee-hub/` directory (not `skills/kubetee/`: that is this skill's
-own directory, which `hermes skills update` replaces whole). It sends no key
-and prints only names, versions and digests:
+Neither needs a key. Every profile therefore gets the same skills: all those
+the catalog marks enabled, whatever its `sk-` key may use, and the sync works
+for keys limited to some routes too. This block saves a sync script in the
+profile's `scripts/` directory and runs it. The script reads the catalog,
+downloads each enabled skill, checks its SHA-256 against the digest the
+catalog states, and installs the skill's own directory from the archive into
+the profile's `skills/kubetee-hub/` directory (not `skills/kubetee/`: that is
+this skill's own directory, which `hermes skills update` replaces whole). It
+sends no key and prints only names, versions and digests. The catalog and the
+archives come from the same host, so the SHA-256 check catches a corrupted or
+mismatched download, not a compromised gateway; that trust rests on the TLS
+connection to `llm.kubetee.ai`.
 
 ```bash
 ENV_FILE="$(hermes -p "$PROFILE" config env-path)"
@@ -643,6 +647,7 @@ import urllib.error, urllib.request
 home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CATALOG = "https://llm.kubetee.ai/public/skill_hub"
 ARCHIVES = "https://llm.kubetee.ai/claude-code/plugins/"
+MAX_BYTES = 64 * 1024 * 1024
 dest = os.path.join(home, "skills", "kubetee-hub")
 legacy = os.path.join(home, "skills", "kubetee")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -652,64 +657,83 @@ opener = urllib.request.build_opener(NoRedirect)
 def get(url):
     try:
         with opener.open(urllib.request.Request(url), timeout=60) as r:
-            return r.read(64 * 1024 * 1024)
+            data = r.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
         sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
-catalog = json.loads(get(CATALOG))
-if catalog.get("count") != len(catalog["plugins"]):
-    sys.exit("the Hub catalog is incomplete")
-skills = [p for p in catalog["plugins"] if p.get("enabled") is True]
-if not skills:
-    sys.exit("the Hub lists no skills")
-os.makedirs(dest, exist_ok=True)
-listed = set()
-for skill in skills:
-    name = skill["name"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
-        sys.exit("refused skill name: %r" % name)
-    listed.add(name)
-    source = skill.get("source") or {}
-    want = source.get("sha256", "")
-    url = ARCHIVES + name + "/archive/" + want + ".zip"
-    if (source.get("source") != "archive" or source.get("url") != url
-            or not re.fullmatch(r"[0-9a-f]{64}", want)):
-        sys.exit("%s: refused catalog entry, nothing installed for it" % name)
-    data = get(url)
-    digest = "sha256:" + hashlib.sha256(data).hexdigest()
-    if digest != "sha256:" + want:
-        sys.exit("%s: digest mismatch, nothing installed for it" % name)
+    except OSError as e:
+        sys.exit("cannot reach the Hub for %s: %s" % (url, getattr(e, "reason", e)))
+    if len(data) > MAX_BYTES:
+        sys.exit("the Hub sent more than 64 MiB for " + url)
+    return data
+def unsafe(path):
+    return (path.startswith("/") or "\\" in path or ":" in path
+            or any(part in ("", ".", "..") for part in path.split("/")))
+def drop_legacy(name):
     old_copy = os.path.join(legacy, name)
     if os.path.isfile(os.path.join(old_copy, "SKILL.md")):
         shutil.rmtree(old_copy)
         print("moved", name, "to skills/kubetee-hub/")
+try:
+    catalog = json.loads(get(CATALOG))
+except ValueError:
+    sys.exit("the Hub catalog is not JSON")
+plugins = catalog.get("plugins") if isinstance(catalog, dict) else None
+if (not isinstance(plugins, list) or catalog.get("count") != len(plugins)
+        or not all(isinstance(p, dict) for p in plugins)):
+    sys.exit("the Hub catalog is incomplete")
+if not plugins:
+    sys.exit("the Hub lists no skills")
+skills = [p for p in plugins if p.get("enabled") is True]
+os.makedirs(dest, exist_ok=True)
+listed = set()
+for skill in skills:
+    name = skill.get("name")
+    if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
+        sys.exit("refused skill name: %r" % (name,))
+    listed.add(name)
+    source = skill.get("source")
+    want = source.get("sha256") if isinstance(source, dict) else None
+    if (not isinstance(want, str) or not re.fullmatch(r"[0-9a-f]{64}", want)
+            or source.get("source") != "archive"
+            or source.get("url") != ARCHIVES + name + "/archive/" + want + ".zip"):
+        sys.exit("%s: refused catalog entry, nothing installed for it" % name)
+    data = get(source["url"])
+    digest = "sha256:" + hashlib.sha256(data).hexdigest()
+    if digest != "sha256:" + want:
+        sys.exit("%s: digest mismatch, nothing installed for it" % name)
     final = os.path.join(dest, name)
     marker = os.path.join(final, ".hub-digest")
     old = open(marker).read().strip() if os.path.exists(marker) else None
     if old == digest:
+        drop_legacy(name)
         continue
-    archive = zipfile.ZipFile(io.BytesIO(data))
-    members = [m for m in archive.infolist() if not m.is_dir()]
-    names = [m.filename for m in members]
     prefix = "skills/" + name + "/"
-    if prefix + "SKILL.md" not in names or any(
-            n.startswith("/") or "\\" in n or ".." in n.split("/")
-            or not (n == ".claude-plugin/plugin.json" or n.startswith(prefix))
-            for n in names):
-        sys.exit("%s: unsafe or incomplete archive" % name)
-    tmp = os.path.join(dest, "." + name + ".new")
-    shutil.rmtree(tmp, ignore_errors=True)
-    for m in members:
-        if not m.filename.startswith(prefix):
-            continue
-        path = os.path.join(tmp, *m.filename[len(prefix):].split("/"))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(archive.read(m))
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        members = [m for m in archive.infolist() if not m.is_dir()]
+        names = [m.filename for m in members]
+        if (prefix + "SKILL.md" not in names
+                or sum(m.file_size for m in members) > MAX_BYTES
+                or any(unsafe(n) or not (n == ".claude-plugin/plugin.json"
+                                         or n.startswith(prefix)) for n in names)):
+            sys.exit("%s: unsafe or incomplete archive" % name)
+        tmp = os.path.join(dest, "." + name + ".new")
+        shutil.rmtree(tmp, ignore_errors=True)
+        for m in members:
+            if not m.filename.startswith(prefix):
+                continue
+            path = os.path.join(tmp, *m.filename[len(prefix):].split("/"))
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            with open(path, "wb") as f:
+                f.write(archive.read(m))
+    except zipfile.BadZipFile as e:
+        sys.exit("%s: unreadable archive (%s), nothing installed for it" % (name, e))
     with open(os.path.join(tmp, ".hub-digest"), "w") as f:
         f.write(digest)
     shutil.rmtree(final, ignore_errors=True)
     os.rename(tmp, final)
     print("updated" if old else "installed", name, skill.get("version"), digest)
+    drop_legacy(name)
 for name in sorted(os.listdir(dest)):
     if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
         shutil.rmtree(os.path.join(dest, name))
@@ -725,9 +749,10 @@ The script prints each skill it installs, updates or removes; a run that
 changes nothing prints nothing. Every installed name must appear in
 `hermes -p "$PROFILE" skills list`. Tell the user which skills were installed. Run the
 script again to update them (Step 0 and the weekly update below do). It
-removes only skills it installed itself, once the Hub stops offering them.
-Skills an older version of this skill put in `skills/kubetee/` are moved to
-`skills/kubetee-hub/`.
+removes only skills it installed itself, once the Hub stops offering them or
+marks them disabled (`enabled: false`). Skills an older version of this skill
+put in `skills/kubetee/` are moved to `skills/kubetee-hub/`; the old copy is
+deleted only once the new one is installed.
 Restart any running Hermes session of this profile so it loads the MCP tools
 and the skills.
 
