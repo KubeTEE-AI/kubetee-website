@@ -4,10 +4,12 @@ import hashlib
 import io
 import json
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -407,11 +409,11 @@ class HubSyncScriptTest(unittest.TestCase):
         files.update(extra or {})
         return self.plugin(files)
 
-    def entry(self, name, data, enabled=True):
+    def entry(self, name, data, enabled=True, scanned=True):
         digest = hashlib.sha256(data).hexdigest()
         url = "https://llm.kubetee.ai/claude-code/plugins/%s/archive/%s.zip" % (name, digest)
         self.routes[url] = {"body": data.hex()}
-        return {"name": name, "version": "0.1.0", "enabled": enabled,
+        return {"name": name, "version": "0.1.0", "enabled": enabled, "security_scan_passed": scanned,
                 "source": {"source": "archive", "url": url, "sha256": digest}}
 
     def catalog(self, entries, count=None):
@@ -509,6 +511,13 @@ class HubSyncScriptTest(unittest.TestCase):
             "not an archive": lambda e: e["source"].update(source="github"),
             "url off the public path": lambda e: e["source"].update(
                 url="https://example.com/" + e["source"]["sha256"] + ".zip"),
+            # The version is printed: a newline or an escape would forge output lines.
+            "version with a newline": lambda e: e.update(version="0.1.0\ninstalled evil 9 sha256:0"),
+            "version with an ANSI escape": lambda e: e.update(version="0.1.0\x1b[2K"),
+            "empty version": lambda e: e.update(version=""),
+            "overlong version": lambda e: e.update(version="1" * 33),
+            "null version": lambda e: e.update(version=None),
+            "numeric version": lambda e: e.update(version=1),
         }
         for label, mutate in mutations.items():
             with self.subTest(label):
@@ -519,6 +528,49 @@ class HubSyncScriptTest(unittest.TestCase):
                 result, seen = self.run_sync()
                 self.assertRefused(result, "refused catalog entry")
                 self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_a_broken_archive_fails_cleanly_and_keeps_the_installed_copy(self):
+        n = self.NAME
+        self.publish(n)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        installed = (self.hub / n / ".hub-digest").read_text()
+
+        def corrupt_deflate():
+            data = bytearray(self.good(extra={"skills/%s/notes.md" % n: "kubetee " * 4096}))
+            info = zipfile.ZipFile(io.BytesIO(bytes(data))).getinfo("skills/%s/notes.md" % n)
+            start = info.header_offset + 30 + len(info.filename.encode())
+            for i in range(start + 8, start + 24):
+                data[i] ^= 0xFF
+            return bytes(data)
+
+        cases = {
+            # A file, then a file below it: makedirs raises FileExistsError.
+            "file then path below it": self.good(extra={
+                "skills/%s/a" % n: "x", "skills/%s/a/b" % n: "y"}),
+            # A file below a path, then that path as a file: IsADirectoryError.
+            "path below then file": self.good(extra={
+                "skills/%s/a/b" % n: "y", "skills/%s/a" % n: "x"}),
+            "corrupt deflate stream": corrupt_deflate(),
+        }
+        for label, data in cases.items():
+            with self.subTest(label):
+                self.routes.clear()
+                self.catalog([self.entry(n, data)])
+                result, _ = self.run_sync()
+                self.assertRefused(result, "unreadable archive")
+                self.assertEqual(sorted(p.name for p in self.hub.iterdir()), [n])
+                self.assertEqual((self.hub / n / ".hub-digest").read_text(), installed)
+
+    def test_refuses_an_archive_with_duplicate_members(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive, warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns on the duplicate name we want
+            archive.writestr("skills/%s/SKILL.md" % self.NAME, "---\nname: x\n---\n")
+            archive.writestr("skills/%s/SKILL.md" % self.NAME, "second")
+        self.catalog([self.entry(self.NAME, buf.getvalue())])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "unsafe or incomplete archive")
+        self.assertFalse(self.hub.joinpath(self.NAME).exists())
 
     def test_refuses_a_malformed_catalog(self):
         bodies = {
@@ -548,6 +600,110 @@ class HubSyncScriptTest(unittest.TestCase):
         self.assertIn("removed %s" % self.NAME, result.stdout)
         self.assertFalse((self.hub / self.NAME).exists())
 
+    OTHER = "kubetee-gateway-quickstart"
+    # Not exactly true: the key absent, false, null, a string, a number.
+    UNSCANNED = ("absent", False, None, "true", 1)
+
+    def unscanned(self, name, data, scanned):
+        entry = self.entry(name, data, scanned=scanned)
+        if scanned == "absent":
+            del entry["security_scan_passed"]
+        return entry
+
+    def test_unscanned_skills_are_not_installed(self):
+        for scanned in self.UNSCANNED:
+            with self.subTest(scanned=scanned):
+                self.routes.clear()
+                shutil.rmtree(self.hub, ignore_errors=True)
+                self.catalog([self.unscanned(self.NAME, self.good(), scanned)])
+                result, seen = self.run_sync()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse((self.hub / self.NAME).exists())
+                self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+                self.assertEqual(result.stdout, "skipped %s: its security scan has not passed, "
+                                 "so it is not installed\n" % self.NAME)
+
+    def test_a_mixed_catalog_installs_only_the_scanned_skill(self):
+        self.catalog([self.entry(self.NAME, self.good()),
+                      self.unscanned(self.OTHER, self.good(self.OTHER), False)])
+        result, seen = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
+        self.assertFalse((self.hub / self.OTHER).exists())
+        self.assertIn("installed %s 0.1.0" % self.NAME, result.stdout)
+        self.assertIn("skipped %s:" % self.OTHER, result.stdout)
+        self.assertNotIn(self.OTHER, "".join(r["url"] for r in seen))
+
+    def test_an_installed_skill_that_loses_its_scan_stays_and_is_not_updated(self):
+        self.publish(self.NAME)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        installed = (self.hub / self.NAME / ".hub-digest").read_text()
+        newer = self.good(extra={"skills/%s/new.md" % self.NAME: "newer"})
+        for scanned in self.UNSCANNED:
+            with self.subTest(scanned=scanned):
+                self.routes.clear()
+                self.catalog([self.unscanned(self.NAME, newer, scanned)])
+                result, seen = self.run_sync()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.hub / self.NAME / ".hub-digest").read_text(), installed)
+                self.assertFalse((self.hub / self.NAME / "new.md").exists())
+                self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+                self.assertEqual(result.stdout, "kept %s unchanged: its security scan has not "
+                                 "passed, so it is not updated\n" % self.NAME)
+                self.assertNotIn("no longer offered", result.stdout)
+
+    def test_errors_keep_an_installed_unscanned_skill(self):
+        self.publish(self.NAME, self.OTHER)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        kept = {n: (self.hub / n / ".hub-digest").read_text() for n in (self.NAME, self.OTHER)}
+        broken = self.entry(self.OTHER, self.good(self.OTHER, extra={"skills/%s/x" % self.OTHER: "1"}))
+        self.routes[broken["source"]["url"]] = {"body": b"not a zip".hex()}
+        cases = {
+            "catalog not JSON": lambda: self.routes.__setitem__(
+                self.CATALOG, {"body": b"<html>".hex()}),
+            "catalog unreachable": lambda: self.routes.__setitem__(
+                self.CATALOG, {"unreachable": True}),
+            "another skill's archive is broken": lambda: self.catalog(
+                [self.unscanned(self.NAME, self.good(), False), broken]),
+        }
+        for label, setup in cases.items():
+            with self.subTest(label):
+                setup()
+                result, _ = self.run_sync()
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("Traceback", result.stderr)
+                self.assertNotIn("removed", result.stdout)
+                for n, digest in kept.items():
+                    self.assertEqual((self.hub / n / ".hub-digest").read_text(), digest)
+
+    def test_one_refused_entry_does_not_stop_the_others_and_removes_nothing(self):
+        self.publish(self.NAME, "kubetee-model-discovery")
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        self.routes.clear()
+        bad = self.entry(self.OTHER, self.good(self.OTHER))
+        bad["version"] = "0.1.0\ninstalled evil"
+        # model-discovery is dropped from the catalog, but this run refuses an entry.
+        self.catalog([bad, self.entry(self.NAME, self.good(extra={"skills/%s/n.md" % self.NAME: "n"}))])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "%s: refused catalog entry" % self.OTHER)
+        self.assertIn("nothing removed", result.stderr)
+        self.assertIn("updated %s 0.1.0" % self.NAME, result.stdout)
+        self.assertNotIn("evil", result.stdout)
+        self.assertTrue((self.hub / "kubetee-model-discovery" / "SKILL.md").is_file())
+        self.assertFalse((self.hub / self.OTHER).exists())
+
+    def test_refuses_case_colliding_members_and_clears_a_stale_temp_dir(self):
+        n = self.NAME
+        stale = self.hub / ("." + n + ".new")
+        stale.mkdir(parents=True)
+        (stale / "leftover").write_text("x")
+        self.catalog([self.entry(n, self.good(extra={
+            "skills/%s/Notes.md" % n: "a", "skills/%s/notes.md" % n: "b"}))])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "unsafe or incomplete archive")
+        self.assertFalse(stale.exists())
+        self.assertFalse((self.hub / n).exists())
+
     def test_removes_only_its_own_skills_the_hub_drops(self):
         self.publish(self.NAME, "kubetee-gateway-quickstart")
         self.assertEqual(self.run_sync()[0].returncode, 0)
@@ -558,7 +714,7 @@ class HubSyncScriptTest(unittest.TestCase):
         self.publish(self.NAME)
         result, _ = self.run_sync()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "removed kubetee-gateway-quickstart (no longer offered by the Hub)\n")
+        self.assertEqual(result.stdout, "removed kubetee-gateway-quickstart (no longer offered by the Hub, or disabled)\n")
         self.assertFalse((self.hub / "kubetee-gateway-quickstart").exists())
         self.assertTrue((mine / "SKILL.md").is_file())
         self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
