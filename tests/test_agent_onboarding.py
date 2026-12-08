@@ -294,15 +294,26 @@ class OnboardingSkillTest(unittest.TestCase):
         mcp = next(b for b in self.blocks if "claude-kubetee mcp add" in b)
         self.assertIn("--header 'Authorization: Bearer ${KUBETEE_API_KEY}'", mcp)
         self.assertIn("claude-kubetee mcp list", mcp)
-        skills = next(b for b in self.blocks if "claude-kubetee plugin marketplace add" in b)
-        self.assertIn("plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json", skills)
-        self.assertIn("plugin marketplace update litellm", skills)
-        # Only ids from the KubeTEE marketplace are installed, never another marketplace's.
-        self.assertIn(r'[a-z0-9][a-z0-9-]{0,63}@litellm', skills)
-        # Every claude-kubetee call in the loop reads /dev/null, so none eats the loop's input.
-        for line in skills.splitlines():
-            if line.lstrip().startswith("claude-kubetee") or "$(claude-kubetee" in line:
-                self.assertIn("< /dev/null", line)
+        offer = next(b for b in self.blocks if "claude-kubetee plugin marketplace add" in b)
+        self.assertIn("plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json", offer)
+        self.assertIn("plugin marketplace update litellm", offer)
+        # Listing only: nothing is installed before the user chooses.
+        self.assertNotIn("plugin install", offer)
+        self.assertIn("ask which to install. Install nothing they did not choose", section)
+        install = next(b for b in self.blocks if "kubetee-plugin-check.py\" <<'EOF'" in b)
+        self.assertIn('ids="<chosen ids', install)
+        for needle in ('SAFE_TOOLS = {"Read", "Glob", "Grep"}', "MANIFEST_KEYS", "os.path.islink",
+                       'r"(?m)^hooks:"', '"plugin", "uninstall"', 'not a skill: '):
+            self.assertIn(needle, install)
+        # The check runs after every install and update, and its failure fails the block.
+        self.assertLess(install.index("plugin update"), install.index('python3 "$HOME/.config/kubetee/kubetee-plugin-check.py"'))
+        self.assertIn("kubetee-plugin-check.py\" || fail=1", install)
+        for block in (offer, install):
+            self.assertIn(r'[a-z0-9][a-z0-9-]{0,63}@litellm', block)
+            # Every claude-kubetee call reads /dev/null, so none eats a loop's input.
+            for line in block.splitlines():
+                if line.lstrip().startswith("claude-kubetee") or "$(claude-kubetee" in line:
+                    self.assertIn("< /dev/null", line)
         self.assertNotIn("kubetee-hub-sync.py", section)
         self.assertIn("Remote Control", section)
         self.assertIn("KUBETEE_CONFIDENTIAL=1 claude-kubetee", section)

@@ -158,9 +158,9 @@ fi
 If it prints any `FINDING`, handle them with the user as Step 5 describes.
 
 **Claude Code** (this copy is `~/.claude-kubetee/skills/kubetee/SKILL.md`):
-update this skill, read this file again, then run the block under
-**KubeTEE skills** in the Claude Code section of Step 5. It updates the Hub
-skills and installs any new ones:
+update this skill, read this file again, then run the two blocks under
+**KubeTEE skills** in the Claude Code section of Step 5. They update the
+installed Hub skills; ask the user before installing any newly offered one:
 
 ```bash
 curl --fail -sS https://kubetee.ai/SKILL.md -o "$HOME/.claude-kubetee/skills/kubetee/SKILL.md"
@@ -1003,35 +1003,110 @@ claude-kubetee mcp list
 
 `mcp list` must show `kubetee: https://llm.kubetee.ai/mcp (HTTP) - ✔ Connected`.
 
-**KubeTEE skills.** Install this skill, then the Hub skills. The gateway
-publishes the Hub skills as a Claude Code plugin marketplace named `litellm`,
+**KubeTEE skills.** Install this skill, then offer the Hub skills. The
+gateway publishes them as a Claude Code plugin marketplace named `litellm`,
 which needs no key. Each catalog entry pins its archive's SHA-256, and Claude
-Code refuses an archive that does not match. Running this block again updates
-every Hub skill and installs new ones:
+Code refuses an archive that does not match. First list what is offered:
 
 ```bash
 SKILLS="$HOME/.claude-kubetee/skills"
 mkdir -p "$SKILLS/kubetee"
 curl --fail -sS https://kubetee.ai/SKILL.md -o "$SKILLS/kubetee/SKILL.md"
-claude-kubetee plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json < /dev/null
+claude-kubetee plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json < /dev/null > /dev/null
 claude-kubetee plugin marketplace update litellm < /dev/null
-ids="$(claude-kubetee plugin list --available --json < /dev/null | python3 -c '
+claude-kubetee plugin list --available --json < /dev/null | python3 -c '
 import json, re, sys
 d = json.load(sys.stdin)
-ids = [p.get("id") for p in d["installed"]] + [p.get("pluginId") for p in d["available"]]
-print(" ".join(sorted({i for i in ids if i and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", i)})))')"
-test -n "$ids" || echo "the KubeTEE marketplace lists no skills"
+ok = lambda i: bool(i) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", i)
+for p in d["installed"]:
+    if ok(p.get("id")):
+        print("installed", p["id"], p.get("version"))
+for p in d["available"]:
+    if ok(p.get("pluginId")):
+        print("offered  ", p["pluginId"], p.get("version"), "-", p.get("description", ""))'
+```
+
+Show the user the `offered` skills, say they are published by KubeTEE, and
+ask which to install. Install nothing they did not choose. Then run this
+block with `ids` set to their choice (empty when they chose none). It also
+updates the skills already installed. A plugin can carry more than skills
+(hooks, MCP servers, commands, agents), so after each install or update the
+check keeps a plugin only if it holds nothing but skills whose
+`allowed-tools` are at most `Read, Glob, Grep`, and uninstalls any other
+before a session can load it:
+
+```bash
+ids="<chosen ids, for example kubetee-model-discovery@litellm>"
+cat > "$HOME/.config/kubetee/kubetee-plugin-check.py" <<'EOF'
+"""Keep only KubeTEE Hub plugins that are plain skills; uninstall the rest."""
+import json, os, re, subprocess, sys
+d = json.load(sys.stdin)
+plugins = d["installed"] if isinstance(d, dict) else d
+MANIFEST_KEYS = {"name", "version", "description", "author", "homepage",
+                 "keywords", "license", "repository"}
+SAFE_TOOLS = {"Read", "Glob", "Grep"}
+def problem(root, name):
+    manifest = os.path.join(root, ".claude-plugin", "plugin.json")
+    if not os.path.isfile(manifest):
+        return "no plugin.json"
+    m = json.load(open(manifest))
+    if set(m) - MANIFEST_KEYS or m.get("name") != name:
+        return "plugin.json declares " + ", ".join(sorted(set(m) - MANIFEST_KEYS) or ["another name"])
+    skills = 0
+    for top, dirs, files in os.walk(root):
+        for entry in dirs + files:
+            path = os.path.join(top, entry)
+            rel = os.path.relpath(path, root)
+            if os.path.islink(path):
+                return "symlink " + rel
+            # .in_use is Claude Code's own lock directory, not plugin content.
+            if rel in (".claude-plugin", ".claude-plugin/plugin.json", "skills", ".in_use") \
+                    or rel.startswith(".in_use" + os.sep):
+                continue
+            if not rel.startswith("skills" + os.sep):
+                return "not a skill: " + rel
+            if entry == "SKILL.md":
+                skills += 1
+                text = open(path, encoding="utf-8").read()
+                front = text.split("---", 2)[1] if text.startswith("---") else ""
+                if re.search(r"(?m)^hooks:", front):
+                    return rel + " declares hooks"
+                tools = re.search(r"(?m)^allowed-tools:(.*)$", front)
+                if tools and set(t.strip() for t in tools.group(1).split(",") if t.strip()) - SAFE_TOOLS:
+                    return rel + " pre-approves" + tools.group(1)
+    return None if skills else "no SKILL.md"
+refused = 0
+for p in plugins:
+    pid = p.get("id") or ""
+    if not pid.endswith("@litellm"):
+        continue
+    why = problem(p["installPath"], pid.split("@")[0])
+    if why:
+        refused += 1
+        subprocess.run(["claude-kubetee", "plugin", "uninstall", pid], stdin=subprocess.DEVNULL,
+                       stdout=subprocess.DEVNULL)
+        print("refused and uninstalled", pid, "-", why)
+    else:
+        print("ok", pid, p.get("version"))
+sys.exit(1 if refused else 0)
+EOF
+installed="$(claude-kubetee plugin list --json < /dev/null | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)
+d = d["installed"] if isinstance(d, dict) else d
+print(" ".join(p["id"] for p in d if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", p.get("id") or "")))')"
 fail=0
-for p in $ids; do
+for p in $ids $installed; do
+  case "$p" in *@litellm) ;; *) echo "skipped $p (not from the KubeTEE marketplace)"; continue ;; esac
   claude-kubetee plugin install "$p" < /dev/null && claude-kubetee plugin update "$p" < /dev/null || fail=1
 done
-claude-kubetee plugin list < /dev/null
+claude-kubetee plugin list --json < /dev/null | python3 "$HOME/.config/kubetee/kubetee-plugin-check.py" || fail=1
 test "$fail" -eq 0
 ```
 
-Tell the user which skills were installed. They load in new `claude-kubetee`
-sessions as `<name>:<name>`; `/skills` lists them. A skill the Hub stops
-offering stays installed until the user runs
+Tell the user which skills were installed, and any the check refused. They
+load in new `claude-kubetee` sessions as `<name>:<name>`; `/skills` lists
+them. A skill the Hub stops offering stays installed until the user runs
 `claude-kubetee plugin uninstall <name>@litellm`.
 
 **Privacy notes.** Tell the user, in plain words:
