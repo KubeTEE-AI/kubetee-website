@@ -294,11 +294,16 @@ class OnboardingSkillTest(unittest.TestCase):
         mcp = next(b for b in self.blocks if "claude-kubetee mcp add" in b)
         self.assertIn("--header 'Authorization: Bearer ${KUBETEE_API_KEY}'", mcp)
         self.assertIn("claude-kubetee mcp list", mcp)
-        sync = next(b for b in self.blocks if '"$HOME/.config/kubetee/kubetee-hub-sync.py" <<' in b)
-        for needle in ('headers.get("ETag"', "hashlib.sha256", "redirect_request", ".hub-digest",
-                       'os.path.join(home, ".claude-kubetee", "skills")', "a skill of yours has that name"):
-            self.assertIn(needle, sync)
-        self.assertNotIn("extractall", sync)
+        skills = next(b for b in self.blocks if "claude-kubetee plugin marketplace add" in b)
+        self.assertIn("plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json", skills)
+        self.assertIn("plugin marketplace update litellm", skills)
+        # Only ids from the KubeTEE marketplace are installed, never another marketplace's.
+        self.assertIn(r'[a-z0-9][a-z0-9-]{0,63}@litellm', skills)
+        # Every claude-kubetee call in the loop reads /dev/null, so none eats the loop's input.
+        for line in skills.splitlines():
+            if line.lstrip().startswith("claude-kubetee") or "$(claude-kubetee" in line:
+                self.assertIn("< /dev/null", line)
+        self.assertNotIn("kubetee-hub-sync.py", section)
         self.assertIn("Remote Control", section)
         self.assertIn("KUBETEE_CONFIDENTIAL=1 claude-kubetee", section)
 

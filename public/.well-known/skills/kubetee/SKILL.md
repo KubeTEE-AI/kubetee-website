@@ -158,12 +158,11 @@ fi
 If it prints any `FINDING`, handle them with the user as Step 5 describes.
 
 **Claude Code** (this copy is `~/.claude-kubetee/skills/kubetee/SKILL.md`):
-update the Hub skills, then this skill, then read this file again:
+update this skill, read this file again, then run the block under
+**KubeTEE skills** in the Claude Code section of Step 5. It updates the Hub
+skills and installs any new ones:
 
 ```bash
-if test -f "$HOME/.config/kubetee/kubetee-hub-sync.py"; then
-  python3 "$HOME/.config/kubetee/kubetee-hub-sync.py"
-fi
 curl --fail -sS https://kubetee.ai/SKILL.md -o "$HOME/.claude-kubetee/skills/kubetee/SKILL.md"
 ```
 
@@ -1004,93 +1003,36 @@ claude-kubetee mcp list
 
 `mcp list` must show `kubetee: https://llm.kubetee.ai/mcp (HTTP) - ✔ Connected`.
 
-**KubeTEE skills.** Install this skill, then the Hub skills the key may use.
-The sync script works like the Hermes one: it checks each archive's SHA-256
-against the digest the Hub states, and it replaces or removes only skills it
-installed itself (the ones with a `.hub-digest` file):
+**KubeTEE skills.** Install this skill, then the Hub skills. The gateway
+publishes the Hub skills as a Claude Code plugin marketplace named `litellm`,
+which needs no key. Each catalog entry pins its archive's SHA-256, and Claude
+Code refuses an archive that does not match. Running this block again updates
+every Hub skill and installs new ones:
 
 ```bash
 SKILLS="$HOME/.claude-kubetee/skills"
-mkdir -p "$SKILLS/kubetee" "$HOME/.config/kubetee"
+mkdir -p "$SKILLS/kubetee"
 curl --fail -sS https://kubetee.ai/SKILL.md -o "$SKILLS/kubetee/SKILL.md"
-cat > "$HOME/.config/kubetee/kubetee-hub-sync.py" <<'EOF'
-"""Install or update the KubeTEE Hub skills for claude-kubetee."""
-import hashlib, io, json, os, re, shutil, sys, zipfile
-import urllib.error, urllib.request
-home = os.path.expanduser("~")
-key = open(os.path.join(home, ".config", "kubetee", "api-key")).read().strip()
-if not key.startswith("sk-"):
-    sys.exit("no key in ~/.config/kubetee/api-key")
-HUB = "https://llm.kubetee.ai/skill-hub/skills"
-dest = os.path.join(home, ".claude-kubetee", "skills")
-class NoRedirect(urllib.request.HTTPRedirectHandler):
-    def redirect_request(self, *args, **kwargs):
-        return None
-opener = urllib.request.build_opener(NoRedirect)
-def get(url):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
-    try:
-        with opener.open(req, timeout=60) as r:
-            return r.read(64 * 1024 * 1024), r.headers.get("ETag", "").strip('"')
-    except urllib.error.HTTPError as e:
-        sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
-skills, offset = [], 0
-while offset is not None:
-    page = json.loads(get(HUB + "?limit=100&offset=%d" % offset)[0])
-    skills += page["skills"]
-    offset = page.get("next_offset")
-if not skills:
-    sys.exit("the Hub lists no skills for this key")
-os.makedirs(dest, exist_ok=True)
-listed = set()
-for skill in skills:
-    name = skill["name"]
-    if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name) or name == "kubetee":
-        sys.exit("refused skill name: %r" % name)
-    listed.add(name)
-    final = os.path.join(dest, name)
-    marker = os.path.join(final, ".hub-digest")
-    if os.path.exists(final) and not os.path.exists(marker):
-        print("skipped", name, "(a skill of yours has that name)")
-        continue
-    data, etag = get(HUB + "/" + name + "/archive")
-    digest = "sha256:" + hashlib.sha256(data).hexdigest()
-    if etag != digest:
-        sys.exit("%s: digest mismatch, nothing installed for it" % name)
-    old = open(marker).read().strip() if os.path.exists(marker) else None
-    if old == digest:
-        continue
-    archive = zipfile.ZipFile(io.BytesIO(data))
-    members = [m for m in archive.infolist() if not m.is_dir()]
-    names = [m.filename for m in members]
-    if "SKILL.md" not in names or any(
-            n.startswith("/") or "\\" in n or ".." in n.split("/") for n in names):
-        sys.exit("%s: unsafe or incomplete archive" % name)
-    tmp = os.path.join(dest, "." + name + ".new")
-    shutil.rmtree(tmp, ignore_errors=True)
-    for m in members:
-        path = os.path.join(tmp, *m.filename.split("/"))
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "wb") as f:
-            f.write(archive.read(m))
-    with open(os.path.join(tmp, ".hub-digest"), "w") as f:
-        f.write(digest)
-    shutil.rmtree(final, ignore_errors=True)
-    os.rename(tmp, final)
-    print("updated" if old else "installed", name, skill.get("version"), digest)
-for name in sorted(os.listdir(dest)):
-    if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
-        shutil.rmtree(os.path.join(dest, name))
-        print("removed", name, "(no longer offered by the Hub)")
-EOF
-python3 "$HOME/.config/kubetee/kubetee-hub-sync.py"
-rc=$?
-ls "$SKILLS"
-test "$rc" -eq 0
+claude-kubetee plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json < /dev/null
+claude-kubetee plugin marketplace update litellm < /dev/null
+ids="$(claude-kubetee plugin list --available --json < /dev/null | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)
+ids = [p.get("id") for p in d["installed"]] + [p.get("pluginId") for p in d["available"]]
+print(" ".join(sorted({i for i in ids if i and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", i)})))')"
+test -n "$ids" || echo "the KubeTEE marketplace lists no skills"
+fail=0
+for p in $ids; do
+  claude-kubetee plugin install "$p" < /dev/null && claude-kubetee plugin update "$p" < /dev/null || fail=1
+done
+claude-kubetee plugin list < /dev/null
+test "$fail" -eq 0
 ```
 
 Tell the user which skills were installed. They load in new `claude-kubetee`
-sessions; `/skills` lists them. Step 0 runs the script again to update them.
+sessions as `<name>:<name>`; `/skills` lists them. A skill the Hub stops
+offering stays installed until the user runs
+`claude-kubetee plugin uninstall <name>@litellm`.
 
 **Privacy notes.** Tell the user, in plain words:
 
