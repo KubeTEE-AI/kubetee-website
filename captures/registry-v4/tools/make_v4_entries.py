@@ -8,7 +8,11 @@ manifest.json lists one object per register set (one v4 record):
    "supersedes", "captures": [{"pod", "node", "envelope", "verification"}, ...]}
 The first capture is the primary one (it fills machine_identity.capture). Every
 capture must verify, carry a Platform CA PIID and MRCONFIGID = SHA-384(InitData),
-and have exactly the primary's registers; the record's active list is the union
+have TCB, QE and TDX module status UpToDate, and have exactly the primary's
+registers. The quote digest and registers are recomputed from the raw quote in
+the envelope, never taken from verification.json alone. A capture may name
+"accept_zero_padding": the exact count of trailing zero bytes it carries (0 if
+absent). The record's active list is the union
 of their PIIDs. Two nodes whose guests measure the same must share one record:
 separate records with the same registers and different identity metadata are
 rejected as registry-ambiguous-match by the gateway (litellm #37) and the Rust
@@ -20,6 +24,7 @@ matches again but stays in the signed history of the document.
 """
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import sys
@@ -30,19 +35,40 @@ CUSTODY = {"custodian": "kubetee-hardware-inventory",
 RUNTIME_CLASS = "kata-qemu-nvidia-gpu-tdx-runtime-rs"
 
 
+# TD report body offsets inside a v4 quote (48-byte header + 584-byte body).
+BODY = 48
+REGISTER_OFFSETS = {"mrtd": 136, "mrconfigid": 184, "mrowner": 232, "mrownerconfig": 280,
+                    "rtmr0": 328, "rtmr1": 376, "rtmr2": 424, "rtmr3": 472}
+REQUIRED_STATUS = "UpToDate"
+
+
 def check_capture(base: Path, c: dict, toml: bytes) -> tuple[dict, dict, list[str]]:
+    """Every value the record takes from verification.json is re-derived from the raw quote."""
     verification = json.loads((base / c["verification"]).read_text())
     envelope = json.loads((base / c["envelope"]).read_text())
-    pck = verification["pck"]
+    raw = base64.b64decode(envelope["quote"] + "=" * (-len(envelope["quote"]) % 4))
+    where = c["envelope"]
     problems = []
-    if verification["verdict"] != "PASS":
-        problems.append(f"{c['envelope']}: verification verdict {verification['verdict']}")
+    if verification.get("verdict") != "PASS":
+        return verification, envelope, [f"{where}: verification verdict {verification.get('verdict')}"]
+    pck = verification["pck"]
+    if "sha256:" + hashlib.sha256(raw).hexdigest() != verification["quote_sha256"]:
+        problems.append(f"{where}: sha256(quote) != verification.json quote_sha256")
+    for name, offset in REGISTER_OFFSETS.items():
+        if raw[BODY + offset:BODY + offset + 48].hex() != verification["registers"][name]:
+            problems.append(f"{where}: {name} in the quote != verification.json")
+    if verification.get("trailing_zero_padding") != c.get("accept_zero_padding", 0):
+        problems.append(f"{where}: trailing zero padding {verification.get('trailing_zero_padding')} != "
+                        f"manifest accept_zero_padding {c.get('accept_zero_padding', 0)}")
+    for field in ("tcb_status", "qe_tcb_status", "tdx_module_status"):
+        if verification.get(field) != REQUIRED_STATUS:
+            problems.append(f"{where}: {field} is {verification.get(field)}, required {REQUIRED_STATUS}")
     if pck["ca"] != "platform-ca" or not pck.get("platform_instance_id"):
-        problems.append(f"{c['envelope']}: no Platform CA PIID")
+        problems.append(f"{where}: no Platform CA PIID")
     if hashlib.sha384(toml).hexdigest() != verification["registers"]["mrconfigid"]:
-        problems.append(f"{c['envelope']}: MRCONFIGID != SHA-384(InitData)")
+        problems.append(f"{where}: MRCONFIGID != SHA-384(InitData)")
     if envelope.get("tee") != "tdx":
-        problems.append(f"{c['envelope']}: envelope tee is not tdx")
+        problems.append(f"{where}: envelope tee is not tdx")
     return verification, envelope, problems
 
 

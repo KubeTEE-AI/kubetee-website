@@ -52,6 +52,10 @@ def api_key() -> str:
 
 
 KEY = api_key()
+# Response headers that describe the caller's account, not the backend: never saved.
+ACCOUNT_HEADERS = {"x-litellm-key-spend", "x-litellm-key-max-budget", "x-litellm-key-remaining-budget",
+                   "x-ratelimit-remaining-requests", "x-ratelimit-remaining-tokens"}
+ACCOUNT_DATA = "<removed: account data>"
 
 
 def scrub(text: str) -> str:
@@ -70,13 +74,21 @@ def _load_verifier():
 VERIFIER = _load_verifier()
 
 
-def platform_of(envelope: dict) -> tuple[str, str]:
-    """(PIID or 'no-piid', quote sha256) parsed offline from the quote's PCK leaf."""
+def platform_of(envelope: dict) -> tuple[str, str, int | None]:
+    """(PIID, quote sha256, trailing zero bytes) read offline from the quote's PCK leaf.
+
+    Identification only, to tell pods apart; verification is verify_tdx_capture.py.
+    A quote that does not parse is still saved, with PIID "unparsed: <reason>".
+    """
     raw = base64.b64decode(envelope["quote"] + "=" * (-len(envelope["quote"]) % 4))
-    quote = VERIFIER.parse_quote(raw)
-    leaf = VERIFIER.pem_chain(quote["pck_chain_pem"])[0]
-    piid = VERIFIER.sgx_extensions(leaf).get("6") or "no-piid"
-    return piid, hashlib.sha256(raw).hexdigest()
+    digest = hashlib.sha256(raw).hexdigest()
+    try:
+        padding = len(raw) - 636 - int.from_bytes(raw[632:636], "little")
+        quote = VERIFIER.parse_quote(raw, max(padding, 0))
+        leaf = VERIFIER.pem_chain(quote["pck_chain_pem"])[0]
+        return VERIFIER.sgx_extensions(leaf).get("6") or "no-piid", digest, padding
+    except (ValueError, KeyError, IndexError) as error:
+        return f"unparsed: {error}", digest, None
 
 
 def b64url_json(value: str):
@@ -135,7 +147,7 @@ def main() -> None:
             entry["litellm_model_id"] = lower.get("x-litellm-model-id")
             if status == 200 and "x-kubetee-backend-evidence" in lower:
                 envelope = b64url_json(lower["x-kubetee-backend-evidence"])
-                piid, quote_digest = platform_of(envelope)
+                piid, quote_digest, padding = platform_of(envelope)
                 slug = endpoint.split("//", 1)[-1].split(".", 1)[0].split(":", 1)[0] or "unknown"
                 directory = OUT / f"{slug}-{stamp}"
                 directory.mkdir(parents=True, exist_ok=True)
@@ -143,8 +155,11 @@ def main() -> None:
                 (directory / "headers.json").write_text(
                     scrub(json.dumps({"request": {"model": model, "x-kubetee-nonce": nonce,
                                                   "gateway": BASE, "path": "/v1/chat/completions"},
-                                      "status": status, "response_headers": headers}, indent=1)) + "\n")
-                entry.update({"saved": directory.name, "piid": piid, "quote_sha256": quote_digest})
+                                      "status": status,
+                                      "response_headers": {k: (ACCOUNT_DATA if k.lower() in ACCOUNT_HEADERS else v)
+                                                           for k, v in headers.items()}}, indent=1)) + "\n")
+                entry.update({"saved": directory.name, "piid": piid, "quote_sha256": quote_digest,
+                              "trailing_zero_padding": padding})
                 seen[model].add(piid)
             print(scrub(json.dumps(entry)), flush=True)
             with log.open("a") as handle:

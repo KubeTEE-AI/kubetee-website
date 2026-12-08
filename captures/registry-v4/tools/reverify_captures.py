@@ -31,11 +31,13 @@ for record in json.loads(manifest.read_text()):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp) / "v.json"
             cmd = [sys.executable, "-I", str(verifier), str(env), nonce, str(collateral), str(out),
-                   "--initdata-toml", str(base / record["initdata_toml"])] + (["--offline"] if offline else [])
+                   "--initdata-toml", str(base / record["initdata_toml"]),
+                   "--accept-zero-padding", str(c.get("accept_zero_padding", 0))] + (["--offline"] if offline else [])
             subprocess.run(cmd, check=False, stdout=subprocess.DEVNULL)
             fresh = json.loads(out.read_text()) if out.exists() else {"verdict": "NO OUTPUT"}
         same = {k: fresh.get(k) == committed.get(k)
-                for k in ("verdict", "quote_sha256", "registers", "tcb_status", "qe_tcb_status", "tdx_module_status")}
+                for k in ("verdict", "quote_sha256", "canonical_quote_sha256", "trailing_zero_padding",
+                          "registers", "td_attributes", "tcb_status", "qe_tcb_status", "tdx_module_status")}
         same["platform_instance_id"] = (fresh.get("pck") or {}).get("platform_instance_id") == committed["pck"]["platform_instance_id"]
         ok = fresh.get("verdict") == "PASS" and all(same.values())
         bad += not ok

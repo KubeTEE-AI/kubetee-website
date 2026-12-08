@@ -1,9 +1,10 @@
 {
+  "test_only": "TEST-SIGNED, NOT FOR PUBLICATION. Signed with a throwaway local test key, not kubetee-measurements-2026-11-25; key_id below is the builder's constant. captures/registry-v4/README.md",
   "schema": "kubetee.tee-measurements-registry/1",
   "version": 4,
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
-  "issued_at": "2026-12-08T17:19:22Z",
+  "issued_at": "2026-12-08T17:58:11Z",
   "policy": {
     "match": "any-active-record",
     "match_note": "Observed TEE evidence is legitimate iff its registers match ANY record with status=active and now < valid_until (when set), for the same `tee`. No per-model / per-image pin on the verifier.",
@@ -416,15 +417,15 @@
   ],
   "chain": {
     "algorithm": "sha256",
-    "content_hash": "d417d5aa8d6b8d6e2c60ee4f48881fa94b95f0252fb98134c373183926e2f999",
+    "content_hash": "01ada3265df65e6c33409167e04d409e7ab9dc1442f1c7fc5b26d0544583b3a1",
     "previous_transition_hash": "d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14",
-    "transition_hash": "04115603e56a01500cad36e37aa314e8090d39de0b571945e65d084d71f65dfc",
+    "transition_hash": "9d7f44b08cf5bfbc1a31378477162e9355bf5afff96d551c5b6a8a4671b7eca6",
     "previous_version": 3
   },
   "signature": {
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "cHXYZzVhPkOToHbgFDEdzpQo4Rp9NadGY5FruaxofoFBiPTUQ8NNAJ7j21UlB7AmnxXlUAjjipG-5nmphA23AQ"
+    "sig": "tpXztlvZxdyVLMn2t9ymrGty3TpGVbz8xotnvqPMrbDVEbxB5eyVrVGMzB4aeob4iaQ_trubAKEMi2BYzxu9AA"
   }
 }

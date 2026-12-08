@@ -1,0 +1,50 @@
+== kimi-k3-1-pro-20261208T170016Z
+ok   untouched capture: verdict=PASS
+ok   mrtd byte flipped: verdict=FAIL failed=['envelope-digest', 'quote-signature']
+ok   rtmr2 byte flipped: verdict=FAIL failed=['envelope-digest', 'quote-signature', 'ccel-replay-rtmr0-3']
+ok   QE report byte flipped: verdict=FAIL failed=['envelope-digest', 'qe-report-signature']
+ok   wrong nonce: verdict=FAIL failed=['report-data-binding']
+ok   statement edited: verdict=FAIL failed=['report-data-binding']
+ok   event log truncated: verdict=FAIL failed=['ccel-replay-rtmr0-3']
+ok   TD attributes DEBUG set: verdict=FAIL failed=['td-attributes-not-debug', 'envelope-digest', 'quote-signature']
+ok   envelope without keyset: verdict=FAIL failed=['keyset-digest-bound']
+ok   non-zero trailing byte: verdict=FAIL failed=['evidence-well-formed']
+ok   one extra zero byte: verdict=FAIL failed=['evidence-well-formed']
+ok   padding not declared: verdict=FAIL failed=['evidence-well-formed']
+ok   attestation key not on the curve: verdict=FAIL failed=['envelope-digest', 'qe-report-data-binds-attestation-key', 'attestation-key-valid', 'quote-signature']
+ok   root CA replaced: verdict=FAIL failed=['intel-root-ca-pinned', 'pck-root-is-intel-root', 'root-crl', 'pck-crl-issuer-chain', 'qe-identity-issuer-chain', 'tcb-info-issuer-chain']
+ok   TCB info signed by a non-TCB-signing cert: verdict=FAIL failed=['tcb-info-signer-subject', 'tcb-info-signature']
+ok   make_v4_entries accepts the untouched capture: []
+ok   make_v4_entries refuses: verification.json quote_sha256 tampered: ['kimi-k3-1-pro-20261208T170016Z/envelope.json: sha256(quote) != verification.json quote_sha256']
+ok   make_v4_entries refuses: verification.json rtmr0 tampered: ['kimi-k3-1-pro-20261208T170016Z/envelope.json: rtmr0 in the quote != verification.json']
+ok   make_v4_entries refuses: TCB status OutOfDate: ['kimi-k3-1-pro-20261208T170016Z/envelope.json: tcb_status is OutOfDate, required UpToDate']
+ok   make_v4_entries refuses: QE TCB status OutOfDate: ['kimi-k3-1-pro-20261208T170016Z/envelope.json: qe_tcb_status is OutOfDate, required UpToDate']
+ok   make_v4_entries refuses: TDX module status OutOfDate: ['kimi-k3-1-pro-20261208T170016Z/envelope.json: tdx_module_status is OutOfDate, required UpToDate']
+
+all mutations fail closed
+exit=0
+== mimo-v2-6-pro-20261208T170855Z
+ok   untouched capture: verdict=PASS
+ok   mrtd byte flipped: verdict=FAIL failed=['envelope-digest', 'quote-signature']
+ok   rtmr2 byte flipped: verdict=FAIL failed=['envelope-digest', 'quote-signature', 'ccel-replay-rtmr0-3']
+ok   QE report byte flipped: verdict=FAIL failed=['envelope-digest', 'qe-report-signature']
+ok   wrong nonce: verdict=FAIL failed=['report-data-binding']
+ok   statement edited: verdict=FAIL failed=['report-data-binding']
+ok   event log truncated: verdict=FAIL failed=['ccel-replay-rtmr0-3']
+ok   TD attributes DEBUG set: verdict=FAIL failed=['td-attributes-not-debug', 'envelope-digest', 'quote-signature']
+ok   envelope without keyset: verdict=FAIL failed=['keyset-digest-bound']
+ok   non-zero trailing byte: verdict=FAIL failed=['evidence-well-formed']
+ok   one extra zero byte: verdict=FAIL failed=['evidence-well-formed']
+ok   padding not declared: verdict=FAIL failed=['evidence-well-formed']
+ok   attestation key not on the curve: verdict=FAIL failed=['envelope-digest', 'qe-report-data-binds-attestation-key', 'attestation-key-valid', 'quote-signature']
+ok   root CA replaced: verdict=FAIL failed=['intel-root-ca-pinned', 'pck-root-is-intel-root', 'root-crl', 'pck-crl-issuer-chain', 'qe-identity-issuer-chain', 'tcb-info-issuer-chain']
+ok   TCB info signed by a non-TCB-signing cert: verdict=FAIL failed=['tcb-info-signer-subject', 'tcb-info-signature']
+ok   make_v4_entries accepts the untouched capture: []
+ok   make_v4_entries refuses: verification.json quote_sha256 tampered: ['mimo-v2-6-pro-20261208T170855Z/envelope.json: sha256(quote) != verification.json quote_sha256']
+ok   make_v4_entries refuses: verification.json rtmr0 tampered: ['mimo-v2-6-pro-20261208T170855Z/envelope.json: rtmr0 in the quote != verification.json']
+ok   make_v4_entries refuses: TCB status OutOfDate: ['mimo-v2-6-pro-20261208T170855Z/envelope.json: tcb_status is OutOfDate, required UpToDate']
+ok   make_v4_entries refuses: QE TCB status OutOfDate: ['mimo-v2-6-pro-20261208T170855Z/envelope.json: qe_tcb_status is OutOfDate, required UpToDate']
+ok   make_v4_entries refuses: TDX module status OutOfDate: ['mimo-v2-6-pro-20261208T170855Z/envelope.json: tdx_module_status is OutOfDate, required UpToDate']
+
+all mutations fail closed
+exit=0

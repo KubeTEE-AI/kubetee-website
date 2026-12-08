@@ -8,15 +8,19 @@ Root CA distribution point). It is NOT Intel's QVL binary; the record field
 and a second, independent verifier should cross-check before signing.
 
 Checks, each fail closed (exit 1 on any FAIL):
-  1. quote layout: version 4, ECDSA-P256 attestation key, TEE type TDX (0x81)
+  1. quote layout: version 4, ECDSA-P256 attestation key, TEE type TDX (0x81);
+     no trailing bytes after the signature data unless --accept-zero-padding N
+     names their exact count (all zero); TD attributes without DEBUG
   2. PCK chain: leaf -> Intel SGX PCK Platform/Processor CA -> Intel SGX Root CA,
-     root byte-equal to the root Intel publishes, validity at check time
+     root byte-equal to the root Intel publishes AND to the pinned fingerprint
+     INTEL_SGX_ROOT_CA_SHA256, subjects as Intel issues them, validity at check time
   3. CRLs: Intel root CRL and PCK CRL, signatures and nextUpdate; leaf and
      intermediate serials not revoked
   4. QE report signature by the PCK leaf key; QE report_data binds
      SHA-256(attestation key || QE auth data)
   5. quote signature by the attestation key over header || TD report body
-  6. QE identity (PCS, signed by the Intel TCB signing chain): MRSIGNER, ISVPRODID,
+  6. QE identity (PCS, signed by the Intel TCB signing chain, whose leaf must be
+     CN=Intel SGX TCB Signing): MRSIGNER, ISVPRODID,
      masked MISCSELECT and ATTRIBUTES, ISVSVN TCB level
   7. TCB info for the PCK FMSPC (PCS, signed): TDX module MRSIGNERSEAM and
      attributes, TCB level from the PCK SGX components + PCESVN and the quote
@@ -25,13 +29,18 @@ Checks, each fail closed (exit 1 on any FAIL):
      present exactly when the intermediate is the Platform CA
   9. report_data binding: report_data[:32] == SHA-256(statement as served),
      tail == the caller nonce (fresh mint) or 32 zero bytes (epoch)
- 10. keyset binding: keyset_digest in the statement == SHA-256(JCS(keyset))
+ 10. keyset binding: keyset_digest in the statement == SHA-256(JCS(keyset));
+     an envelope without a keyset fails
  11. CCEL replay reproduces RTMR0-3
  12. MRCONFIGID == SHA-384(InitData TOML) || nothing (48 bytes) when a TOML is given
 
 Usage:
   verify_tdx_capture.py <envelope.json> <nonce-hex|-> <collateral-dir> <out.json> \
-      [--initdata-toml PATH] [--offline]
+      [--initdata-toml PATH] [--offline] [--accept-zero-padding N]
+
+The quote digest (`quote_sha256`) is over the quote bytes exactly as served,
+padding included, because that is what the gateway and the Rust verifier hash.
+`canonical_quote_sha256` is over the quote without the padding.
 """
 from __future__ import annotations
 
@@ -56,6 +65,14 @@ PCS = "https://api.trustedservices.intel.com"
 ROOT_CA_URL = "https://certificates.trustedservices.intel.com/Intel_SGX_Provisioning_Certification_RootCA.cer"
 ROOT_CRL_URL = "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der"
 SGX_EXT_OID = "1.2.840.113741.1.13.1"
+# SHA-256 of the DER Intel SGX Root CA (CN=Intel SGX Root CA, O=Intel Corporation).
+# Pinned: a cached or fetched root that differs is a FAIL, never a new trust anchor.
+INTEL_SGX_ROOT_CA_SHA256 = "44a0196b2b99f889b8e149e95b807a350e7424964399e885a7cbb8ccfab674d3"
+CN_ROOT = "Intel SGX Root CA"
+CN_PCK_LEAF = "Intel SGX PCK Certificate"
+CN_PCK_CAS = {"Intel SGX PCK Platform CA": "platform-ca", "Intel SGX PCK Processor CA": "processor-ca"}
+CN_TCB_SIGNING = "Intel SGX TCB Signing"
+TD_ATTRIBUTES_DEBUG = 0x01  # TDATTRIBUTES bit 0 (TUD.DEBUG), first byte little-endian
 TDX_TEE_TYPE = 0x81
 
 CTX = ssl.create_default_context()
@@ -183,12 +200,12 @@ def sgx_extensions(cert: x509.Certificate) -> dict:
 
 
 # --------------------------------------------------------------------- quote --
-def parse_quote(q: bytes) -> dict:
+def parse_quote(q: bytes, accept_zero_padding: int = 0) -> dict:
     version = int.from_bytes(q[0:2], "little")
     key_type = int.from_bytes(q[2:4], "little")
     tee_type = int.from_bytes(q[4:8], "little")
     if version != 4:
-        raise SystemExit(f"unsupported quote version {version} (only v4 TDX 1.0 bodies are parsed)")
+        raise ValueError(f"unsupported quote version {version} (only v4 TDX 1.0 bodies are parsed)")
     body = q[48:48 + 584]
     f = {
         "tee_tcb_svn": body[0:16], "mrseam": body[16:64], "mrsignerseam": body[64:112],
@@ -201,18 +218,23 @@ def parse_quote(q: bytes) -> dict:
     sig_len = int.from_bytes(q[p:p + 4], "little"); p += 4
     sig_data = q[p:p + sig_len]
     padding = q[p + sig_len:]
-    if len(sig_data) != sig_len or any(padding):
-        raise SystemExit("quote signature data length does not match the quote size "
-                         "(only all-zero trailing padding is accepted)")
+    if len(sig_data) != sig_len:
+        raise ValueError("quote signature data runs past the end of the quote")
+    if any(padding):
+        raise ValueError(f"{len(padding)} trailing bytes after the signature data are not all zero")
+    if len(padding) != accept_zero_padding:
+        raise ValueError(f"{len(padding)} trailing zero bytes after the signature data; canonical is 0, "
+                         f"and only an exact count named with --accept-zero-padding is accepted "
+                         f"(given {accept_zero_padding})")
     s = 0
     quote_sig, attest_key = sig_data[s:s + 64], sig_data[s + 64:s + 128]; s += 128
     cert_type = int.from_bytes(sig_data[s:s + 2], "little"); s += 2
     cert_size = int.from_bytes(sig_data[s:s + 4], "little"); s += 4
     if cert_type != 6:
-        raise SystemExit(f"outer certification data type {cert_type}, expected 6 (QE report)")
+        raise ValueError(f"outer certification data type {cert_type}, expected 6 (QE report)")
     qe = sig_data[s:s + cert_size]
     if len(qe) != cert_size or s + cert_size != sig_len:
-        raise SystemExit("QE certification data size does not match the signature data")
+        raise ValueError("QE certification data size does not match the signature data")
     t = 0
     qe_report, qe_report_sig = qe[0:384], qe[384:448]; t = 448
     auth_size = int.from_bytes(qe[t:t + 2], "little"); t += 2
@@ -220,10 +242,10 @@ def parse_quote(q: bytes) -> dict:
     inner_type = int.from_bytes(qe[t:t + 2], "little"); t += 2
     inner_size = int.from_bytes(qe[t:t + 4], "little"); t += 4
     if inner_type != 5:
-        raise SystemExit(f"inner certification data type {inner_type}, expected 5 (PCK chain)")
+        raise ValueError(f"inner certification data type {inner_type}, expected 5 (PCK chain)")
     chain_pem = qe[t:t + inner_size].rstrip(b"\x00").decode()
     return {"version": version, "key_type": key_type, "tee_type": tee_type,
-            "signed": q[0:632], "body": f, "quote_sig": quote_sig, "attest_key": attest_key,
+            "signed": q[0:632], "canonical": q[:p + sig_len], "body": f, "quote_sig": quote_sig, "attest_key": attest_key,
             "qe_report": qe_report, "qe_report_sig": qe_report_sig, "qe_auth": qe_auth,
             "pck_chain_pem": chain_pem, "zero_padding": len(padding)}
 
@@ -282,10 +304,30 @@ def issuer_chain(headers: dict, *names: str) -> list[x509.Certificate]:
     for name in names:
         if name in headers:
             return pem_chain(urllib.parse.unquote(headers[name]))
-    raise SystemExit(f"no issuer chain header among {names}")
+    raise ValueError(f"no issuer chain header among {names}")
 
 
-def verify_intel_chain(chain: list[x509.Certificate], root: x509.Certificate, label: str) -> bool:
+def common_name(cert: x509.Certificate) -> str | None:
+    names = cert.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)
+    return names[0].value if len(names) == 1 else None
+
+
+def intel_subject(cert: x509.Certificate, cn: str) -> bool:
+    """CN as Intel issues it, under O=Intel Corporation."""
+    orgs = cert.subject.get_attributes_for_oid(x509.NameOID.ORGANIZATION_NAME)
+    return common_name(cert) == cn and [o.value for o in orgs] == ["Intel Corporation"]
+
+
+def verify_intel_chain(chain: list[x509.Certificate], root: x509.Certificate, label: str,
+                       signer_cn: str | None = None, signer_der: bytes | None = None) -> bool:
+    """Issuer chain of a PCS document: chain[0] signs it, chain[-1] is the pinned root.
+    The signer must be the expected Intel certificate (by subject, or by exact DER)."""
+    if signer_cn is not None:
+        check(f"{label}-signer-subject", len(chain) == 2 and intel_subject(chain[0], signer_cn),
+              f"{len(chain)} certificates, signer {chain[0].subject.rfc4514_string()}, want CN={signer_cn}")
+    if signer_der is not None:
+        check(f"{label}-signer-is-pck-ca", chain[0].public_bytes(serialization.Encoding.DER) == signer_der,
+              f"signer {chain[0].subject.rfc4514_string()}")
     ok = chain[-1].public_bytes(serialization.Encoding.DER) == root.public_bytes(serialization.Encoding.DER)
     for child, parent in zip(chain, chain[1:]):
         ok = ok and verify_cert_sig(child, parent) and valid_now(child)
@@ -301,17 +343,36 @@ def main() -> int:
     ap.add_argument("out", type=Path)
     ap.add_argument("--initdata-toml", type=Path)
     ap.add_argument("--offline", action="store_true", help="use only cached collateral")
+    ap.add_argument("--accept-zero-padding", type=int, default=0, metavar="N",
+                    help="accept exactly N all-zero bytes after the quote signature data "
+                         "(the attestation agent's buffer); default 0")
     a = ap.parse_args()
+    try:
+        return run(a)
+    except (ValueError, KeyError, IndexError, TypeError) as error:
+        # Malformed evidence or collateral: a FAIL with a reason, never a traceback or a PASS.
+        check("evidence-well-formed", False, f"{type(error).__name__}: {error}")
+        a.out.write_text(json.dumps({"verified_at": now_iso(), "verdict": "FAIL", "checks": results},
+                                    indent=1) + "\n")
+        print("VERDICT FAIL (malformed input)")
+        return 1
+
+
+def run(a: argparse.Namespace) -> int:
 
     env = json.loads(a.envelope.read_text())
     raw_quote = base64.b64decode(env["quote"] + "=" * (-len(env["quote"]) % 4))
     quote_sha256 = "sha256:" + hashlib.sha256(raw_quote).hexdigest()
     note("quote-sha256", quote_sha256)
-    q = parse_quote(raw_quote)
+    q = parse_quote(raw_quote, a.accept_zero_padding)
     b = q["body"]
+    canonical_sha256 = "sha256:" + hashlib.sha256(q["canonical"]).hexdigest()
     check("quote-layout", q["key_type"] == 2 and q["tee_type"] == TDX_TEE_TYPE,
           f"version={q['version']} att_key_type={q['key_type']} tee_type={q['tee_type']:#x} "
-          f"trailing_zero_padding={q['zero_padding']}")
+          f"trailing_zero_padding={q['zero_padding']} (accepted: {a.accept_zero_padding})")
+    td_attr = b["td_attributes"]
+    check("td-attributes-not-debug", not td_attr[0] & TD_ATTRIBUTES_DEBUG,
+          f"td_attributes={td_attr.hex()} (DEBUG is bit 0)")
     if env.get("digest"):
         check("envelope-digest", env["digest"].removeprefix("sha256:") == quote_sha256.removeprefix("sha256:"),
               f"envelope digest {env['digest']}")
@@ -319,7 +380,10 @@ def main() -> int:
     # (2) PCK chain to the Intel root
     root_der, _ = fetch(ROOT_CA_URL, a.collateral, a.offline)
     root = x509.load_der_x509_certificate(root_der)
-    note("intel-root-ca", f"sha256 {hashlib.sha256(root_der).hexdigest()} {root.subject.rfc4514_string()}")
+    check("intel-root-ca-pinned", hashlib.sha256(root_der).hexdigest() == INTEL_SGX_ROOT_CA_SHA256
+          and intel_subject(root, CN_ROOT),
+          f"sha256 {hashlib.sha256(root_der).hexdigest()} {root.subject.rfc4514_string()} "
+          f"(pinned {INTEL_SGX_ROOT_CA_SHA256})")
     chain = pem_chain(q["pck_chain_pem"])
     leaf, inter, top = chain[0], chain[1], chain[-1]
     check("pck-chain-length", len(chain) == 3, f"{len(chain)} certificates")
@@ -329,9 +393,10 @@ def main() -> int:
                 and all(valid_now(c) for c in chain))
     check("pck-chain-signatures-and-validity", chain_ok,
           f"leaf={leaf.subject.rfc4514_string()} issuer={inter.subject.rfc4514_string()}")
-    cn = inter.subject.get_attributes_for_oid(x509.NameOID.COMMON_NAME)[0].value
-    pck_ca = {"Intel SGX PCK Platform CA": "platform-ca", "Intel SGX PCK Processor CA": "processor-ca"}.get(cn)
-    check("pck-ca-known", pck_ca is not None, cn)
+    cn = common_name(inter)
+    pck_ca = CN_PCK_CAS.get(cn) if cn and intel_subject(inter, cn) else None
+    check("pck-ca-known", pck_ca is not None, inter.subject.rfc4514_string())
+    check("pck-leaf-subject", intel_subject(leaf, CN_PCK_LEAF), leaf.subject.rfc4514_string())
 
     # (3) CRLs
     root_crl_der, _ = fetch(ROOT_CRL_URL, a.collateral, a.offline)
@@ -344,7 +409,7 @@ def main() -> int:
                                          a.collateral, a.offline)
     pck_crl = x509.load_der_x509_crl(pck_crl_der)
     crl_chain = issuer_chain(pck_crl_headers, "sgx-pck-crl-issuer-chain")
-    verify_intel_chain(crl_chain, root, "pck-crl")
+    verify_intel_chain(crl_chain, root, "pck-crl", signer_der=inter.public_bytes(serialization.Encoding.DER))
     check("pck-crl", pck_crl.is_signature_valid(inter.public_key()) and pck_crl.next_update_utc > now()
           and pck_crl.get_revoked_certificate_by_serial_number(leaf.serial_number) is None,
           f"next_update={pck_crl.next_update_utc.isoformat()} leaf serial {leaf.serial_number:x} not revoked")
@@ -358,8 +423,12 @@ def main() -> int:
           "SHA-256(attest_key || qe_auth_data) || 0^32")
 
     # (5) quote signature
-    attest_pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\x04" + q["attest_key"])
-    check("quote-signature", ecdsa_ok(attest_pub, q["quote_sig"], q["signed"]),
+    try:
+        attest_pub = ec.EllipticCurvePublicKey.from_encoded_point(ec.SECP256R1(), b"\x04" + q["attest_key"])
+    except ValueError as error:
+        attest_pub = None
+        check("attestation-key-valid", False, f"not a P-256 point: {error}")
+    check("quote-signature", attest_pub is not None and ecdsa_ok(attest_pub, q["quote_sig"], q["signed"]),
           "ECDSA-P256 by attestation key over header || TD report body")
 
     # (8) SGX extensions + PIID
@@ -377,7 +446,7 @@ def main() -> int:
     # (6) QE identity
     qe_raw, qe_headers = fetch(f"{PCS}/tdx/certification/v4/qe/identity", a.collateral, a.offline)
     qe_chain = issuer_chain(qe_headers, "sgx-enclave-identity-issuer-chain", "tcb-info-issuer-chain")
-    verify_intel_chain(qe_chain, root, "qe-identity")
+    verify_intel_chain(qe_chain, root, "qe-identity", signer_cn=CN_TCB_SIGNING)
     qe_body, qe_sig = signed_body(qe_raw, "enclaveIdentity")
     check("qe-identity-signature", ecdsa_ok(qe_chain[0].public_key(), qe_sig, qe_body), "Intel TCB signing key")
     ident = json.loads(qe_body)
@@ -399,7 +468,7 @@ def main() -> int:
     # (7) TCB info
     tcb_raw, tcb_headers = fetch(f"{PCS}/tdx/certification/v4/tcb?fmspc={fmspc}", a.collateral, a.offline)
     tcb_chain = issuer_chain(tcb_headers, "tcb-info-issuer-chain", "sgx-tcb-info-issuer-chain")
-    verify_intel_chain(tcb_chain, root, "tcb-info")
+    verify_intel_chain(tcb_chain, root, "tcb-info", signer_cn=CN_TCB_SIGNING)
     tcb_body, tcb_sig = signed_body(tcb_raw, "tcbInfo")
     check("tcb-info-signature", ecdsa_ok(tcb_chain[0].public_key(), tcb_sig, tcb_body), "Intel TCB signing key")
     info = json.loads(tcb_body)
@@ -463,7 +532,7 @@ def main() -> int:
         check("keyset-digest-bound", statement.get("keyset_digest") == digest == (env.get("keyset_digest") or digest),
               f"{digest}; tls_public_keys={[k.get('spki_sha256') for k in keyset.get('tls_public_keys', [])]}")
     else:
-        note("keyset-digest-bound", "envelope carries no keyset")
+        check("keyset-digest-bound", False, "envelope carries no keyset (required: it binds the backend TLS keys)")
 
     # (11) CCEL replay
     log_b64 = env.get("event_log") or ""
@@ -488,6 +557,8 @@ def main() -> int:
         "verified_at": now_iso(),
         "verdict": "FAIL" if failed else "PASS",
         "quote_sha256": quote_sha256,
+        "canonical_quote_sha256": canonical_sha256,
+        "trailing_zero_padding": q["zero_padding"],
         "registers": {k: b[k].hex() for k in ("mrtd", "mrconfigid", "mrowner", "mrownerconfig",
                                               "rtmr0", "rtmr1", "rtmr2", "rtmr3")},
         "tee_tcb_svn": tee_svn.hex(), "mrseam": b["mrseam"].hex(), "td_attributes": b["td_attributes"].hex(),

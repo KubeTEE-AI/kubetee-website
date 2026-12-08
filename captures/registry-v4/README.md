@@ -1,11 +1,14 @@
 # TDX backend registry v4 candidate: captures, test-signed build, signing steps
 
-> **NOT FOR PUBLICATION.** `test-signed/` holds a registry signed with a
-> throwaway local TEST key, not `kubetee-measurements-2026-11-25`. Its
-> `signature.key_id` still reads `kubetee-measurements-2026-11-25` because the
-> builder hardcodes it; the signature verifies only under `test-signed/TEST-KEY.pub.x`
-> and is rejected under the pinned production key. Nothing under `public/` changes
-> in this branch. Publication is Pierre's offline signature, below.
+> **NOT FOR PUBLICATION. Draft: not ready for signature** (independent review of
+> `b8c135e`; the open items are under "Before signing"). `test-signed/` holds a
+> registry signed with a throwaway local TEST key, not `kubetee-measurements-2026-11-25`.
+> The document carries a signed top-level `test_only` marker; its `key_id` still reads
+> `kubetee-measurements-2026-11-25` because the builder hardcodes it. The signature
+> verifies only under `test-signed/TEST-KEY.pub.x` and is rejected under the pinned
+> production key. Nothing under `public/` changes in this branch. **Committing a signed
+> `public/.well-known/tee-measurements-registry.json` to this PR and merging it IS the
+> publication**: `deploy.yml` publishes `main` to https://kubetee.ai on every push.
 
 Plan: `docs/plans/v2-tls-possession/PLAN.md` (root workspace), "Gateway
 attestation batch", remaining order step (1).
@@ -23,21 +26,40 @@ attestation batch", remaining order step (1).
 | `logs/` | capture logs of both runs (17:00Z run by Pierre, 17:06Z run by the worker), key-free |
 | `manifest.json` | input to `tools/make_v4_entries.py`: one object per register set |
 | `entries/` | the v4 record set: 2 new identity records + the 3 v3 records with `status: "retired"` |
-| `test-signed/tee-measurements-registry.v4.TEST-SIGNED.json` | v4 built from `entries/` with the TEST key |
+| `test-signed/tee-measurements-registry.v4.TEST-SIGNED.json` | v4 built from `entries/` with the TEST key by `tools/build_test_signed.py` (production builder functions plus the `test_only` marker) |
 | `test-signed/TEST-KEY.pub.x` | the TEST key's public `x` (base64url). The private key stayed in the worker's scratch directory |
 | `results/compat-table.{json,md}` | the plan's compatibility table, rerun on the real captures |
 | `results/rust-verifier-report.txt` | `kubetee-attestation-verifier` (`main` `a91c52f`) run on the real captures |
-| `tools/` | capture, verification, entry, table, re-verification and Rust harness sources |
+| `results/mutation-tests.txt` | `tools/test_mutations.py` on the Kimi and MiMo captures: 21 tampered inputs, each fails closed |
+| `tools/sign_v4.sh` | Pierre's offline signing run: every check, then the builder |
+| `tools/` | capture, verification, entry, table, re-verification, mutation-test and Rust harness sources |
 
 ## The captures (all three verify; one pod is missing)
 
 Each was taken through the public gateway only: `POST https://llm.kubetee.ai/v1/chat/completions`
 with a fresh `X-KubeTEE-Nonce`; evidence `source: fresh-nonce`. No backend pod was
-contacted. `verify_tdx_capture.py` result for each: **28 PASS, 4 INFO, 0 FAIL**
-(Intel PCK chain to the Intel SGX Root CA `44a0196b…74d3`, root and PCK CRLs, QE
-report signature and attestation-key binding, quote signature, PCS QE identity and
-TDX TCB info, `report_data = SHA-256(statement) || nonce`, keyset digest, CCEL replay
-of RTMR0-3 (23 records, 22 extended), MRCONFIGID = SHA-384(InitData)).
+contacted. `verify_tdx_capture.py` result for each: **34 PASS, 3 INFO, 0 FAIL**:
+
+- quote layout (v4, ECDSA-P256, TDX); TD attributes without DEBUG (`0000001000000000`:
+  only bit 28, SEPT_VE_DISABLE);
+- Intel PCK chain to the Intel SGX Root CA, whose DER sha256 is **pinned** in the tool
+  (`INTEL_SGX_ROOT_CA_SHA256 = 44a0196b…74d3`, not taken from the fetched file); leaf,
+  PCK CA and root subjects as Intel issues them (`O=Intel Corporation`);
+- root and PCK CRLs; the PCK CRL's issuer chain starts with the quote's own PCK CA;
+- QE report signature and attestation-key binding; quote signature (an attestation key
+  that is not a P-256 point is a FAIL, not a crash);
+- PCS QE identity and TDX TCB info, each signed by a two-certificate chain whose leaf is
+  `CN=Intel SGX TCB Signing`;
+- `report_data = SHA-256(statement) || nonce`; keyset digest (an envelope without a keyset
+  fails); CCEL replay of RTMR0-3 (23 records, 22 extended); MRCONFIGID = SHA-384(InitData).
+
+**Padding.** Each quote carries 307 zero bytes after its signature data (5243 bytes served,
+4936 canonical). The verifier refuses trailing bytes unless their exact count is declared
+(`--accept-zero-padding 307`, recorded per capture in `manifest.json`), and any non-zero
+trailing byte. `quote_sha256` stays the digest of the bytes as served, because that is what
+the gateway and the Rust verifier hash; `verification.json` also records
+`canonical_quote_sha256` (without the padding). The 307-byte count is observed on all three
+captures, not derived from attestation-agent source.
 
 | | Kimi K3.1 Pro, lu-b300-40 | Kimi K3.1 Pro, lu-b300-40 | MiMo v2.6 Pro, tx-b200-16 |
 |---|---|---|---|
@@ -74,6 +96,12 @@ means the pro39 row is very likely not in rotation (blocked, removed, or ordered
 other). The worker's read of `GET /v1/model/info` was refused by its permission check and was
 not attempted another way. See "Capture the missing pod" below.
 
+**Where `image_ref` comes from.** Nothing in the quote names the image. `image_ref` in both v4
+records comes from `pods.json` (the pods' `kubectl get pod` read-back: tag, digest and
+`imageID` all `sha256:d0fe5c42…`), not from the evidence. The registers do not pin it either:
+v3's records for different images carry identical registers. So `image_ref` is provenance a
+verifier cannot check against the quote; only the registers and the PIID are attested.
+
 ## Record shape: one record per register set
 
 Kimi on lu-b300-40 today measures exactly the registers v3 recorded for lu-b300-39
@@ -84,7 +112,9 @@ Two active records with the same registers and different `machine_identity` are 
 **one record per register set**, and its `machine_identity.active` lists every PIID of the
 nodes that measure it. `make_v4_entries.py` enforces this: every capture in a record must
 have the primary's registers, or the record is refused (tested with a MiMo capture added to
-the Kimi record: refused).
+the Kimi record: refused). It also recomputes `sha256(quote)` and every register from the raw
+quote in the envelope instead of trusting `verification.json`, and refuses any capture whose
+TCB, QE or TDX module status is not `UpToDate`.
 
 v4 records (`entries/`):
 
@@ -174,11 +204,23 @@ rather than on one historical quote. It belongs in its own verifier PR with test
 quote from a listed PIID passes, an unlisted or revoked PIID fails, a collateral/quote
 mismatch fails.
 
+### Finding A: the shipped CLI cannot pass identity at all
+
+`src/main.rs:292` builds `VerifyInput` with `tdx_collateral: None`, and
+`match_tdx_machine_identity` fails closed without verified collateral. So a user who runs the
+CLI with `--registry` goes from `UNPINNED` on v3 (records without identity) to **FAIL
+`tdx-machine-identity: verified Intel PCK collateral is required (fail-closed)`** on v4, for
+every TDX backend, whatever its quote. (From reading the code at `main` `a91c52f`; the harness
+above calls the library directly with collateral, not the CLI.) The CLI needs a source of
+verified Intel collateral as well as the quote-pin fix before v4 is anything but a regression for
+its users.
+
 **Is v4 worth signing before that change?** Yes for the gateway side: #37 checks the
 identity structure, not the quote digest, and needs v4 before it can deploy at all (table
 above); v4 also arms the floor-4 rollback guard. The records do not change when the verifier
 changes (the `capture` block stays valid provenance), so the verifier fix does not force a
-v5. What v4 does not give before the fix is client-side PIID PASS on live traffic. Wait for
+v5. What v4 does not give before the fix is client-side PIID PASS on live traffic, and with the
+shipped CLI it turns `UNPINNED` into FAIL (finding A). Wait for
 the lu-b300-39 capture first if it is near: adding its PIID later is another revision (v5).
 
 ## Not verified, or refused
@@ -196,36 +238,63 @@ the lu-b300-39 capture first if it is near: adding its PIID later is another rev
 
 ## Capture the missing pod (Pierre, only after the pro39 row serves)
 
-1. Check the pro39 row as admin: `GET https://llm.kubetee.ai/v1/model/info`, find the row whose
-   `litellm_params.api_base` is `https://kimi-k3-1-pro39.eu-lu-luxembourg-133.inference.kubetee.ai:8443/v1`,
-   and see whether it is blocked or missing. Unblocking it is a separate, approved gateway write.
-2. Then capture until a second Kimi PIID answers (every answer is saved; pods are told apart by
-   the PIID in the quote, not by the endpoint):
+1. Check the pro39 row as admin (`GET /v1/model/info` on the gateway): it is the
+   `moonshotai/kimi-k3.1-pro` row created by `nim/scripts/litellm-kimi-k3-1-pro39-model-new.py`
+   in the root workspace, whose `api_base` is the `kimi-k3-1-pro39` host. See whether it is
+   blocked or missing. Unblocking it is a separate, approved gateway write.
+2. Then capture until a second Kimi PIID answers. Every 200 answer with evidence is saved,
+   one directory each; pods are told apart by the PIID in the quote's PCK certificate, never
+   by the endpoint name; account headers are removed:
 
 ```bash
-cd ~/VisualStudioCode/kubetee/worktrees/kubetee-website_registry-v4/captures/registry-v4
-python3 -I tools/capture_backends.py https://llm.kubetee.ai /Users/pamanseau/VisualStudioCode/kubetee/kubetee/.env LITELLM_API_KEY raw-prod --max-attempts 12 "moonshotai/kimi-k3.1-pro=2"
+cd captures/registry-v4
+python3 -I tools/capture_backends.py https://llm.kubetee.ai <dotenv-file> LITELLM_API_KEY raw-prod --max-attempts 12 "moonshotai/kimi-k3.1-pro=2"
 ```
 
-About 1 min per request. It exits 0 once two distinct Kimi PIIDs answered, 1 otherwise (all
-answers are still saved under `raw-prod/`). Then verify the new capture with
-`tools/verify_tdx_capture.py`, add it to the Kimi `captures` in `manifest.json`, and rerun
-`tools/make_v4_entries.py manifest.json ../../entries entries`.
+`<dotenv-file>` is the local file that holds `LITELLM_API_KEY`; the script reads the key in
+process and never prints or saves it. About 1 min per request. It exits 0 once two distinct
+Kimi PIIDs answered, 1 otherwise (all answers are still saved under `raw-prod/`). Then verify
+the new capture with `tools/verify_tdx_capture.py ... --accept-zero-padding 307`, add it to
+the Kimi `captures` in `manifest.json`, rerun `tools/make_v4_entries.py manifest.json
+../../entries entries`, the TEST build, the table and the harness.
+
+## Before signing
+
+The review of `b8c135e` keeps this a draft. Open before a signature:
+
+- finding A and the quote pin (both in `kubetee-attestation-verifier`, a separate lane);
+- lu-b300-39, if it can be captured soon (otherwise its PIID costs a v5).
 
 ## Signing (Pierre, offline)
 
-Run in this worktree (branch `feat/registry-v4-test-signed`), with the Homebrew Python that has
-`cryptography` (see `scripts/PUBLISH-REGISTRY-CHAINED.md`).
-
-**1. Compare before signing.** Re-verify every capture against Intel's current collateral, and
-check that the records you sign are the ones in `entries/`:
+One script runs every check before the key is touched and stops at the first failure. It
+writes the signed file into `public/` and does nothing else: no commit, no push, no
+publication. Run it in a checkout of this branch:
 
 ```bash
-cd ~/VisualStudioCode/kubetee/worktrees/kubetee-website_registry-v4/captures/registry-v4
-python3 -I tools/reverify_captures.py manifest.json "$(mktemp -d)"
+KUBETEE_REGISTRY_VERIFY_X=FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc captures/registry-v4/tools/sign_v4.sh <PR-head-sha> "$HOME/kubetee-signing-keys/kubetee-measurements-2026-11-25.pem"
 ```
 
-Want three `OK` lines, exit 0, with exactly these values:
+`<PR-head-sha>` is the full head commit shown on the PR, the one that was reviewed. In order,
+the script:
+
+0. refuses to run unless `KUBETEE_REGISTRY_VERIFY_X` equals the production public x (the
+   signature self-check is mandatory) and the interpreter has `cryptography`;
+1. checks `HEAD` is exactly `<PR-head-sha>` and the worktree is clean;
+2. regenerates `entries/` from the captures and `diff -r`s it against the committed one;
+3. re-verifies every capture against Intel's current collateral (fresh fetch) and compares
+   verdict, quote digests, PIID, registers, TD attributes and TCB statuses with the
+   committed results;
+4. fetches https://kubetee.ai/.well-known/tee-measurements-registry.json and checks it is
+   version 3 with `transition_hash d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14`
+   and byte-equal to `public/`;
+5. runs the builder (`--entries-dir captures/registry-v4/entries`, `--previous` the live v3)
+   and requires both `registry chain self-check: VERIFIED` and `registry signature
+   self-check: VERIFIED`;
+6. checks the signed records equal the reviewed TEST-signed records, version 4, chained to
+   v3, and no `test_only` member; only then copies it to `public/`.
+
+The values step 3 must show:
 
 | Backend | Quote sha256 | PIID | RTMR0 |
 |---|---|---|---|
@@ -235,31 +304,11 @@ Want three `OK` lines, exit 0, with exactly these values:
 
 And in each new `entries/*-v4.json`: `image_ref` ends `@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f`,
 `initdata.sha384` and `measurements.mrconfigid` are `0484a58e…6e0b`, and `machine_identity.active`
-holds exactly the PIIDs above. The live published registry must still be version 3 with
-`transition_hash d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14`.
+holds exactly the PIIDs above.
 
-**2. Sign** (writes `public/.well-known/tee-measurements-registry.json`; nothing is published
-until the normal site publish step):
-
-```bash
-cd ~/VisualStudioCode/kubetee/worktrees/kubetee-website_registry-v4
-KUBETEE_REGISTRY_VERIFY_X=FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc /opt/homebrew/bin/python3.14 scripts/build-tee-measurements-registry.py --entries-dir captures/registry-v4/entries --previous public/.well-known/tee-measurements-registry.json --signing-key-file "$HOME/kubetee-signing-keys/kubetee-measurements-2026-11-25.pem" --out public/.well-known/tee-measurements-registry.json
-```
-
-Want `chain: linking to previous revision version=3 transition=d1af6b46…`, `registry chain
-self-check: VERIFIED`, `registry signature self-check: VERIFIED`, and 5 records (2 active,
-3 retired).
-
-**3. Check the signed output** carries the same records as the test-signed build (only
-`issued_at`, `chain` hashes and `signature` may differ; a rebuild was checked to give
-identical records):
-
-```bash
-python3 -c 'import json; a=json.load(open("captures/registry-v4/test-signed/tee-measurements-registry.v4.TEST-SIGNED.json")); b=json.load(open("public/.well-known/tee-measurements-registry.json")); assert a["records"]==b["records"]; assert b["version"]==4 and b["chain"]["previous_transition_hash"]=="d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14"; print("records identical, version 4, chained to v3")'
-```
-
-Do not raise `KUBETEE_REGISTRY_MIN_REVISION` in the same step: that is a separate gateway change
-after v4 is served.
+**After the script: committing `public/.well-known/tee-measurements-registry.json` to this PR
+and merging it to `main` IS the publication** (`deploy.yml` deploys every push to `main`). Do
+not raise `KUBETEE_REGISTRY_MIN_REVISION` in the same step.
 
 ## Reproduce
 
@@ -267,4 +316,6 @@ after v4 is served.
 cd captures/registry-v4
 python3 -I tools/reverify_captures.py manifest.json collateral --offline      # committed collateral, no network
 python3 -I tools/make_v4_entries.py manifest.json ../../entries entries     # v3 entries are the repository's entries/
+python3 -I tools/test_mutations.py kimi-k3-1-pro-20261208T170016Z collateral initdata.toml manifest.json
+python3 -I tools/test_mutations.py mimo-v2-6-pro-20261208T170855Z collateral initdata.toml manifest.json
 ```
