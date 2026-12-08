@@ -1,7 +1,7 @@
 ---
 name: kubetee
-description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.9
+description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or Claude Code."
+version: 1.2.1
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -10,7 +10,7 @@ metadata:
   service_hotkey: 5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
   services_document: https://llm.kubetee.ai/gamma/services.json
   api_base_url: https://llm.kubetee.ai/v1
-  tested_with: btcli 11.3.8, Hermes Agent 0.23.6
+  tested_with: btcli 11.3.8, Hermes Agent 0.23.6, Claude Code 2.1.332
 ---
 
 # KubeTEE onboarding
@@ -28,8 +28,8 @@ This skill takes an agent from nothing to a working setup:
 2. create or assign a dedicated Bittensor wallet;
 3. deposit gamma and confirm the credit;
 4. create an `sk-` key for the agent;
-5. configure Hermes (or another agent): provider, MCP tools, KubeTEE skills
-   and a privacy check, and optionally a weekly update;
+5. configure Hermes, Claude Code or another agent: provider, MCP tools,
+   KubeTEE skills and a privacy check (Hermes: optionally a weekly update);
 6. manage keys and top up later.
 
 ## Rules for the agent following this skill
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.9"
+THIS_COPY = "1.2.1"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -156,6 +156,15 @@ fi
 ```
 
 If it prints any `FINDING`, handle them with the user as Step 5 describes.
+
+**Claude Code** (this copy is `~/.claude-kubetee/skills/kubetee/SKILL.md`):
+update this skill, read this file again, then run the two blocks under
+**KubeTEE skills** in the Claude Code section of Step 5. They update the
+installed Hub skills; ask the user before installing any newly offered one:
+
+```bash
+curl --fail -sS https://kubetee.ai/SKILL.md -o "$HOME/.claude-kubetee/skills/kubetee/SKILL.md"
+```
 
 **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
 `npx skills update kubetee`, then read the installed `SKILL.md` again. If it
@@ -911,6 +920,295 @@ overwrites a skill the user edited: it reports it instead. Cron jobs fire only
 while the Hermes gateway runs. If `cron status` says no scheduler serves the
 profile, tell the user, and install the gateway only if they ask. Remove the
 job with `hermes -p "$PROFILE" cron remove kubetee-update`.
+
+### Claude Code
+
+Do all four parts, in this order: the launcher, the MCP tools, the KubeTEE
+skills and the privacy notes. The setup is complete only when each part's
+check passes.
+
+Claude Code gets a separate command, `claude-kubetee`, with its own settings
+directory `~/.claude-kubetee`. It works like a KubeTEE-only Hermes profile:
+it sends every request to KubeTEE, and it does not see the plugins, hooks,
+MCP servers or claude.ai login of the user's normal `claude` setup. Plain
+`claude` is not changed.
+
+Move the key into `~/.config/kubetee` and pick the model from `list-models`
+(chat models only). The block prints the ids; `moonshotai/kimi-k3.1-pro` is
+the default, and the user may pick another id from the list:
+
+```bash
+btcli --network finney service call --netuid 90 list-models -w "$WALLET" -H "$HOTKEY" --json > "$KEYDIR/models.json"
+python3 - "$KEYDIR" <<'EOF'
+import json, os, sys
+keydir = sys.argv[1]
+ids = [m["id"] for m in json.load(open(os.path.join(keydir, "models.json")))["body"]["data"]
+       if m.get("mode") in (None, "chat")]
+if not ids:
+    sys.exit("no models returned")
+default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
+conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+os.makedirs(conf, mode=0o700, exist_ok=True)
+os.chmod(conf, 0o700)
+target = os.path.join(conf, "api-key")
+fd = os.open(target + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+with os.fdopen(fd, "w") as f:
+    f.write(open(os.path.join(keydir, "key")).read().strip() + "\n")
+os.replace(target + ".new", target)
+with open(os.path.join(conf, "model"), "w") as f:
+    f.write(default + "\n")
+print("key stored in", target)
+print("model:", default)
+print("available:", " ".join(ids))
+EOF
+test $? -eq 0 && rm -rf "$KEYDIR"
+```
+
+To use another model, write its id to `~/.config/kubetee/model`
+(`KUBETEE_MODEL=<id> claude-kubetee` picks one for a single run).
+
+Save the launcher. It reads the key and model when it starts, and it never
+prints the key:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+cat > "$HOME/.local/bin/claude-kubetee" <<'EOF'
+#!/bin/sh
+# Claude Code on KubeTEE (https://llm.kubetee.ai), with its own settings in
+# ~/.claude-kubetee. KUBETEE_CONFIDENTIAL=1 also skips hooks, plugins,
+# CLAUDE.md files, MCP servers and telemetry.
+set -eu
+conf="$HOME/.config/kubetee"
+key="$(cat "$conf/api-key")"
+model="${KUBETEE_MODEL:-$(cat "$conf/model")}"
+unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN
+export CLAUDE_CONFIG_DIR="$HOME/.claude-kubetee"
+export ANTHROPIC_BASE_URL=https://llm.kubetee.ai
+export ANTHROPIC_MODEL="$model"
+export ANTHROPIC_DEFAULT_OPUS_MODEL="$model"
+export ANTHROPIC_DEFAULT_SONNET_MODEL="$model"
+export ANTHROPIC_DEFAULT_HAIKU_MODEL="$model"
+export CLAUDE_CODE_SUBAGENT_MODEL="$model"
+export KUBETEE_API_KEY="$key"
+if [ "${KUBETEE_CONFIDENTIAL:-0}" = 1 ]; then
+  export ANTHROPIC_API_KEY="$key"
+  export CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+  exec "${CLAUDE_BIN:-claude}" --bare --strict-mcp-config "$@"
+fi
+export ANTHROPIC_AUTH_TOKEN="$key"
+exec "${CLAUDE_BIN:-claude}" "$@"
+EOF
+chmod 755 "$HOME/.local/bin/claude-kubetee"
+mkdir -p "$HOME/.claude-kubetee"
+command -v claude-kubetee || echo "add ~/.local/bin to PATH"
+```
+
+If the user's `claude` is a wrapper script that sets its own login, set
+`CLAUDE_BIN` in the launcher to the real binary (`claude --version` works on
+both).
+
+Verify with a real call. The reply must be `KubeTEE OK`, and the model list
+must name only KubeTEE model ids:
+
+```bash
+claude-kubetee -p "Reply with exactly: KubeTEE OK" --output-format json < /dev/null | python3 -c '
+import json, sys
+d = json.load(sys.stdin)
+print(d.get("result"))
+print("models:", " ".join(d.get("modelUsage", {})))
+sys.exit(1 if d.get("is_error") else 0)'
+```
+
+If the reply does not arrive, check the credit (Step 3) before changing
+anything else.
+
+**MCP tools.** Add the KubeTEE MCP gateway to the `claude-kubetee` settings
+only. The single quotes keep `${KUBETEE_API_KEY}` as written: Claude Code
+fills it in from the launcher's environment when it connects, so the key is
+never written into the config:
+
+```bash
+claude-kubetee mcp add --transport http --scope user kubetee https://llm.kubetee.ai/mcp \
+  --header 'Authorization: Bearer ${KUBETEE_API_KEY}'
+claude-kubetee mcp list
+```
+
+`mcp list` must show `kubetee: https://llm.kubetee.ai/mcp (HTTP) - ✔ Connected`.
+
+**KubeTEE skills.** Install this skill, then offer the Hub skills. The
+gateway publishes them as a Claude Code plugin marketplace named `litellm`,
+which needs no key. Each catalog entry pins its archive's SHA-256, and Claude
+Code refuses an archive that does not match. First list what is offered:
+
+```bash
+SKILLS="$HOME/.claude-kubetee/skills"
+mkdir -p "$SKILLS/kubetee"
+curl --fail -sS https://kubetee.ai/SKILL.md -o "$SKILLS/kubetee/SKILL.md"
+claude-kubetee plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json < /dev/null > /dev/null
+claude-kubetee plugin marketplace update litellm < /dev/null
+claude-kubetee plugin list --available --json < /dev/null | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)
+ok = lambda i: bool(i) and re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", i)
+for p in d["installed"]:
+    if ok(p.get("id")):
+        print("installed", p["id"], p.get("version"))
+for p in d["available"]:
+    if ok(p.get("pluginId")):
+        print("offered  ", p["pluginId"], p.get("version"), "-", p.get("description", ""))'
+```
+
+Show the user the `offered` skills, say they are published by KubeTEE, and
+ask which to install. Install nothing they did not choose. Then run this
+block with `ids` set to their choice (empty when they chose none). It also
+updates the skills already installed. A plugin can carry more than skills
+(hooks, MCP servers, commands, agents), so after each install or update the
+check keeps a plugin only if it holds nothing but skills: a known set of
+frontmatter keys, `allowed-tools` at most `Read, Glob, Grep`, and no shell
+commands run on load. It uninstalls any other, or any it cannot parse, before
+a session can load it. If it prints `REFUSED BUT STILL INSTALLED` or
+`check failed`, do not start `claude-kubetee`; tell the user:
+
+```bash
+ids="<chosen ids, for example kubetee-model-discovery@litellm>"
+cat > "$HOME/.config/kubetee/kubetee-plugin-check.py" <<'EOF'
+"""Keep only KubeTEE Hub plugins that are plain skills; uninstall the rest.
+
+Anything this script cannot parse with certainty counts as a refusal.
+"""
+import json, os, re, subprocess, sys
+MANIFEST_KEYS = {"name", "version", "description", "author", "homepage",
+                 "keywords", "license", "repository"}
+# Frontmatter keys a Hub skill may use. Everything else (hooks, model,
+# context, agent, ...) is refused, as is any line this parser does not know.
+SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata",
+              "allowed-tools", "permissions"}
+NESTED_OK = {"description", "metadata", "permissions"}
+SAFE_TOOLS = {"Read", "Glob", "Grep"}
+def read_text(path):
+    with open(path, "rb") as f:
+        return f.read().decode("utf-8")
+def skill_problem(path, dirname):
+    lines = read_text(path).split("\n")
+    if lines[0].rstrip("\r") != "---":
+        return "no frontmatter"
+    end = next((i for i in range(1, len(lines)) if lines[i].rstrip("\r") == "---"), None)
+    if end is None:
+        return "unterminated frontmatter"
+    seen, current = set(), None
+    for raw in lines[1:end]:
+        line = raw.rstrip("\r")
+        if not line.strip() or line.lstrip().startswith("#"):
+            continue
+        if line[0] in " \t":
+            if current not in NESTED_OK:
+                return "nested value under " + str(current)
+            continue
+        m = re.fullmatch(r"([a-z][a-z0-9-]*):(?: (.*))?", line)
+        if not m or m.group(1) not in SKILL_KEYS or m.group(1) in seen:
+            return "frontmatter line not allowed: " + line[:60]
+        current = m.group(1)
+        seen.add(current)
+        value = (m.group(2) or "").strip()
+        if current == "allowed-tools":
+            if not re.fullmatch(r"[A-Za-z][A-Za-z, ]*", value):
+                return "allowed-tools is not a plain list of tool names"
+            if set(re.split(r"[,\s]+", value.strip(", "))) - SAFE_TOOLS:
+                return "allowed-tools pre-approves " + value
+        if current == "name" and value != dirname:
+            return "skill name differs from its directory"
+    if "!`" in "\n".join(lines[end + 1:]) or any(l.startswith("`" * 3 + "!") for l in lines[end + 1:]):
+        return "body runs shell commands when loaded"
+    return None
+def problem(root, name):
+    with open(os.path.join(root, ".claude-plugin", "plugin.json"), "rb") as f:
+        m = json.loads(f.read().decode("utf-8"))
+    if not isinstance(m, dict) or set(m) - MANIFEST_KEYS or m.get("name") != name:
+        return "plugin.json declares more than metadata"
+    skills = os.path.join(root, "skills")
+    dirs = sorted(os.listdir(skills))
+    if not dirs:
+        return "no skills"
+    for top, subdirs, files in os.walk(root):
+        for entry in subdirs + files:
+            path = os.path.join(top, entry)
+            rel = os.path.relpath(path, root)
+            parts = rel.split(os.sep)
+            if os.path.islink(path):
+                return "symlink " + rel
+            if entry.lower() == "skill.md" and entry != "SKILL.md":
+                return "odd skill file name " + rel
+            # .in_use is Claude Code's own lock directory, not plugin content.
+            if rel in (".claude-plugin", os.path.join(".claude-plugin", "plugin.json"), "skills") \
+                    or parts[0] == ".in_use":
+                continue
+            if parts[0] != "skills" or (len(parts) == 2 and not os.path.isdir(path)):
+                return "not a skill: " + rel
+    for d in dirs:
+        md = os.path.join(skills, d, "SKILL.md")
+        if not os.path.isfile(md):
+            return "skills/%s has no SKILL.md" % d
+        why = skill_problem(md, d)
+        if why:
+            return "skills/%s: %s" % (d, why)
+    return None
+try:
+    d = json.load(sys.stdin)
+    plugins = d["installed"] if isinstance(d, dict) else d
+    ids = [(p["id"], p["installPath"], p.get("version")) for p in plugins
+           if str(p.get("id", "")).endswith("@litellm")]
+except Exception as e:
+    sys.exit("check failed, could not read the plugin list (%s): do not start "
+             "claude-kubetee; tell the user" % type(e).__name__)
+bad = 0
+for pid, root, version in ids:
+    try:
+        why = problem(root, pid.split("@")[0])
+    except Exception as e:
+        why = "could not be checked (%s)" % type(e).__name__
+    if not why:
+        print("ok", pid, version)
+        continue
+    bad += 1
+    r = subprocess.run(["claude-kubetee", "plugin", "uninstall", pid],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL)
+    if r.returncode == 0:
+        print("refused and uninstalled", pid, "-", why)
+    else:
+        print("REFUSED BUT STILL INSTALLED", pid, "-", why,
+              "- do not start claude-kubetee; tell the user")
+sys.exit(1 if bad else 0)
+EOF
+installed="$(claude-kubetee plugin list --json < /dev/null | python3 -c '
+import json, re, sys
+d = json.load(sys.stdin)
+d = d["installed"] if isinstance(d, dict) else d
+print(" ".join(p["id"] for p in d if re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}@litellm", p.get("id") or "")))')"
+fail=0
+for p in $ids $installed; do
+  case "$p" in *@litellm) ;; *) echo "skipped $p (not from the KubeTEE marketplace)"; continue ;; esac
+  claude-kubetee plugin install "$p" < /dev/null && claude-kubetee plugin update "$p" < /dev/null || fail=1
+done
+claude-kubetee plugin list --json < /dev/null | python3 "$HOME/.config/kubetee/kubetee-plugin-check.py" || fail=1
+test "$fail" -eq 0
+```
+
+Tell the user which skills were installed, and any the check refused. They
+load in new `claude-kubetee` sessions as `<name>:<name>`; `/skills` lists
+them. A skill the Hub stops offering stays installed until the user runs
+`claude-kubetee plugin uninstall <name>@litellm`.
+
+**Privacy notes.** Tell the user, in plain words:
+
+- `claude-kubetee` does not load the plugins, hooks, MCP servers or login of
+  their normal `claude` setup. Whatever they add to `~/.claude-kubetee` later
+  (a plugin, a hook, another MCP server) can send content outside KubeTEE.
+- A project's own `.claude/settings.json` hooks and `CLAUDE.md` files still
+  apply in that project. For sensitive work, run
+  `KUBETEE_CONFIDENTIAL=1 claude-kubetee`: it skips hooks, plugins, `CLAUDE.md`
+  files, MCP servers and Claude Code's telemetry and error reports.
+- Remote Control and Claude Code on the web do not work with `claude-kubetee`:
+  both need a claude.ai login and Anthropic's API.
 
 ### Other agents
 

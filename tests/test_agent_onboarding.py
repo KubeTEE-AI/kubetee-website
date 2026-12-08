@@ -287,6 +287,45 @@ class OnboardingSkillTest(unittest.TestCase):
         # Hub skills must leave this skill's directory before Hermes will update it.
         self.assertLess(script.index("kubetee-hub-sync.py"), script.index("hermes skills update kubetee"))
 
+    def test_claude_code_setup_is_isolated_and_keeps_the_key_out_of_config(self):
+        section = self.doc.split("### Claude Code\n", 1)[1].split("### Other agents", 1)[0]
+        launcher = next(b for b in self.blocks if "claude-kubetee\" <<'EOF'" in b)
+        self.assertIn("unset CLAUDE_CODE_OAUTH_TOKEN ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN", launcher)
+        self.assertIn('export CLAUDE_CONFIG_DIR="$HOME/.claude-kubetee"', launcher)
+        self.assertIn("export ANTHROPIC_BASE_URL=https://llm.kubetee.ai\n", launcher)
+        self.assertIn("--bare --strict-mcp-config", launcher)
+        self.assertNotRegex(launcher, r"(echo|printf)[^\n]*\$key")
+        store = next(b for b in self.blocks if '"api-key"' in b and "0o600" in b)
+        self.assertIn('m.get("mode") in (None, "chat")', store)
+        self.assertNotRegex(store, r"print\([^)]*\bkey\)")
+        mcp = next(b for b in self.blocks if "claude-kubetee mcp add" in b)
+        self.assertIn("--header 'Authorization: Bearer ${KUBETEE_API_KEY}'", mcp)
+        self.assertIn("claude-kubetee mcp list", mcp)
+        offer = next(b for b in self.blocks if "claude-kubetee plugin marketplace add" in b)
+        self.assertIn("plugin marketplace add https://llm.kubetee.ai/claude-code/marketplace.json", offer)
+        self.assertIn("plugin marketplace update litellm", offer)
+        # Listing only: nothing is installed before the user chooses.
+        self.assertNotIn("plugin install", offer)
+        self.assertIn("ask which to install. Install nothing they did not choose", section)
+        install = next(b for b in self.blocks if "kubetee-plugin-check.py\" <<'EOF'" in b)
+        self.assertIn('ids="<chosen ids', install)
+        for needle in ('SAFE_TOOLS = {"Read", "Glob", "Grep"}', "MANIFEST_KEYS", "os.path.islink",
+                       'SKILL_KEYS = {', '"!`"', 'could not be checked', 'REFUSED BUT STILL INSTALLED',
+                       '"plugin", "uninstall"', 'not a skill: '):
+            self.assertIn(needle, install)
+        # The check runs after every install and update, and its failure fails the block.
+        self.assertLess(install.index("plugin update"), install.index('python3 "$HOME/.config/kubetee/kubetee-plugin-check.py"'))
+        self.assertIn("kubetee-plugin-check.py\" || fail=1", install)
+        for block in (offer, install):
+            self.assertIn(r'[a-z0-9][a-z0-9-]{0,63}@litellm', block)
+            # Every claude-kubetee call reads /dev/null, so none eats a loop's input.
+            for line in block.splitlines():
+                if line.lstrip().startswith("claude-kubetee") or "$(claude-kubetee" in line:
+                    self.assertIn("< /dev/null", line)
+        self.assertNotIn("kubetee-hub-sync.py", section)
+        self.assertIn("Remote Control", section)
+        self.assertIn("KUBETEE_CONFIDENTIAL=1 claude-kubetee", section)
+
     def test_no_command_stored_in_a_variable(self):
         for block in self.blocks:
             self.assertNotRegex(block, r'(?m)^[A-Z]+="(btcli|hermes) ')
