@@ -624,10 +624,11 @@ Its public catalog (`https://llm.kubetee.ai/public/skill_hub`) lists each
 published skill with a download URL under
 `https://llm.kubetee.ai/claude-code/plugins/` and the archive's SHA-256.
 Neither needs a key. Every profile therefore gets the same skills: all those
-the catalog marks enabled, whatever its `sk-` key may use, and the sync works
+the catalog marks enabled and whose security scan passed
+(`security_scan_passed: true`), whatever its `sk-` key may use, and the sync works
 for keys limited to some routes too. This block saves a sync script in the
 profile's `scripts/` directory and runs it. The script reads the catalog,
-downloads each enabled skill, checks its SHA-256 against the digest the
+downloads each enabled, scanned skill, checks its SHA-256 against the digest the
 catalog states, and installs the skill's own directory from the archive into
 the profile's `skills/kubetee-hub/` directory (not `skills/kubetee/`: that is
 this skill's own directory, which `hermes skills update` replaces whole). It
@@ -683,7 +684,8 @@ if (not isinstance(plugins, list) or catalog.get("count") != len(plugins)
     sys.exit("the Hub catalog is incomplete")
 if not plugins:
     sys.exit("the Hub lists no skills")
-skills = [p for p in plugins if p.get("enabled") is True]
+skills = [p for p in plugins
+          if p.get("enabled") is True and p.get("security_scan_passed") is True]
 os.makedirs(dest, exist_ok=True)
 listed = set()
 for skill in skills:
@@ -750,7 +752,8 @@ changes nothing prints nothing. Every installed name must appear in
 `hermes -p "$PROFILE" skills list`. Tell the user which skills were installed. Run the
 script again to update them (Step 0 and the weekly update below do). It
 removes only skills it installed itself, once the Hub stops offering them or
-marks them disabled (`enabled: false`). Skills an older version of this skill
+marks them disabled (`enabled: false`) or not scanned
+(`security_scan_passed` not `true`). Skills an older version of this skill
 put in `skills/kubetee/` are moved to `skills/kubetee-hub/`; the old copy is
 deleted only once the new one is installed.
 Restart any running Hermes session of this profile so it loads the MCP tools
