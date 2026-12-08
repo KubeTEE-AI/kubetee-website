@@ -408,11 +408,11 @@ class HubSyncScriptTest(unittest.TestCase):
         files.update(extra or {})
         return self.plugin(files)
 
-    def entry(self, name, data, enabled=True):
+    def entry(self, name, data, enabled=True, scanned=True):
         digest = hashlib.sha256(data).hexdigest()
         url = "https://llm.kubetee.ai/claude-code/plugins/%s/archive/%s.zip" % (name, digest)
         self.routes[url] = {"body": data.hex()}
-        return {"name": name, "version": "0.1.0", "enabled": enabled,
+        return {"name": name, "version": "0.1.0", "enabled": enabled, "security_scan_passed": scanned,
                 "source": {"source": "archive", "url": url, "sha256": digest}}
 
     def catalog(self, entries, count=None):
@@ -598,6 +598,21 @@ class HubSyncScriptTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("removed %s" % self.NAME, result.stdout)
         self.assertFalse((self.hub / self.NAME).exists())
+
+    def test_unscanned_skills_are_not_installed_and_are_removed(self):
+        self.publish(self.NAME)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        for scanned in (False, None, "true"):
+            with self.subTest(scanned=scanned):
+                self.routes.clear()
+                self.catalog([self.entry(self.NAME, self.good(), scanned=scanned),
+                              self.entry("kubetee-gateway-quickstart", self.good("kubetee-gateway-quickstart"),
+                                         scanned=scanned)])
+                result, seen = self.run_sync()
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertFalse((self.hub / self.NAME).exists())
+                self.assertFalse((self.hub / "kubetee-gateway-quickstart").exists())
+                self.assertEqual([r["url"] for r in seen], [self.CATALOG])
 
     def test_removes_only_its_own_skills_the_hub_drops(self):
         self.publish(self.NAME, "kubetee-gateway-quickstart")
