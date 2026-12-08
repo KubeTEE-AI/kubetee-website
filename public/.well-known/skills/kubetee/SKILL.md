@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes setup."
-version: 1.1.8
+version: 1.1.9
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.1.8"
+THIS_COPY = "1.1.9"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -619,32 +619,30 @@ installs them.
 
 ### KubeTEE skills (Hermes)
 
-KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub
-(`https://llm.kubetee.ai/skill-hub/skills`). The Hub needs the `sk-` key, so
-`hermes skills install` cannot fetch from it. This block saves a sync script
-in the profile's `scripts/` directory and runs it. The script lists the skills
-the key may use, downloads each one, checks its SHA-256 against the digest the
-Hub states, and installs it into the profile's `skills/kubetee-hub/` directory (not
-`skills/kubetee/`: that is this skill's own directory, which `hermes skills
-update` replaces whole). It
-reads the key from the profile's `.env` and prints only names, versions and
-digests:
+KubeTEE publishes Agent Skills for its customers on the gateway's Skills Hub.
+Its public catalog (`https://llm.kubetee.ai/public/skill_hub`) lists each
+published skill with a download URL under
+`https://llm.kubetee.ai/claude-code/plugins/` and the archive's SHA-256.
+Neither needs a key, so the sync works the same for every `sk-` key, including
+keys limited to some routes. This block saves a sync script in the profile's
+`scripts/` directory and runs it. The script reads the catalog, downloads each
+skill, checks its SHA-256 against the digest the catalog states, and installs
+the skill's own directory from the archive into the profile's
+`skills/kubetee-hub/` directory (not `skills/kubetee/`: that is this skill's
+own directory, which `hermes skills update` replaces whole). It sends no key
+and prints only names, versions and digests:
 
 ```bash
 ENV_FILE="$(hermes -p "$PROFILE" config env-path)"
 HOME_DIR="$(dirname "$ENV_FILE")"
 mkdir -p "$HOME_DIR/scripts"
 cat > "$HOME_DIR/scripts/kubetee-hub-sync.py" <<'EOF'
-"""Install or update the KubeTEE Hub skills this Hermes profile's key may use."""
+"""Install or update the KubeTEE Hub skills from the gateway's public catalog."""
 import hashlib, io, json, os, re, shutil, sys, zipfile
 import urllib.error, urllib.request
 home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-env = os.path.join(home, ".env")
-key = next((l.split("=", 1)[1].strip() for l in open(env)
-            if l.startswith("KUBETEE_API_KEY=")), "")
-if not key.startswith("sk-"):
-    sys.exit("no KUBETEE_API_KEY in " + env)
-HUB = "https://llm.kubetee.ai/skill-hub/skills"
+CATALOG = "https://llm.kubetee.ai/public/skill_hub"
+ARCHIVES = "https://llm.kubetee.ai/claude-code/plugins/"
 dest = os.path.join(home, "skills", "kubetee-hub")
 legacy = os.path.join(home, "skills", "kubetee")
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -652,19 +650,17 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 opener = urllib.request.build_opener(NoRedirect)
 def get(url):
-    req = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
     try:
-        with opener.open(req, timeout=60) as r:
-            return r.read(64 * 1024 * 1024), r.headers.get("ETag", "").strip('"')
+        with opener.open(urllib.request.Request(url), timeout=60) as r:
+            return r.read(64 * 1024 * 1024)
     except urllib.error.HTTPError as e:
         sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
-skills, offset = [], 0
-while offset is not None:
-    page = json.loads(get(HUB + "?limit=100&offset=%d" % offset)[0])
-    skills += page["skills"]
-    offset = page.get("next_offset")
+catalog = json.loads(get(CATALOG))
+if catalog.get("count") != len(catalog["plugins"]):
+    sys.exit("the Hub catalog is incomplete")
+skills = [p for p in catalog["plugins"] if p.get("enabled") is True]
 if not skills:
-    sys.exit("the Hub lists no skills for this key")
+    sys.exit("the Hub lists no skills")
 os.makedirs(dest, exist_ok=True)
 listed = set()
 for skill in skills:
@@ -672,9 +668,15 @@ for skill in skills:
     if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
         sys.exit("refused skill name: %r" % name)
     listed.add(name)
-    data, etag = get(HUB + "/" + name + "/archive")
+    source = skill.get("source") or {}
+    want = source.get("sha256", "")
+    url = ARCHIVES + name + "/archive/" + want + ".zip"
+    if (source.get("source") != "archive" or source.get("url") != url
+            or not re.fullmatch(r"[0-9a-f]{64}", want)):
+        sys.exit("%s: refused catalog entry, nothing installed for it" % name)
+    data = get(url)
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
-    if etag != digest:
+    if digest != "sha256:" + want:
         sys.exit("%s: digest mismatch, nothing installed for it" % name)
     old_copy = os.path.join(legacy, name)
     if os.path.isfile(os.path.join(old_copy, "SKILL.md")):
@@ -688,13 +690,18 @@ for skill in skills:
     archive = zipfile.ZipFile(io.BytesIO(data))
     members = [m for m in archive.infolist() if not m.is_dir()]
     names = [m.filename for m in members]
-    if "SKILL.md" not in names or any(
-            n.startswith("/") or "\\" in n or ".." in n.split("/") for n in names):
+    prefix = "skills/" + name + "/"
+    if prefix + "SKILL.md" not in names or any(
+            n.startswith("/") or "\\" in n or ".." in n.split("/")
+            or not (n == ".claude-plugin/plugin.json" or n.startswith(prefix))
+            for n in names):
         sys.exit("%s: unsafe or incomplete archive" % name)
     tmp = os.path.join(dest, "." + name + ".new")
     shutil.rmtree(tmp, ignore_errors=True)
     for m in members:
-        path = os.path.join(tmp, *m.filename.split("/"))
+        if not m.filename.startswith(prefix):
+            continue
+        path = os.path.join(tmp, *m.filename[len(prefix):].split("/"))
         os.makedirs(os.path.dirname(path), exist_ok=True)
         with open(path, "wb") as f:
             f.write(archive.read(m))
