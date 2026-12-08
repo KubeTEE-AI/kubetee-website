@@ -1,0 +1,9 @@
+# Test-suite dependencies, pinned to the newest stable releases (PyPI, 2026-12-08).
+# Regenerate the locked file after a change:
+#   uv pip compile requirements-test.in --generate-hashes --python-version 3.15 \
+#     --python-platform x86_64-unknown-linux-gnu -o requirements-test.txt
+cbor2==6.3.0
+cryptography==51.0.1
+jsonschema==4.26.0
+pytest==9.2.0
+pyyaml==6.0.4
