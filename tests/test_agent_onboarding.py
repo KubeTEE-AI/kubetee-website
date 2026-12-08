@@ -1,11 +1,14 @@
 """Guard the public agent onboarding: llms.txt map + SKILL.md procedure."""
 
 import hashlib
+import io
 import json
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "public"
@@ -52,7 +55,9 @@ class LlmsTxtTest(unittest.TestCase):
 
     def test_names_the_mcp_gateway_and_the_skills_hub(self):
         self.assertIn("https://llm.kubetee.ai/mcp", self.doc)
-        self.assertIn("https://llm.kubetee.ai/skill-hub/skills", self.doc)
+        self.assertIn("https://llm.kubetee.ai/public/skill_hub", self.doc)
+        # The keyed Hub API answers 403 to route-limited keys; the public catalog does not.
+        self.assertNotIn("/skill-hub/skills", self.doc)
 
     def test_no_route_is_limited_to_one_model_family(self):
         self.assertNotIn("currently the `moonshotai/*`", self.doc)
@@ -157,16 +162,18 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("### KubeTEE skills (Hermes)", hermes)
         self.assertNotRegex(hermes, r"hermes[^\n]*--force")
 
-    def test_hub_skills_install_is_authenticated_and_digest_checked(self):
-        block = next(b for b in self.blocks if "skill-hub/skills" in b and "python3" in b)
+    def test_hub_skills_install_uses_the_public_catalog_and_is_digest_checked(self):
+        block = next(b for b in self.blocks if "kubetee-hub-sync.py\" <<'EOF'" in b)
         self.assertIn('ENV_FILE="$(hermes -p "$PROFILE" config env-path)"', block)
-        self.assertIn('"Authorization": "Bearer " + key', block)
-        self.assertIn("KUBETEE_API_KEY=", block)
-        self.assertIn('headers.get("ETag"', block)
+        self.assertIn('CATALOG = "https://llm.kubetee.ai/public/skill_hub"', block)
+        self.assertIn('ARCHIVES = "https://llm.kubetee.ai/claude-code/plugins/"', block)
+        # Public paths only: the script sends no key, so a route-limited key cannot break it.
+        self.assertNotIn("Authorization", block)
+        self.assertNotIn("KUBETEE_API_KEY", block)
+        self.assertNotIn("/skill-hub/", self.doc)
         self.assertIn("hashlib.sha256", block)
         self.assertIn('"skills", "kubetee-hub"', block)
         self.assertIn("redirect_request", block)
-        self.assertNotRegex(block, r"print\([^)]*\bkey\b")
         self.assertNotIn("extractall", block)
         self.assertIn('hermes -p "$PROFILE" skills list', self.doc)
 
@@ -331,6 +338,272 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("btcli service show --netuid 90 --network finney", self.doc)
         self.assertIn("document  https://llm.kubetee.ai/gamma/services.json", self.doc)
         self.assertIn("publisher  the subnet owner", self.doc)
+
+
+FAKE_GATEWAY = r'''
+import email.message, io, json, runpy, sys, urllib.error, urllib.request, urllib.response
+routes = json.load(open(sys.argv[1]))
+seen = []
+def https_open(self, req):
+    seen.append({"url": req.full_url, "headers": dict(req.header_items())})
+    route = routes.get(req.full_url, {"status": 404})
+    if route.get("unreachable"):
+        raise urllib.error.URLError("connection refused")
+    headers = email.message.Message()
+    for name, value in route.get("headers", {}).items():
+        headers[name] = value
+    response = urllib.response.addinfourl(
+        io.BytesIO(bytes.fromhex(route.get("body", ""))), headers, req.full_url, route.get("status", 200))
+    response.msg = "fake"
+    return response
+# Only the transport is replaced: the script's own opener, NoRedirect included, handles every answer.
+urllib.request.HTTPSHandler.https_open = https_open
+try:
+    runpy.run_path(sys.argv[2], run_name="__main__")
+finally:
+    with open(sys.argv[3], "w") as f:
+        json.dump(seen, f)
+'''
+
+
+class HubSyncScriptTest(unittest.TestCase):
+    """Run the Hub sync script from SKILL.md against a fake gateway, without network."""
+
+    CATALOG = "https://llm.kubetee.ai/public/skill_hub"
+    NAME = "kubetee-model-discovery"
+
+    @classmethod
+    def setUpClass(cls):
+        doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        match = re.search(r"kubetee-hub-sync.py\" <<'EOF'\n(.*?)\nEOF\n", doc, flags=re.DOTALL)
+        assert match is not None
+        cls.script = match.group(1) + "\n"
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.home = Path(self.tmp.name)
+        (self.home / "scripts").mkdir()
+        (self.home / "scripts" / "kubetee-hub-sync.py").write_text(self.script, encoding="utf-8")
+        self.hub = self.home / "skills" / "kubetee-hub"
+        self.routes = {}
+
+    def tearDown(self):
+        self.tmp.cleanup()
+
+    @staticmethod
+    def plugin(files):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for path, body in files.items():
+                archive.writestr(path, body)
+        return buf.getvalue()
+
+    def good(self, name=NAME, extra=None):
+        files = {
+            ".claude-plugin/plugin.json": '{"name": "%s"}' % name,
+            "skills/%s/SKILL.md" % name: "---\nname: %s\n---\n" % name,
+            "skills/%s/scripts/tool.py" % name: "print(1)\n",
+        }
+        files.update(extra or {})
+        return self.plugin(files)
+
+    def entry(self, name, data, enabled=True):
+        digest = hashlib.sha256(data).hexdigest()
+        url = "https://llm.kubetee.ai/claude-code/plugins/%s/archive/%s.zip" % (name, digest)
+        self.routes[url] = {"body": data.hex()}
+        return {"name": name, "version": "0.1.0", "enabled": enabled,
+                "source": {"source": "archive", "url": url, "sha256": digest}}
+
+    def catalog(self, entries, count=None):
+        body = {"plugins": entries, "count": len(entries) if count is None else count}
+        self.routes[self.CATALOG] = {"body": json.dumps(body).encode().hex()}
+
+    def publish(self, *names, disabled=()):
+        self.catalog([self.entry(n, self.good(n)) for n in names]
+                     + [self.entry(n, self.good(n), enabled=False) for n in disabled])
+
+    def run_sync(self):
+        routes = self.home / "routes.json"
+        routes.write_text(json.dumps(self.routes))
+        log = self.home / "requests.json"
+        result = subprocess.run(
+            [sys.executable, "-I", "-c", FAKE_GATEWAY, str(routes),
+             str(self.home / "scripts" / "kubetee-hub-sync.py"), str(log)],
+            capture_output=True, text=True)
+        return result, json.loads(log.read_text())
+
+    def assertRefused(self, result, message):
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(message, result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+
+    def test_installs_the_skill_directory_without_a_key(self):
+        self.publish(self.NAME)
+        result, seen = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        skill = self.hub / self.NAME
+        self.assertTrue((skill / "SKILL.md").is_file())
+        self.assertTrue((skill / "scripts" / "tool.py").is_file())
+        self.assertFalse((skill / ".claude-plugin").exists())
+        self.assertTrue((skill / ".hub-digest").read_text().startswith("sha256:"))
+        self.assertIn("installed %s 0.1.0 sha256:" % self.NAME, result.stdout)
+        self.assertEqual(seen[0]["url"], self.CATALOG)
+        for request in seen:
+            self.assertNotIn("Authorization", request["headers"])
+        # A second run with nothing new changes nothing and prints nothing.
+        again, _ = self.run_sync()
+        self.assertEqual((again.returncode, again.stdout), (0, ""))
+
+    def test_a_digest_mismatch_installs_nothing(self):
+        entry = self.entry(self.NAME, self.good())
+        self.routes[entry["source"]["url"]] = {"body": (self.good() + b"tampered").hex()}
+        self.catalog([entry])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "digest mismatch")
+        self.assertFalse((self.hub / self.NAME).exists())
+
+    def test_refuses_archives_with_other_or_unsafe_members(self):
+        n = self.NAME
+        cases = {
+            # Outside the skill's own directory: the allowlist refuses these.
+            "hooks/hooks.json", "skills/other/SKILL.md", ".mcp.json",
+            # Inside it, so only the path checks refuse these.
+            "skills/%s/../../evil" % n, "skills/%s/a\\b" % n, "skills/%s/C:/x" % n,
+        }
+        for extra in sorted(cases):
+            with self.subTest(extra=extra):
+                self.routes.clear()
+                self.catalog([self.entry(n, self.good(extra={extra: "x"}))])
+                result, _ = self.run_sync()
+                self.assertRefused(result, "unsafe or incomplete archive")
+                self.assertFalse((self.hub / n).exists())
+                self.assertFalse((self.home / "evil").exists())
+
+    def test_refuses_an_archive_that_expands_past_64_mib(self):
+        self.catalog([self.entry(self.NAME, self.good(extra={
+            "skills/%s/big.bin" % self.NAME: b"\0" * (64 * 1024 * 1024 + 1)}))])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "unsafe or incomplete archive")
+        self.assertFalse((self.hub / self.NAME).exists())
+
+    def test_refuses_bad_skill_names(self):
+        for name in ("../x", "a/b", "Upper", "-x", 5, None):
+            with self.subTest(name=name):
+                self.routes.clear()
+                entry = self.entry(str(name), self.good(str(name)))
+                entry["name"] = name
+                self.catalog([entry])
+                result, seen = self.run_sync()
+                self.assertRefused(result, "refused skill name")
+                self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_refuses_malformed_catalog_entries_before_downloading(self):
+        def bad_digest(e):
+            e["source"]["sha256"] = e["source"]["sha256"].upper()
+            e["source"]["url"] = e["source"]["url"].rsplit("/", 1)[0] + "/" + e["source"]["sha256"] + ".zip"
+            self.routes[e["source"]["url"]] = {"body": self.good().hex()}
+        mutations = {
+            "uppercase digest": bad_digest,
+            "null digest": lambda e: e["source"].update(sha256=None),
+            "no source": lambda e: e.pop("source"),
+            "not an archive": lambda e: e["source"].update(source="github"),
+            "url off the public path": lambda e: e["source"].update(
+                url="https://example.com/" + e["source"]["sha256"] + ".zip"),
+        }
+        for label, mutate in mutations.items():
+            with self.subTest(label):
+                self.routes.clear()
+                entry = self.entry(self.NAME, self.good())
+                mutate(entry)
+                self.catalog([entry])
+                result, seen = self.run_sync()
+                self.assertRefused(result, "refused catalog entry")
+                self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_refuses_a_malformed_catalog(self):
+        bodies = {
+            "the Hub catalog is incomplete": [json.dumps({"plugins": [], "count": 1}),
+                                              json.dumps({"plugins": ["x"], "count": 1}),
+                                              json.dumps([])],
+            "the Hub catalog is not JSON": ["<html>"],
+            "the Hub lists no skills": [json.dumps({"plugins": [], "count": 0})],
+        }
+        for message, variants in bodies.items():
+            for body in variants:
+                with self.subTest(body=body):
+                    self.routes = {self.CATALOG: {"body": body.encode().hex()}}
+                    result, _ = self.run_sync()
+                    self.assertRefused(result, message)
+
+    def test_disabled_skills_are_not_installed_and_are_removed(self):
+        self.publish(self.NAME, disabled=("kubetee-gateway-quickstart",))
+        result, seen = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse((self.hub / "kubetee-gateway-quickstart").exists())
+        self.assertNotIn("kubetee-gateway-quickstart", "".join(r["url"] for r in seen))
+        self.routes.clear()
+        self.publish(disabled=(self.NAME,))
+        result, _ = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("removed %s" % self.NAME, result.stdout)
+        self.assertFalse((self.hub / self.NAME).exists())
+
+    def test_removes_only_its_own_skills_the_hub_drops(self):
+        self.publish(self.NAME, "kubetee-gateway-quickstart")
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        mine = self.hub / "my-own-skill"
+        mine.mkdir()
+        (mine / "SKILL.md").write_text("---\nname: my-own-skill\n---\n")
+        self.routes.clear()
+        self.publish(self.NAME)
+        result, _ = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "removed kubetee-gateway-quickstart (no longer offered by the Hub)\n")
+        self.assertFalse((self.hub / "kubetee-gateway-quickstart").exists())
+        self.assertTrue((mine / "SKILL.md").is_file())
+        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
+
+    def legacy_copy(self):
+        old = self.home / "skills" / "kubetee" / self.NAME
+        old.mkdir(parents=True)
+        (old / "SKILL.md").write_text("old copy\n")
+        return old
+
+    def test_moves_a_legacy_copy_once_the_new_one_is_installed(self):
+        old = self.legacy_copy()
+        self.publish(self.NAME)
+        result, _ = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("moved %s to skills/kubetee-hub/" % self.NAME, result.stdout)
+        self.assertFalse(old.exists())
+        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
+        # A legacy copy next to an up-to-date install is removed too.
+        old = self.legacy_copy()
+        result, _ = self.run_sync()
+        self.assertEqual(result.stdout, "moved %s to skills/kubetee-hub/\n" % self.NAME)
+        self.assertFalse(old.exists())
+
+    def test_keeps_the_legacy_copy_when_the_archive_is_refused(self):
+        old = self.legacy_copy()
+        self.catalog([self.entry(self.NAME, self.good(extra={".mcp.json": "{}"}))])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "unsafe or incomplete archive")
+        self.assertNotIn("moved", result.stdout)
+        self.assertTrue((old / "SKILL.md").is_file())
+
+    def test_does_not_follow_redirects(self):
+        self.publish(self.NAME)
+        elsewhere = "https://llm.kubetee.ai/elsewhere"
+        self.routes[elsewhere] = self.routes[self.CATALOG]
+        self.routes[self.CATALOG] = {"status": 302, "headers": {"Location": elsewhere}}
+        result, seen = self.run_sync()
+        self.assertRefused(result, "the Hub answered HTTP 302")
+        self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_reports_an_unreachable_hub_cleanly(self):
+        self.routes[self.CATALOG] = {"unreachable": True}
+        result, _ = self.run_sync()
+        self.assertRefused(result, "cannot reach the Hub")
 
 
 class SkillIndexTest(unittest.TestCase):

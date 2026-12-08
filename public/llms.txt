@@ -28,7 +28,7 @@ does not go stale.
 - OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
 - Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed chat model)
 - MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; MCP `tools/list` shows the current tools)
-- Skills Hub: https://llm.kubetee.ai/skill-hub/skills (same `sk-` key; Agent Skills for customers, installed by the onboarding skill)
+- Skills Hub: https://llm.kubetee.ai/public/skill_hub (public catalog, no key; Agent Skills for customers with a download URL and SHA-256 each, installed by the onboarding skill)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json
 - API schema: https://llm.kubetee.ai/gamma/openapi.json
 - Balance (hotkey-signed): https://llm.kubetee.ai/gamma/balance
