@@ -1,0 +1,27 @@
+v3 signature (production key): Ok(())
+v4 signature (test key): Ok(())
+v4 signature (production key, expected Err): false
+history [v3, v4] floor None: Ok(4)
+history [v4] floor None: Ok(4)
+history [v3] floor None: Ok(3)
+history [v3, v4] floor Some(2): Ok(4)
+history [v4] floor Some(2): Ok(4)
+history [v3] floor Some(2): Ok(3)
+history [v3, v4] floor Some(3): Ok(4)
+history [v4] floor Some(3): Ok(4)
+history [v3] floor Some(3): Ok(3)
+history [v3, v4] floor Some(4): Err(Rejected("anti-rollback: served revision 3 is below the verifier's accepted floor 4"))
+history [v4] floor Some(4): Ok(4)
+history [v3] floor Some(4): Err(Rejected("anti-rollback: served revision 3 is below the verifier's accepted floor 4"))
+history [v3, v4] floor Some(5): Err(Rejected("anti-rollback: served revision 3 is below the verifier's accepted floor 5"))
+history [v4] floor Some(5): Err(Rejected("anti-rollback: served revision 4 is below the verifier's accepted floor 5"))
+history [v3] floor Some(5): Err(Rejected("anti-rollback: served revision 3 is below the verifier's accepted floor 5"))
+[kimi-lu-b300-40-170016Z] v4 registry-match PASS kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4
+[kimi-lu-b300-40-170016Z] v4 PASS tdx-machine-identity a41586c446ffbdf5b41e1b8781292405
+[kimi-lu-b300-40-170016Z] v4 record + mimo-tx-b200-16-170855Z collateral (expected FAIL): FAIL tdx-machine-identity registry rejected: tdx-machine-identity: capture.quote_sha256 does not match verified collateral
+[kimi-lu-b300-40-170016Z] v3 registry-match PASS kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d -> NOT-PASS tdx-machine-identity Unpinned
+[mimo-tx-b200-16-170855Z] v4 registry-match PASS mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4
+[mimo-tx-b200-16-170855Z] v4 PASS tdx-machine-identity c726a6afbdb596aa189a1bad948b2d33
+[mimo-tx-b200-16-170855Z] v4 record + kimi-lu-b300-40-170016Z collateral (expected FAIL): FAIL tdx-machine-identity registry rejected: tdx-machine-identity: capture.quote_sha256 does not match verified collateral
+[mimo-tx-b200-16-170855Z] v3 registry-match PASS mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac -> NOT-PASS tdx-machine-identity Unpinned
+[kimi-lu-b300-40-170649Z] second quote, same node: registry-match PASS kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4 -> FAIL tdx-machine-identity registry rejected: tdx-machine-identity: capture.quote_sha256 does not match verified collateral

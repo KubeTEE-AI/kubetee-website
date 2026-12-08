@@ -1,0 +1,198 @@
+{
+ "verified_at": "2026-12-08T17:15:29Z",
+ "verdict": "PASS",
+ "quote_sha256": "sha256:d8f099e7c286e16c97b20a49b3969fae3dc4ef90d8fd657d6460dc22c57f814a",
+ "registers": {
+  "mrtd": "382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+  "mrconfigid": "0484a58e5927efd31bf871c74bcc9f1768f4335bb92340176989b3c5b320f9341d772b9e3e9c4fe4d824613cc19e6e0b",
+  "mrowner": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "mrownerconfig": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+  "rtmr0": "14f01287aefb3ac196451163aa8cf68cc1635083b24eb317256288815a5b48bbe7cdf2e2395ebf0474b3e528d2004014",
+  "rtmr1": "97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
+  "rtmr2": "77903a48ffcc66809d3f01a9853186ac08bc0081d06e4d05a0e0307450188e08d9f21b9c77e6747df0a90e65d7e3bff9",
+  "rtmr3": "000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+ },
+ "tee_tcb_svn": "09030600000000000000000000000000",
+ "mrseam": "2d2de102461684f14c8d0984a09d895e3e9e15944ce020a03b977e1f114d5e1ed32ef666a47fd19a5851b3800eda3afa",
+ "td_attributes": "0000001000000000",
+ "xfam": "e71a060000000000",
+ "pck": {
+  "ca": "platform-ca",
+  "fmspc": "00a06d080000",
+  "platform_instance_id": "a41586c446ffbdf5b41e1b8781292405",
+  "leaf_sha256": "db3735eb08dc8c0edf2d84aee0750d32d0a8b0ee816d19f3a9a46c8599b72bf2",
+  "leaf_serial": "d3ba41514b69e813d835ccfa3b1aebe4876d8e22"
+ },
+ "tcb_status": "UpToDate",
+ "qe_tcb_status": "UpToDate",
+ "tdx_module_status": "UpToDate",
+ "statement": {
+  "epoch_id": "1796749574052939776-fresh",
+  "issued_at": "2026-12-08T17:06:14Z",
+  "keyset_digest": "sha256:72d2d8119e31dfdb43504a8803b6e28a44eaf34ea7988855d97c1acfa1bf584a",
+  "nonce": "a535d92a69f8daf89d20b52319705d568f86429b86d730bdb50b36228043f1d2",
+  "purpose": "kubetee.attestation.v1"
+ },
+ "checks": [
+  {
+   "check": "quote-sha256",
+   "result": "INFO",
+   "detail": "sha256:d8f099e7c286e16c97b20a49b3969fae3dc4ef90d8fd657d6460dc22c57f814a"
+  },
+  {
+   "check": "quote-layout",
+   "result": "PASS",
+   "detail": "version=4 att_key_type=2 tee_type=0x81 trailing_zero_padding=307"
+  },
+  {
+   "check": "envelope-digest",
+   "result": "PASS",
+   "detail": "envelope digest d8f099e7c286e16c97b20a49b3969fae3dc4ef90d8fd657d6460dc22c57f814a"
+  },
+  {
+   "check": "intel-root-ca",
+   "result": "INFO",
+   "detail": "sha256 44a0196b2b99f889b8e149e95b807a350e7424964399e885a7cbb8ccfab674d3 C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX Root CA"
+  },
+  {
+   "check": "pck-chain-length",
+   "result": "PASS",
+   "detail": "3 certificates"
+  },
+  {
+   "check": "pck-root-is-intel-root",
+   "result": "PASS",
+   "detail": "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX Root CA"
+  },
+  {
+   "check": "pck-chain-signatures-and-validity",
+   "result": "PASS",
+   "detail": "leaf=C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX PCK Certificate issuer=C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX PCK Platform CA"
+  },
+  {
+   "check": "pck-ca-known",
+   "result": "PASS",
+   "detail": "Intel SGX PCK Platform CA"
+  },
+  {
+   "check": "root-crl",
+   "result": "PASS",
+   "detail": "next_update=2027-02-26T13:04:00+00:00 intermediate not revoked"
+  },
+  {
+   "check": "pck-crl-issuer-chain",
+   "result": "PASS",
+   "detail": "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX PCK Platform CA"
+  },
+  {
+   "check": "pck-crl",
+   "result": "PASS",
+   "detail": "next_update=2027-01-07T16:26:32+00:00 leaf serial d3ba41514b69e813d835ccfa3b1aebe4876d8e22 not revoked"
+  },
+  {
+   "check": "qe-report-signature",
+   "result": "PASS",
+   "detail": "ECDSA-P256 by PCK leaf"
+  },
+  {
+   "check": "qe-report-data-binds-attestation-key",
+   "result": "PASS",
+   "detail": "SHA-256(attest_key || qe_auth_data) || 0^32"
+  },
+  {
+   "check": "quote-signature",
+   "result": "PASS",
+   "detail": "ECDSA-P256 by attestation key over header || TD report body"
+  },
+  {
+   "check": "pck-sgx-extensions",
+   "result": "INFO",
+   "detail": "fmspc=00a06d080000 pceid=0000 sgx_type=1 pcesvn=13"
+  },
+  {
+   "check": "piid-present-for-platform-ca",
+   "result": "PASS",
+   "detail": "platform_instance_id=a41586c446ffbdf5b41e1b8781292405"
+  },
+  {
+   "check": "qe-identity-issuer-chain",
+   "result": "PASS",
+   "detail": "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX TCB Signing"
+  },
+  {
+   "check": "qe-identity-signature",
+   "result": "PASS",
+   "detail": "Intel TCB signing key"
+  },
+  {
+   "check": "qe-identity-fresh",
+   "result": "PASS",
+   "detail": "id=TD_QE nextUpdate=2027-01-07T16:29:04Z"
+  },
+  {
+   "check": "qe-identity-match",
+   "result": "PASS",
+   "detail": "mrsigner=dc9e2a7c6f948f17... isvprodid=2"
+  },
+  {
+   "check": "qe-tcb-status",
+   "result": "PASS",
+   "detail": "isvsvn=8 status=UpToDate"
+  },
+  {
+   "check": "tcb-info-issuer-chain",
+   "result": "PASS",
+   "detail": "C=US,ST=CA,L=Santa Clara,O=Intel Corporation,CN=Intel SGX TCB Signing"
+  },
+  {
+   "check": "tcb-info-signature",
+   "result": "PASS",
+   "detail": "Intel TCB signing key"
+  },
+  {
+   "check": "tcb-info-applies",
+   "result": "PASS",
+   "detail": "id=TDX version=3 fmspc=00a06d080000 nextUpdate=2027-01-07T16:42:22Z"
+  },
+  {
+   "check": "tdx-module-signer",
+   "result": "PASS",
+   "detail": "mrsignerseam=0000000000000000..."
+  },
+  {
+   "check": "tdx-module-identity",
+   "result": "PASS",
+   "detail": "TDX_03 status=UpToDate"
+  },
+  {
+   "check": "tdx-tcb-level",
+   "result": "PASS",
+   "detail": "status=UpToDate tcbDate=2025-08-13T00:00:00Z advisories= tee_tcb_svn=09030600000000000000000000000000"
+  },
+  {
+   "check": "report-data-binding",
+   "result": "PASS",
+   "detail": "SHA-256(statement) || caller nonce"
+  },
+  {
+   "check": "report-data-statement",
+   "result": "INFO",
+   "detail": "{\"epoch_id\":\"1796749574052939776-fresh\",\"issued_at\":\"2026-12-08T17:06:14Z\",\"keyset_digest\":\"sha256:72d2d8119e31dfdb43504a8803b6e28a44eaf34ea7988855d97c1acfa1bf584a\",\"nonce\":\"a535d92a69f8daf89d20b52319705d568f86429b86d730bdb50b36228043f1d2\",\"purpose\":\"kubetee.attestation.v1\"}"
+  },
+  {
+   "check": "keyset-digest-bound",
+   "result": "PASS",
+   "detail": "sha256:72d2d8119e31dfdb43504a8803b6e28a44eaf34ea7988855d97c1acfa1bf584a; tls_public_keys=['fc77fbbb53454cba2a9759a4ada7cd0c881049aa830e02eb74acf43ccb9a7358']"
+  },
+  {
+   "check": "ccel-replay-rtmr0-3",
+   "result": "PASS",
+   "detail": "23 records, 22 extended"
+  },
+  {
+   "check": "mrconfigid-equals-sha384-initdata",
+   "result": "PASS",
+   "detail": "sha384=0484a58e5927efd31bf871c74bcc9f1768f4335bb92340176989b3c5b320f9341d772b9e3e9c4fe4d824613cc19e6e0b"
+  }
+ ]
+}

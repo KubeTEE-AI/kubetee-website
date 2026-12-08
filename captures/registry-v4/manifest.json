@@ -1,0 +1,33 @@
+[
+ {
+  "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4",
+  "model": "moonshotai/kimi-k3.1-pro",
+  "cluster": "eu-lu-luxembourg-133",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "initdata_toml": "initdata.toml",
+  "captured_at": "2026-12-08T17:00:16Z",
+  "supersedes": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d",
+  "captures": [
+   {"pod": "kimi-k3-1-pro-sglang-b300-cc-0", "node": "lu-b300-40",
+    "envelope": "kimi-k3-1-pro-20261208T170016Z/envelope.json",
+    "verification": "kimi-k3-1-pro-20261208T170016Z/verification.json"},
+   {"pod": "kimi-k3-1-pro-sglang-b300-cc-0", "node": "lu-b300-40",
+    "envelope": "kimi-k3-1-pro-20261208T170649Z/envelope.json",
+    "verification": "kimi-k3-1-pro-20261208T170649Z/verification.json"}
+  ]
+ },
+ {
+  "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4",
+  "model": "xiaomi/mimo-v2.6-pro",
+  "cluster": "na-us-dallas-132",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "initdata_toml": "initdata.toml",
+  "captured_at": "2026-12-08T17:08:55Z",
+  "supersedes": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac",
+  "captures": [
+   {"pod": "mimo-v2-6-pro-mopd-sglang-b200-cc-0", "node": "tx-b200-16",
+    "envelope": "mimo-v2-6-pro-20261208T170855Z/envelope.json",
+    "verification": "mimo-v2-6-pro-20261208T170855Z/verification.json"}
+  ]
+ }
+]

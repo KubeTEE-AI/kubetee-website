@@ -1,0 +1,352 @@
+[
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   }
+  },
+  "code": "kubetee.8",
+  "registry": "live-v3",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": false,
+   "reason": "registry-anti-rollback: revision 3 below accepted floor 4"
+  },
+  "accepted": false,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   }
+  },
+  "code": "kubetee.8",
+  "registry": "live-v3",
+  "floor": 4
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   }
+  },
+  "code": "kubetee.8",
+  "registry": "v4-TEST",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 4"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   }
+  },
+  "code": "kubetee.8",
+  "registry": "v4-TEST",
+  "floor": 4
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": [
+      "registry-unavailable: tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+     ]
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": [
+      "registry-unavailable: tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+     ]
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": false,
+     "detail": "tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": [
+      "registry-unavailable: tdx-identity-required: active record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d needs direct machine_identity and machine_custody"
+     ]
+    }
+   }
+  },
+  "code": "litellm-37",
+  "registry": "live-v3",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": false,
+   "reason": "registry-anti-rollback: revision 3 below accepted floor 4"
+  },
+  "accepted": false,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": false,
+     "detail": "document not accepted; gateway keeps last good registry"
+    }
+   }
+  },
+  "code": "litellm-37",
+  "registry": "live-v3",
+  "floor": 4
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   }
+  },
+  "code": "litellm-37",
+  "registry": "v4-TEST",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 4"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-lu-b300-40-170016Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "kimi-lu-b300-40-170649Z": {
+    "registers_rtmr0": "14f01287aefb3ac1",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   },
+   "mimo-tx-b200-16-170855Z": {
+    "registers_rtmr0": "e5f1d7d291f34258",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-initdata-3117f580-20261127-v4"
+    },
+    "breaker": {
+     "trips": [],
+     "gaps": []
+    }
+   }
+  },
+  "code": "litellm-37",
+  "registry": "v4-TEST",
+  "floor": 4
+ }
+]

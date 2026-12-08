@@ -1,0 +1,65 @@
+{
+ "kimi-k3-1-pro-sglang-b300-cc-0": {
+  "context": "eu-lu-luxembourg-133-direct",
+  "node": "lu-b300-40",
+  "runtimeClassName": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "startTime": "2026-12-06T18:00:37Z",
+  "containers": {
+   "sglang": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "imageIDs": {
+   "sglang": "ghcr.io/kubetee-ai/sglang@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "owner": [
+   "StatefulSet/kimi-k3-1-pro-sglang-b300-cc"
+  ],
+  "initdata_annotations": {
+   "io.katacontainers.config.hypervisor.cc_init_data": {
+    "len": 880,
+    "sha256_of_annotation": "1ef41b4ab068bfd0364ce6fe403624089118a05d031af5f6795f21c8aa9eac8d"
+   }
+  }
+ },
+ "kimi-k3-1-pro39-sglang-b300-cc-0": {
+  "context": "eu-lu-luxembourg-133-direct",
+  "node": "lu-b300-39",
+  "runtimeClassName": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "startTime": "2026-12-06T20:48:52Z",
+  "containers": {
+   "sglang": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "imageIDs": {
+   "sglang": "ghcr.io/kubetee-ai/sglang@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "owner": [
+   "StatefulSet/kimi-k3-1-pro39-sglang-b300-cc"
+  ],
+  "initdata_annotations": {
+   "io.katacontainers.config.hypervisor.cc_init_data": {
+    "len": 880,
+    "sha256_of_annotation": "1ef41b4ab068bfd0364ce6fe403624089118a05d031af5f6795f21c8aa9eac8d"
+   }
+  }
+ },
+ "mimo-v2-6-pro-mopd-sglang-b200-cc-0": {
+  "context": "na-us-dallas-132-direct",
+  "node": "tx-b200-16",
+  "runtimeClassName": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "startTime": "2026-11-30T13:07:43Z",
+  "containers": {
+   "sglang": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "imageIDs": {
+   "sglang": "ghcr.io/kubetee-ai/sglang@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f"
+  },
+  "owner": [
+   "StatefulSet/mimo-v2-6-pro-mopd-sglang-b200-cc"
+  ],
+  "initdata_annotations": {
+   "io.katacontainers.config.hypervisor.cc_init_data": {
+    "len": 880,
+    "sha256_of_annotation": "1ef41b4ab068bfd0364ce6fe403624089118a05d031af5f6795f21c8aa9eac8d"
+   }
+  }
+ }
+}
