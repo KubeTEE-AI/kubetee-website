@@ -271,7 +271,7 @@ class OnboardingSkillTest(unittest.TestCase):
         block = next(b for b in self.blocks if "kubetee-hub-sync.py" in b and "cat >" in b)
         self.assertIn('"$HOME_DIR/scripts/kubetee-hub-sync.py"', block)
         self.assertIn(".hub-digest", block)
-        self.assertIn("if old == digest:", block)
+        self.assertIn('if old == "sha256:" + want:', block)
         self.assertIn('os.path.exists(os.path.join(dest, name, ".hub-digest"))', block)
         # Hub skills never live inside this skill's own directory: an update replaces it whole.
         self.assertNotIn('dest = os.path.join(home, "skills", "kubetee")\n', block)
@@ -703,6 +703,88 @@ class HubSyncScriptTest(unittest.TestCase):
         self.assertRefused(result, "unsafe or incomplete archive")
         self.assertFalse(stale.exists())
         self.assertFalse((self.hub / n).exists())
+
+    DROPPED = "kubetee-attestation-verification"
+
+    def test_enabled_must_be_exactly_true_or_false(self):
+        # Each value of "enabled" for a skill that is installed and one that is not.
+        for value in ("absent", None, 0, 1, "true", "false", True, False):
+            for installed in (True, False):
+                with self.subTest(enabled=value, installed=installed):
+                    self.routes.clear()
+                    shutil.rmtree(self.hub, ignore_errors=True)
+                    # A skill dropped from the catalog: removed only on a clean run.
+                    if installed:
+                        self.publish(self.NAME, self.DROPPED)
+                    else:
+                        self.publish(self.DROPPED)
+                    self.assertEqual(self.run_sync()[0].returncode, 0)
+                    before = {p.name: (p / ".hub-digest").read_text() for p in self.hub.iterdir()}
+                    self.routes.clear()
+                    entry = self.entry(self.NAME, self.good(extra={"skills/%s/n.md" % self.NAME: "n"}))
+                    if value == "absent":
+                        del entry["enabled"]
+                    else:
+                        entry["enabled"] = value
+                    self.catalog([entry])
+                    result, seen = self.run_sync()
+                    self.assertNotIn("Traceback", result.stderr)
+                    after = {p.name: (p / ".hub-digest").read_text() for p in self.hub.iterdir()}
+                    # Identity, not ==: 1 == True and 0 == False, and both must be refused.
+                    if value is not True and value is not False:
+                        self.assertRefused(result, "%s: refused catalog entry (enabled is neither "
+                                           "true nor false)" % self.NAME)
+                        self.assertIn("nothing removed", result.stderr)
+                        self.assertEqual(after, before)  # nothing installed, updated or removed
+                        self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+                    elif value is True:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn(("updated %s" if installed else "installed %s") % self.NAME,
+                                      result.stdout)
+                        self.assertEqual(sorted(after), [self.NAME])
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertEqual(after, {})
+                        if installed:
+                            self.assertIn("removed %s" % self.NAME, result.stdout)
+                        self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_an_unreachable_archive_refuses_that_entry_only(self):
+        self.publish(self.DROPPED)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        self.routes.clear()
+        down = self.entry(self.OTHER, self.good(self.OTHER))
+        self.routes[down["source"]["url"]] = {"unreachable": True}
+        gone = self.entry(self.NAME, self.good())
+        self.routes[gone["source"]["url"]] = {"status": 503}
+        fine = self.entry("kubetee-request-troubleshooting", self.good("kubetee-request-troubleshooting"))
+        self.catalog([down, gone, fine])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "%s: cannot reach the Hub" % self.OTHER)
+        self.assertIn("%s: the Hub answered HTTP 503" % self.NAME, result.stderr)
+        self.assertIn("2 catalog entries refused; nothing removed", result.stderr)
+        self.assertIn("installed kubetee-request-troubleshooting", result.stdout)
+        # DROPPED left the catalog, but this run had errors.
+        self.assertTrue((self.hub / self.DROPPED / "SKILL.md").is_file())
+
+    def test_a_current_skill_is_not_downloaded_again(self):
+        self.publish(self.NAME, self.OTHER)
+        result, seen = self.run_sync()
+        self.assertEqual(len(seen), 3, seen)
+        again, seen = self.run_sync()
+        self.assertEqual((again.returncode, again.stdout), (0, ""))
+        self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_an_interrupted_install_is_cleaned_up_silently(self):
+        self.publish(self.NAME)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        stale = self.hub / ("." + self.NAME + ".new")
+        stale.mkdir()
+        (stale / ".hub-digest").write_text("sha256:" + "0" * 64)
+        result, _ = self.run_sync()
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        self.assertFalse(stale.exists())
+        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
 
     def test_removes_only_its_own_skills_the_hub_drops(self):
         self.publish(self.NAME, "kubetee-gateway-quickstart")

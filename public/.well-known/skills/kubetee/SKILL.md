@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or Claude Code."
-version: 1.2.3
+version: 1.2.4
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.2.3"
+THIS_COPY = "1.2.4"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -664,16 +664,18 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, *args, **kwargs):
         return None
 opener = urllib.request.build_opener(NoRedirect)
+class Unavailable(Exception):
+    pass
 def get(url):
     try:
         with opener.open(urllib.request.Request(url), timeout=60) as r:
             data = r.read(MAX_BYTES + 1)
     except urllib.error.HTTPError as e:
-        sys.exit("the Hub answered HTTP %d for %s" % (e.code, url))
+        raise Unavailable("the Hub answered HTTP %d for %s" % (e.code, url))
     except OSError as e:
-        sys.exit("cannot reach the Hub for %s: %s" % (url, getattr(e, "reason", e)))
+        raise Unavailable("cannot reach the Hub for %s: %s" % (url, getattr(e, "reason", e)))
     if len(data) > MAX_BYTES:
-        sys.exit("the Hub sent more than 64 MiB for " + url)
+        raise Unavailable("the Hub sent more than 64 MiB for " + url)
     return data
 def unsafe(path):
     return (path.startswith("/") or "\\" in path or ":" in path
@@ -685,6 +687,8 @@ def drop_legacy(name):
         print("moved", name, "to skills/kubetee-hub/")
 try:
     catalog = json.loads(get(CATALOG))
+except Unavailable as e:
+    sys.exit(str(e))
 except ValueError:
     sys.exit("the Hub catalog is not JSON")
 plugins = catalog.get("plugins") if isinstance(catalog, dict) else None
@@ -693,16 +697,22 @@ if (not isinstance(plugins, list) or catalog.get("count") != len(plugins)
     sys.exit("the Hub catalog is incomplete")
 if not plugins:
     sys.exit("the Hub lists no skills")
-skills = [p for p in plugins if p.get("enabled") is True]
 os.makedirs(dest, exist_ok=True)
 listed, errors = set(), []
 def refuse(message):
     errors.append(message)
     print(message, file=sys.stderr)
-for skill in skills:
+for skill in plugins:
     name = skill.get("name")
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
         refuse("refused skill name: %r" % (name,))
+        continue
+    # Only an exact false disables a skill (its copy is removed below); a
+    # missing or re-typed field must never delete installed skills.
+    if skill.get("enabled") is False:
+        continue
+    if skill.get("enabled") is not True:
+        refuse("%s: refused catalog entry (enabled is neither true nor false)" % name)
         continue
     listed.add(name)
     final = os.path.join(dest, name)
@@ -723,13 +733,17 @@ for skill in skills:
             or source.get("url") != ARCHIVES + name + "/archive/" + want + ".zip"):
         refuse("%s: refused catalog entry, nothing installed for it" % name)
         continue
-    data = get(source["url"])
+    if old == "sha256:" + want:
+        drop_legacy(name)
+        continue
+    try:
+        data = get(source["url"])
+    except Unavailable as e:
+        refuse("%s: %s, nothing installed for it" % (name, e))
+        continue
     digest = "sha256:" + hashlib.sha256(data).hexdigest()
     if digest != "sha256:" + want:
         refuse("%s: digest mismatch, nothing installed for it" % name)
-        continue
-    if old == digest:
-        drop_legacy(name)
         continue
     prefix = "skills/" + name + "/"
     tmp = os.path.join(dest, "." + name + ".new")
@@ -768,7 +782,9 @@ for skill in skills:
 if errors:
     sys.exit("%d catalog entries refused; nothing removed this run" % len(errors))
 for name in sorted(os.listdir(dest)):
-    if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
+    if re.fullmatch(r"\.[a-z0-9][a-z0-9-]{0,63}\.new", name):
+        shutil.rmtree(os.path.join(dest, name))  # left by an interrupted install
+    elif name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):
         shutil.rmtree(os.path.join(dest, name))
         print("removed", name, "(no longer offered by the Hub, or disabled)")
 EOF
@@ -786,8 +802,11 @@ and which were held back. Run the script again to update them (Step 0 and the
 weekly update below do). A skill whose scan has not passed (`security_scan_passed`
 missing or not `true`) is neither installed nor updated, but a copy installed
 before stays. The script removes only skills it installed itself, once the Hub
-stops offering them or marks them disabled (`enabled: false`). If any catalog
-entry is refused, it installs the others, removes nothing and exits non-zero.
+stops offering them or marks them disabled (`enabled` exactly `false`). An
+entry whose `enabled` is missing or anything but `true` or `false` is refused.
+If any catalog entry is refused, or an archive cannot be downloaded, it
+installs the others, removes nothing and exits non-zero. A skill whose
+installed digest already matches the catalog is not downloaded again.
 Skills an older version of this skill put in `skills/kubetee/` are moved to
 `skills/kubetee-hub/`; the old copy is deleted only once the new one is
 installed.
