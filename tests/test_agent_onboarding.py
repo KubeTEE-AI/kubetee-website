@@ -303,7 +303,8 @@ class OnboardingSkillTest(unittest.TestCase):
         install = next(b for b in self.blocks if "kubetee-plugin-check.py\" <<'EOF'" in b)
         self.assertIn('ids="<chosen ids', install)
         for needle in ('SAFE_TOOLS = {"Read", "Glob", "Grep"}', "MANIFEST_KEYS", "os.path.islink",
-                       'r"(?m)^hooks:"', '"plugin", "uninstall"', 'not a skill: '):
+                       'SKILL_KEYS = {', '"!`"', 'could not be checked', 'REFUSED BUT STILL INSTALLED',
+                       '"plugin", "uninstall"', 'not a skill: '):
             self.assertIn(needle, install)
         # The check runs after every install and update, and its failure fails the block.
         self.assertLess(install.index("plugin update"), install.index('python3 "$HOME/.config/kubetee/kubetee-plugin-check.py"'))
