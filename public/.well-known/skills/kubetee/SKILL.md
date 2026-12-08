@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or Claude Code."
-version: 1.2.1
+version: 1.2.2
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.2.1"
+THIS_COPY = "1.2.2"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -700,9 +700,11 @@ for skill in skills:
     if not isinstance(name, str) or not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,63}", name):
         sys.exit("refused skill name: %r" % (name,))
     listed.add(name)
+    version = skill.get("version")
     source = skill.get("source")
     want = source.get("sha256") if isinstance(source, dict) else None
-    if (not isinstance(want, str) or not re.fullmatch(r"[0-9a-f]{64}", want)
+    if (not isinstance(version, str) or not re.fullmatch(r"[0-9A-Za-z.+-]{1,32}", version)
+            or not isinstance(want, str) or not re.fullmatch(r"[0-9a-f]{64}", want)
             or source.get("source") != "archive"
             or source.get("url") != ARCHIVES + name + "/archive/" + want + ".zip"):
         sys.exit("%s: refused catalog entry, nothing installed for it" % name)
@@ -717,16 +719,17 @@ for skill in skills:
         drop_legacy(name)
         continue
     prefix = "skills/" + name + "/"
+    tmp = os.path.join(dest, "." + name + ".new")
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
         members = [m for m in archive.infolist() if not m.is_dir()]
         names = [m.filename for m in members]
         if (prefix + "SKILL.md" not in names
+                or len(set(names)) != len(names)
                 or sum(m.file_size for m in members) > MAX_BYTES
                 or any(unsafe(n) or not (n == ".claude-plugin/plugin.json"
                                          or n.startswith(prefix)) for n in names)):
             sys.exit("%s: unsafe or incomplete archive" % name)
-        tmp = os.path.join(dest, "." + name + ".new")
         shutil.rmtree(tmp, ignore_errors=True)
         for m in members:
             if not m.filename.startswith(prefix):
@@ -735,13 +738,15 @@ for skill in skills:
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "wb") as f:
                 f.write(archive.read(m))
-    except zipfile.BadZipFile as e:
-        sys.exit("%s: unreadable archive (%s), nothing installed for it" % (name, e))
-    with open(os.path.join(tmp, ".hub-digest"), "w") as f:
-        f.write(digest)
+        with open(os.path.join(tmp, ".hub-digest"), "w") as f:
+            f.write(digest)
+    except Exception as e:
+        shutil.rmtree(tmp, ignore_errors=True)
+        sys.exit("%s: unreadable archive (%s), nothing installed for it"
+                 % (name, type(e).__name__))
     shutil.rmtree(final, ignore_errors=True)
     os.rename(tmp, final)
-    print("updated" if old else "installed", name, skill.get("version"), digest)
+    print("updated" if old else "installed", name, version, digest)
     drop_legacy(name)
 for name in sorted(os.listdir(dest)):
     if name not in listed and os.path.exists(os.path.join(dest, name, ".hub-digest")):

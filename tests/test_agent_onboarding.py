@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import warnings
 import zipfile
 from pathlib import Path
 
@@ -509,6 +510,13 @@ class HubSyncScriptTest(unittest.TestCase):
             "not an archive": lambda e: e["source"].update(source="github"),
             "url off the public path": lambda e: e["source"].update(
                 url="https://example.com/" + e["source"]["sha256"] + ".zip"),
+            # The version is printed: a newline or an escape would forge output lines.
+            "version with a newline": lambda e: e.update(version="0.1.0\ninstalled evil 9 sha256:0"),
+            "version with an ANSI escape": lambda e: e.update(version="0.1.0\x1b[2K"),
+            "empty version": lambda e: e.update(version=""),
+            "overlong version": lambda e: e.update(version="1" * 33),
+            "null version": lambda e: e.update(version=None),
+            "numeric version": lambda e: e.update(version=1),
         }
         for label, mutate in mutations.items():
             with self.subTest(label):
@@ -519,6 +527,49 @@ class HubSyncScriptTest(unittest.TestCase):
                 result, seen = self.run_sync()
                 self.assertRefused(result, "refused catalog entry")
                 self.assertEqual([r["url"] for r in seen], [self.CATALOG])
+
+    def test_a_broken_archive_fails_cleanly_and_keeps_the_installed_copy(self):
+        n = self.NAME
+        self.publish(n)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        installed = (self.hub / n / ".hub-digest").read_text()
+
+        def corrupt_deflate():
+            data = bytearray(self.good(extra={"skills/%s/notes.md" % n: "kubetee " * 4096}))
+            info = zipfile.ZipFile(io.BytesIO(bytes(data))).getinfo("skills/%s/notes.md" % n)
+            start = info.header_offset + 30 + len(info.filename.encode())
+            for i in range(start + 8, start + 24):
+                data[i] ^= 0xFF
+            return bytes(data)
+
+        cases = {
+            # A file, then a file below it: makedirs raises FileExistsError.
+            "file then path below it": self.good(extra={
+                "skills/%s/a" % n: "x", "skills/%s/a/b" % n: "y"}),
+            # A file below a path, then that path as a file: IsADirectoryError.
+            "path below then file": self.good(extra={
+                "skills/%s/a/b" % n: "y", "skills/%s/a" % n: "x"}),
+            "corrupt deflate stream": corrupt_deflate(),
+        }
+        for label, data in cases.items():
+            with self.subTest(label):
+                self.routes.clear()
+                self.catalog([self.entry(n, data)])
+                result, _ = self.run_sync()
+                self.assertRefused(result, "unreadable archive")
+                self.assertEqual(sorted(p.name for p in self.hub.iterdir()), [n])
+                self.assertEqual((self.hub / n / ".hub-digest").read_text(), installed)
+
+    def test_refuses_an_archive_with_duplicate_members(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as archive, warnings.catch_warnings():
+            warnings.simplefilter("ignore")  # zipfile warns on the duplicate name we want
+            archive.writestr("skills/%s/SKILL.md" % self.NAME, "---\nname: x\n---\n")
+            archive.writestr("skills/%s/SKILL.md" % self.NAME, "second")
+        self.catalog([self.entry(self.NAME, buf.getvalue())])
+        result, _ = self.run_sync()
+        self.assertRefused(result, "unsafe or incomplete archive")
+        self.assertFalse(self.hub.joinpath(self.NAME).exists())
 
     def test_refuses_a_malformed_catalog(self):
         bodies = {
