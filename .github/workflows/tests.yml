@@ -1,0 +1,58 @@
+# Runs the test suite and the skill index check on every pull request and on
+# every push to main. It only reads: no deploy, no secrets, no write token.
+name: tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: kubetee-website
+          persist-credentials: false
+
+      # tests/test_registry_tdx_identity.py compares this repo's registry
+      # vectors with the Rust verifier's fixtures in a sibling checkout.
+      - name: Check out the attestation verifier fixtures
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: KubeTEE-AI/kubetee-attestation-verifier
+          path: kubetee-attestation-verifier
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+
+      - name: Install the locked test dependencies
+        run: python -m pip install --require-hashes --no-deps -r kubetee-website/requirements-test.txt
+
+      - name: Run the test suite
+        working-directory: kubetee-website
+        run: python -m pytest -ra
+
+      # The check compares public/SKILL.md with the base branch and requires a
+      # version bump when it changed; without the base ref it would skip that.
+      - name: Check the published skill index
+        working-directory: kubetee-website
+        env:
+          BASE: ${{ github.base_ref || 'main' }}
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
+          git rev-parse --verify "origin/$BASE^{commit}"
+          python scripts/sync-skill-index.py --check --base "origin/$BASE"
