@@ -1,0 +1,773 @@
+[
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.15",
+  "registry": "v3-live",
+  "map": "production",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.15",
+  "registry": "v3-live",
+  "map": "unset",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.15",
+  "registry": "v4-g2-TEST",
+  "map": "production",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "single expected value (no per-backend map in this code)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.15",
+  "registry": "v4-g2-TEST",
+  "map": "unset",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 1/2)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (per-backend 1/2)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 not among the 2 accepted for kimi-k3-1-pro.eu-lu-luxembourg-133.inference.kubetee.ai",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 not among the 2 accepted for kimi-k3-1-pro.eu-lu-luxembourg-133.inference.kubetee.ai",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef not among the 2 accepted for mimo-v2-6-pro.na-us-dallas-132.inference.kubetee.ai",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef not among the 2 accepted for mimo-v2-6-pro.na-us-dallas-132.inference.kubetee.ai",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.16",
+  "registry": "v3-live",
+  "map": "production",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 3 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (default 1/1)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (default 1/1)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (3 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (3 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.16",
+  "registry": "v3-live",
+  "map": "unset",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 1/2)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": []
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": []
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (per-backend 1/2)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (per-backend 2/2)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721"
+    },
+    "trips": []
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 not among the 2 accepted for kimi-k3-1-pro.eu-lu-luxembourg-133.inference.kubetee.ai",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 not among the 2 accepted for kimi-k3-1-pro.eu-lu-luxembourg-133.inference.kubetee.ai",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef not among the 2 accepted for mimo-v2-6-pro.na-us-dallas-132.inference.kubetee.ai",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef not among the 2 accepted for mimo-v2-6-pro.na-us-dallas-132.inference.kubetee.ai",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.16",
+  "registry": "v4-g2-TEST",
+  "map": "production",
+  "floor": 2
+ },
+ {
+  "signature": true,
+  "chain": {
+   "ok": true,
+   "reason": "registry-anti-rollback: chain-links revision 4 floor 2"
+  },
+  "accepted": true,
+  "backends": {
+   "kimi-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "accepted (default 1/1)",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d"
+    },
+    "trips": []
+   },
+   "kimi-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi39-restarted": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": true,
+     "detail": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "mimo-today": {
+    "mrconfigid": "0484a58e",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "accepted (default 1/1)",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac"
+    },
+    "trips": []
+   },
+   "mimo-restarted": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": true,
+     "detail": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7"
+    ]
+   },
+   "kimi-with-mimo-cfg": {
+    "mrconfigid": "dd2be721",
+    "rtmr0": "14f01287",
+    "mrconfigid_gate": "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   },
+   "mimo-with-kimi-cfg": {
+    "mrconfigid": "539640a4",
+    "rtmr0": "e5f1d7d2",
+    "mrconfigid_gate": "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+    "match": {
+     "ok": false,
+     "detail": "registry-no-match: live TDX registers match no active record (5 active checked)"
+    },
+    "trips": [
+     "mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484a58e5927efd31bf871c7",
+     "registry-no-match: live TDX registers match no active record (5 active checked)"
+    ]
+   }
+  },
+  "code": "kubetee.16",
+  "registry": "v4-g2-TEST",
+  "map": "unset",
+  "floor": 2
+ }
+]

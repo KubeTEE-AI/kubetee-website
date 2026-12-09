@@ -1,0 +1,34 @@
+{
+  "previous": {
+    "version": 3,
+    "transition_hash": "d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14"
+  },
+  "old_mrconfigid": "0484a58e5927efd31bf871c74bcc9f1768f4335bb92340176989b3c5b320f9341d772b9e3e9c4fe4d824613cc19e6e0b",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "records": [
+    {
+      "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4",
+      "base_record": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d",
+      "initdata_policy": "kimi-k3-1-pro",
+      "mrconfigid": "539640a469fdbe095e51ddef635df0e2693831948d3d679f320147a6391a1143f1d1b461473e47ba98b03bcd7b068152",
+      "register_source": {
+        "dir": "source-captures/kimi-k3-1-pro-20261208T170016Z",
+        "captured_at": "2026-12-08T17:00:16Z",
+        "accept_zero_padding": 307,
+        "evidence": "KubeTEE-AI/kubetee-website#42 at 662abfbfc6b596aa9c9f3b6fd3162da4402db144, captures/registry-v4/kimi-k3-1-pro-20261208T170016Z/"
+      }
+    },
+    {
+      "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721",
+      "base_record": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac",
+      "initdata_policy": "mimo-v2-6-pro-dallas",
+      "mrconfigid": "dd2be721bce23829b76409311f37e7831f9cfee9fe580350c3706beab85013a41c9089673a49ef2b53565ce78867fae3",
+      "register_source": {
+        "dir": "source-captures/mimo-v2-6-pro-20261208T170855Z",
+        "captured_at": "2026-12-08T17:08:55Z",
+        "accept_zero_padding": 307,
+        "evidence": "KubeTEE-AI/kubetee-website#42 at 662abfbfc6b596aa9c9f3b6fd3162da4402db144, captures/registry-v4/mimo-v2-6-pro-20261208T170855Z/"
+      }
+    }
+  ]
+}

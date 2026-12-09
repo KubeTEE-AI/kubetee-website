@@ -1,0 +1,72 @@
+
+kubetee.15 x v3-live x map production: accepted=True registry-anti-rollback: chain-links revision 3 floor 2
+  kimi-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi39-restarted       cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi-with-mimo-cfg     cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+
+kubetee.15 x v3-live x map unset: accepted=True registry-anti-rollback: chain-links revision 3 floor 2
+  kimi-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi39-restarted       cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi-with-mimo-cfg     cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+
+kubetee.15 x v4-g2-TEST x map production: accepted=True registry-anti-rollback: chain-links revision 4 floor 2
+  kimi-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  kimi39-restarted       cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  mimo-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be7  trips=1
+  kimi-with-mimo-cfg     cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+
+kubetee.15 x v4-g2-TEST x map unset: accepted=True registry-anti-rollback: chain-links revision 4 floor 2
+  kimi-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  kimi39-restarted       cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  mimo-today             cfg 0484a58e gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: True  mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be7  trips=1
+  kimi-with-mimo-cfg     cfg dd2be721 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: single expected value (no per-backend map in this code)      match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+
+kubetee.16 x v3-live x map production: accepted=True registry-anti-rollback: chain-links revision 3 floor 2
+  kimi-today             cfg 0484a58e gate: accepted (per-backend 1/2)                                   match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: accepted (per-backend 2/2)                                   match: False registry-no-match: live TDX registers match no active record (3 active  trips=1
+  kimi39-restarted       cfg 539640a4 gate: accepted (per-backend 2/2)                                   match: False registry-no-match: live TDX registers match no active record (3 active  trips=1
+  mimo-today             cfg 0484a58e gate: accepted (per-backend 1/2)                                   match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: accepted (per-backend 2/2)                                   match: False registry-no-match: live TDX registers match no active record (3 active  trips=1
+  kimi-with-mimo-cfg     cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 not among the match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef not among the match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+
+kubetee.16 x v3-live x map unset: accepted=True registry-anti-rollback: chain-links revision 3 floor 2
+  kimi-today             cfg 0484a58e gate: accepted (default 1/1)                                       match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi39-restarted       cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-today             cfg 0484a58e gate: accepted (default 1/1)                                       match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484 match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  kimi-with-mimo-cfg     cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484 match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: False registry-no-match: live TDX registers match no active record (3 active  trips=2
+
+kubetee.16 x v4-g2-TEST x map production: accepted=True registry-anti-rollback: chain-links revision 4 floor 2
+  kimi-today             cfg 0484a58e gate: accepted (per-backend 1/2)                                   match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: accepted (per-backend 2/2)                                   match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=0
+  kimi39-restarted       cfg 539640a4 gate: accepted (per-backend 2/2)                                   match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=0
+  mimo-today             cfg 0484a58e gate: accepted (per-backend 1/2)                                   match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: accepted (per-backend 2/2)                                   match: True  mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be7  trips=0
+  kimi-with-mimo-cfg     cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 not among the match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef not among the match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+
+kubetee.16 x v4-g2-TEST x map unset: accepted=True registry-anti-rollback: chain-links revision 4 floor 2
+  kimi-today             cfg 0484a58e gate: accepted (default 1/1)                                       match: True  kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d  trips=0
+  kimi-restarted         cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  kimi39-restarted       cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: True  kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640  trips=1
+  mimo-today             cfg 0484a58e gate: accepted (default 1/1)                                       match: True  mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac  trips=0
+  mimo-restarted         cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484 match: True  mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be7  trips=1
+  kimi-with-mimo-cfg     cfg dd2be721 gate: mrconfigid-drift: got dd2be721bce23829b7640931 expected 0484 match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
+  mimo-with-kimi-cfg     cfg 539640a4 gate: mrconfigid-drift: got 539640a469fdbe095e51ddef expected 0484 match: False registry-no-match: live TDX registers match no active record (5 active  trips=2
