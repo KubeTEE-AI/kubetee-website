@@ -170,7 +170,7 @@ class SkillGuardContract(unittest.TestCase):
         self.assertEqual(hits, [], "patterns frozen from %s" % GUARD_VERSION)
 
     def test_no_inline_shell_exec(self):
-        # The 1.2.4 blocker: "!" followed by a backtick in the Python of the plugin check.
+        # A past release blocker: "!" followed by a backtick in the Python of a plugin check.
         text = _text()
         hits = [_line(text, m.start()) for m in re.finditer(r"!`[^`\s][^`\n]*`", text)]
         self.assertEqual(hits, [], "write the two characters as \"!\" + chr(96)")
