@@ -1,5 +1,38 @@
 [
   {
+    "version": "1.5.0",
+    "date": "2026-12-09",
+    "summary": "Simpler onboarding: one form up front (model from the public list), one money confirmation (TAO or SN90 alpha), then no questions; Default or Strict per agent, one model and effort for all agents, a key per agent, a daily update job; claude-kubetee is always confidential.",
+    "apply": {
+      "hermes": [
+        "Profile (Hermes)",
+        "Daily update (Hermes, optional)"
+      ],
+      "claude-code": [
+        "Key, model and effort (coding CLIs)",
+        "claude-kubetee launcher (Claude Code)",
+        "Default claude (Claude Code)",
+        "KubeTEE skills (coding CLIs)",
+        "Check and record (Claude Code)"
+      ],
+      "codex": [
+        "KubeTEE skills (coding CLIs)",
+        "Check and record (Codex)"
+      ],
+      "opencode": [
+        "KubeTEE skills (coding CLIs)",
+        "Check and record (OpenCode)"
+      ],
+      "kimi-code": [
+        "KubeTEE skills (coding CLIs)",
+        "Check and record (Kimi Code)"
+      ]
+    },
+    "new_services": [
+      "A daily update job for coding CLIs without Hermes (launchd on macOS, crontab on Linux): Daily update (coding CLIs, optional)"
+    ]
+  },
+  {
     "version": "1.4.1",
     "date": "2026-12-09",
     "summary": "Fixes: qwen/qwen3.8-27b-tee is refused as main or fast model for Claude Code and Codex (not active yet); codex-kubetee needs a stored effort; the Hermes model list drops embedding rows; re-runs ask keep or change; the spend uses the minted gamma.",

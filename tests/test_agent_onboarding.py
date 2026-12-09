@@ -132,13 +132,16 @@ class OnboardingSkillTest(unittest.TestCase):
         mints = [b for b in self.blocks if "gamma mint" in b]
         self.assertTrue(mints)
         for block in mints:
-            self.assertNotIn("--daily-spend-cap-gamma", block)
-        self.assertIn("ask the user whether they want a daily spend cap", self.doc)
-        self.assertIn("If they say no, or do not answer", self.doc)
+            if "python3" not in block:
+                self.assertNotIn("--daily-spend-cap-gamma", block)
+        preview = self.block('wallet, hotkey, pay, tao, alpha, origin, cap, service, usd, d = sys.argv[1:11]')
+        self.assertIn('if cap and new:\n        mint += ["--daily-spend-cap-gamma", cap]', preview)
+        self.assertIn("Daily spend cap:\n   none, or how many USD per day", self.doc)
+        self.assertIn("most users set none", self.doc)
 
     def test_asks_for_credit_in_usd_not_tao(self):
-        self.assertIn("how much KubeTEE credit they want, in US", self.doc)
-        self.assertIn("Do not ask\nthem for a TAO amount", self.doc)
+        self.assertIn("How much credit, in USD (at least\n   0.1)?", self.doc)
+        self.assertIn("Never ask the user for a TAO or alpha amount", self.doc)
         self.assertNotRegex(self.doc, r"(?i)how much TAO")
         self.assertNotIn("<TAO>", self.doc)
         quote = next(b for b in self.blocks if "TAO=$(python3" in b)
@@ -150,14 +153,15 @@ class OnboardingSkillTest(unittest.TestCase):
     def test_spend_is_the_minted_gamma_after_an_explicit_yes_and_set_cap_is_gated(self):
         """S7: the spend names exactly what the mint returned; set-cap runs for real only after a yes."""
         step3 = " ".join(self.doc.split("## Step 3", 1)[1].split("## Step 4", 1)[0].split())
-        spend = self.block("gamma spend")
+        spend = self.block("SPEND=<GAMMA>")
         self.assertIn("SPEND=<GAMMA>\n", spend)
         self.assertNotIn('"$USD"', spend)
         self.assertIn("Set `SPEND` to exactly the gamma this mint returned (`data.minted.gamma`", step3)
-        self.assertIn("Only after an explicit yes for exactly that amount, run the same command with `--yes`", step3)
+        self.assertIn("The yes of Pause 2 covered spending exactly what the mint returned: run the same command "
+                      "with `--yes` instead of `--dry-run`", step3)
         self.assertNotIn("After the user confirms", step3)
         self.assertIn("Set `SPENT` to `$SPEND`", step3)
-        step6 = " ".join(self.doc.split("## Step 6", 1)[1].split("## Errors", 1)[0].split())
+        step6 = " ".join(self.doc.split("## Step 5", 1)[1].split("## Errors", 1)[0].split())
         self.assertIn("only after an explicit yes run the same command with `--yes` instead of `--dry-run`",
                       step6.split("daily_spend_cap_gamma", 1)[1])
         for block in self.blocks:
@@ -172,7 +176,7 @@ class OnboardingSkillTest(unittest.TestCase):
 
     def test_credit_is_confirmed_by_polling_against_a_saved_baseline(self):
         step3 = self.doc.split("## Step 3", 1)[1].split("## Step 4", 1)[0]
-        baseline = self.block('"credit-before.json")\nfd = os.open')
+        baseline = self.block('path = os.path.join(d, "credit-before.json")\nfd = os.open')
         self.assertIn("0o600", baseline)
         poll = self.block("SPENT=<USD_SPENT>")
         for needle in ("time.sleep(15)", "wait = 180", "timeout=90", 'Decimal("0.000001")',
@@ -234,19 +238,20 @@ class OnboardingSkillTest(unittest.TestCase):
                         "#### Confidential settings (Hermes, strict only)", "### MCP tools (Hermes)",
                         "### KubeTEE Hub skills: the sync script", "### KubeTEE skills (Hermes)",
                         "### This skill in the profile (Hermes)", "### Privacy check (Hermes)",
-                        "### Weekly update (Hermes, optional)", "### Record the setup (Hermes)"):
+                        "### Daily update (Hermes, optional)", "### Record the setup (Hermes)"):
             self.assertIn(heading, hermes)
         for block in re.findall(r"```bash\n(.*?)```", hermes, flags=re.DOTALL):
             self.assertNotIn("--force", block)
         self.assertIn("update kubetee --force` only if they say yes", hermes)
 
-    def test_step5_asks_per_agent_for_default_or_new_kubetee_agent(self):
-        choose = self.section("### Choose the setup for each agent")
-        for needle in ("Update my default agent (relaxed)", "Install a new KubeTEE agent (strict, confidential)",
+    def test_step4_offers_default_or_strict_per_agent(self):
+        choose = self.section("### The two setups")
+        for needle in ("Default: KubeTEE in the agent the user already uses", "Strict: a new confidential KubeTEE agent",
                        "`kubetee-tee`", "`claude-kubetee`", "`codex-kubetee`", "`opencode-kubetee`",
-                       "`kimi-kubetee`", "Claude Code, relaxed:", "<file>.before-kubetee",
-                       "Ask only about the agents that are installed", "only if the user asks"):
+                       "`kimi-kubetee`", "Claude Code with a Claude subscription", "<file>.before-kubetee",
+                       "only if the user asks"):
             self.assertIn(needle, choose)
+        self.assertIn("offer only the agents the block above found installed", self.doc)
         detect = self.block('("Codex", "codex")')
         self.assertIn("shutil.which(cmd)", detect)
         # Detecting runs no CLI: `codex --version` writes into ~/.codex.
@@ -303,10 +308,10 @@ class OnboardingSkillTest(unittest.TestCase):
         step2 = self.doc.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
         self.assertIn('btcli wallet new-hotkey -w "$WALLET" -H "$HOTKEY" --json > /dev/null', step2)
         self.assertIn('sys.exit(0 if d.get("hotkey_ss58") else', step2)
-        step5 = self.doc.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+        step5 = self.doc.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
         self.assertIn('hermes -p "$PROFILE" skills install https://kubetee.ai/SKILL.md --yes', step5)
-        # One Step 6 block per key action: an acceptance run once ran them all, delete included.
-        step6 = self.doc.split("## Step 6", 1)[1].split("## Errors", 1)[0]
+        # One Step 5 block per key action: an acceptance run once ran them all, delete included.
+        step6 = self.doc.split("## Step 5", 1)[1].split("## Errors", 1)[0]
         for op in ("rename-key", "block-key", "unblock-key", "delete-key"):
             ops = [b for b in self.blocks if " %s " % op in b and b in step6]
             self.assertEqual(len(ops), 1, op)
@@ -334,7 +339,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("if text in seen or apply:", section)
         self.assertIn('"auxiliary.vision.provider", "main"', section)
         step3 = self.doc.split("## Step 3", 1)[1].split("### Quote the TAO needed", 1)[0]
-        self.assertIn("If they do not, skip to Step 4.", step3)
+        self.assertIn("skip to **Model choices (all agents)**", step3)
 
     def test_strict_hermes_profile_disables_shared_logins_and_says_it_is_a_rule(self):
         section = self.section("#### Confidential settings (Hermes, strict only)", "\n### ")
@@ -376,7 +381,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("tag rollout may be incomplete", models)
 
     def test_model_setup_has_no_hardcoded_default_and_requires_user_answers(self):
-        setup = self.doc.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
+        setup = self.doc.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
         before_errors = self.doc.split("## Errors", 1)[0]
         errors = self.doc.split("## Errors", 1)[1]
         for model_id in ("moonshotai/kimi-k3.1-pro-tee", "z-ai/glm-5.3-flash-tee"):
@@ -384,12 +389,12 @@ class OnboardingSkillTest(unittest.TestCase):
             self.assertNotIn(model_id, before_errors)
         self.assertEqual(errors.count("moonshotai/kimi-k3.1-pro-tee"), 1)  # the old-name troubleshooting row
         self.assertNotIn("z-ai/glm-5.3-flash-tee", errors)
-        self.assertIn("Which default model do you want", self.doc)
         normalized = " ".join(self.doc.split())
-        self.assertIn("Which thinking/effort level do you want: low, medium, high, or max?", normalized)
-        self.assertIn("Which fast/small model", self.doc)
-        self.assertIn("Keep these, or tell me the replacement(s)", self.doc)
-        self.assertIn("cannot run a setup block until you have answered", normalized)
+        self.assertIn("Which model for all your agents? Choose one id from this live list.", normalized)
+        self.assertIn("Effort for all agents: low, medium, high or max?", normalized)
+        self.assertIn("Do you want a different fast/small model", normalized)
+        self.assertIn("Keep these, or tell me the replacement(s)?", normalized)
+        self.assertIn("cannot run a setup block until the user has answered", normalized)
         for block in self.blocks:
             if "MODEL=" in block:
                 self.assertNotRegex(block, r"(?m)^MODEL=\S")
@@ -398,11 +403,13 @@ class OnboardingSkillTest(unittest.TestCase):
             if "FAST=" in block:
                 self.assertNotRegex(block, r"(?m)^FAST=\S")
 
-    def test_weekly_update_is_optional_and_runs_no_model(self):
-        section = self.section("### Weekly update (Hermes, optional)")
-        self.assertIn("Only if they say yes", section)
+    def test_daily_update_is_optional_and_runs_no_model(self):
+        section = self.section("### Daily update (Hermes, optional)")
+        self.assertIn("Only if the user said yes to the daily update in the form", section)
         block = self.block("cron create")
-        self.assertIn("--script kubetee-update.sh --no-agent", block)
+        self.assertIn('cron create "0 9 * * *" --name kubetee-update --script kubetee-update.sh --no-agent', block)
+        self.assertNotIn('"0 9 * * 1"', self.doc)
+        self.assertIn('python3 "$HOME/.config/kubetee/kubetee-cli-update.py" --daily', block)
         self.assertIn("hermes skills update kubetee", block)
         self.assertNotIn("--force", block)
         self.assertIn("cron status", block)
@@ -410,7 +417,8 @@ class OnboardingSkillTest(unittest.TestCase):
         script = block.split("<<'EOF'", 1)[1]
         # The Hub skills, then this skill, then the changelog.
         self.assertLess(script.index("kubetee-hub-sync.py"), script.index("hermes skills update kubetee"))
-        self.assertIn("kubetee-changes.py\" --weekly", script)
+        self.assertIn("kubetee-changes.py\" --daily", script)
+        self.assertLess(script.index("kubetee-changes.py"), script.index("kubetee-cli-update.py"))
 
     def test_step0_runs_the_update_parts_in_every_case(self):
         """B1: 'current' and 'update' both go on to the Hermes and coding-CLI parts."""
@@ -462,9 +470,10 @@ class OnboardingSkillTest(unittest.TestCase):
         block = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
         not_active = 'NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}'
         self.assertIn(not_active, block)
-        self.assertIn(not_active, self.block('choice["note"] = "not active yet for Claude Code and Codex'))
-        self.assertIn('cli, keydir, model, effort, mode, policy, fast = sys.argv[1:8]', block)
-        self.assertIn('strict = mode == "kubetee" and policy != "relaxed"', block)
+        self.assertIn(not_active, self.block('print("  %s: not active yet for Claude Code and Codex" % i)'))
+        self.assertIn('cli, keydir, model, effort, mode, fast = sys.argv[1:7]', block)
+        self.assertIn('strict = mode == "kubetee"\n', block)
+        self.assertNotIn("policy", block)
         self.assertIn('for kind, name in (("MODEL", model), ("FAST", fast)):', block)
         for name in ('".key"', '".model"', '".effort"', '".models"', '".windows"'):
             self.assertIn("write(cli + " + name, block)
@@ -500,7 +509,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotIn("empty (the user's choices stay)", step0)
         self.assertIn("show the user the stored model, effort and fast/small choices and ask keep or change; "
                       "then pass the kept or new values as `MODEL`, `EFFORT` and `FAST`", step0)
-        self.assertIn("Before **Provider (Hermes)**, run **Model choices** for this profile", step0)
+        self.assertIn("Before **Provider (Hermes)**, run **Model choices** with `SETUPS=hermes:default`", step0)
         self.assertIn("never empty", step0)
         rules = " ".join(self.doc.split("## Rules", 1)[1].split("\n## ", 1)[0].split())
         self.assertIn("On every re-run (Step 0 included), first show the user the stored model, effort and "
@@ -579,9 +588,12 @@ class OnboardingSkillTest(unittest.TestCase):
             self.assertIn('case "$model" in', launcher)
             self.assertLess(launcher.index('model="${KUBETEE_MODEL:-'),
                             launcher.index("confidential mode requires a model id ending in -tee"))
-        # A relaxed Claude launcher becomes confidential for this run too.
+        # claude-kubetee is always confidential: there is no relaxed variant.
         claude = self.block('cat > "$HOME/.local/bin/claude-kubetee.new" <<\'EOF\'')
-        self.assertIn('if [ "$confidential" = 1 ]; then\n  case "$model" in', claude)
+        self.assertIn('\ncase "$model" in\n  *-tee) ;;', claude)
+        self.assertIn('\ncase "$fast" in\n  *-tee) ;;', claude)
+        for old in ("confidential=", "policy", "KUBETEE_CONFIDENTIAL"):
+            self.assertNotIn(old, claude)
 
     def test_opencode_check_compares_listed_models_with_the_gateway_reply(self):
         check = self.section("#### Check and record (OpenCode)", "\n### ")
@@ -605,7 +617,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("settings.json.before-kubetee", section)
         self.assertIn("[claude-code:unrecognized_model]", section)
         self.assertIn("Remote Control", section)
-        self.assertIn("KUBETEE_CONFIDENTIAL=1 claude-kubetee", section)
+        self.assertNotIn("KUBETEE_CONFIDENTIAL", self.doc)
         self.assertNotIn("plugin marketplace add", section)
 
     def test_codex_strict_says_agents_skills_always_load(self):
@@ -742,7 +754,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
         doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.cli_block = next(b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.DOTALL)
                              if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
-        cls.cli_script = heredoc(doc, 'python3 - "$CLI" "$KEYDIR" "$MODEL" "$EFFORT" "$MODE" "$POLICY" "$FAST" <<\'EOF\'')
+        cls.cli_script = heredoc(doc, 'python3 - "$CLI" "$KEYDIR" "$MODEL" "$EFFORT" "$MODE" "$FAST" <<\'EOF\'')
         cls.hermes_script = heredoc(doc, 'python3 - "$ENV_FILE" "$OLD" "$OLDEFFORT" "$MODEL" "$EFFORT" "$PROFILE" <<\'EOF\'')
 
     def setUp(self):
@@ -777,7 +789,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
         fast = self.FAST if fast is None else fast             # explicit simulated answer
         (self.conf / (cli + ".key")).write_text("sk-fake\n")
         return run_with_gateway(self.cli_script_path, self.routes,
-                                (cli, str(self.keydir), model, effort, mode, policy, fast), home=self.home)
+                                (cli, str(self.keydir), model, effort, mode, fast), home=self.home)
 
     def test_coding_clis_use_every_returned_chat_id_with_explicit_test_answers(self):
         for cli in ("claude-code", "codex", "opencode", "kimi-code"):
@@ -1005,7 +1017,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
     def run_cli(self, cli="codex", model="", effort="", mode="default", policy="", fast=""):
         (self.conf / (cli + ".key")).write_text("sk-fake\n")
         return run_with_gateway(self.cli_script_path, self.routes,
-                                (cli, str(self.keydir), model, effort, mode, policy, fast), home=self.home)
+                                (cli, str(self.keydir), model, effort, mode, fast), home=self.home)
 
     def test_fresh_setup_rejects_missing_user_answers_without_writing_a_choice(self):
         for cli in ("claude-code", "codex", "opencode", "kimi-code"):
@@ -1020,9 +1032,10 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
                 self.assertIn("EFFORT", result.stderr)
         for cli in ("claude-code", "opencode"):
             with self.subTest(cli=cli, missing="fast"):
+                # No fast/small answer: the same model as the main model (the form says so).
                 result, _ = self.run_cli(cli, self.TEE, "high")
-                self.assertNotEqual(result.returncode, 0)
-                self.assertIn("FAST", result.stderr)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual((self.conf / (cli + ".fast")).read_text().strip(), self.TEE)
 
     def test_relaxed_catalog_is_every_and_only_chat_row_and_accepts_non_tee_answers(self):
         for cli in ("claude-code", "codex", "opencode", "kimi-code"):
@@ -1087,21 +1100,25 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
 
     def test_model_choices_mark_the_model_not_active_yet(self):
         """S3: the list the user picks from says which model is not active yet for this CLI."""
-        script = heredoc(self.doc, 'python3 - "$CLI" "$KEYDIR" "$MODE" "$POLICY" "$PROFILE" <<\'EOF\'')
-        path = self.home / "model-choices.py"
-        path.write_text(script)
-        for cli, marked in (("codex", True), ("claude-code", True), ("opencode", False), ("kimi-code", False)):
-            with self.subTest(cli=cli):
-                (self.conf / (cli + ".key")).write_text("sk-fake\n")
-                result, _ = run_with_gateway(path, self.routes, (cli, str(self.keydir), "kubetee", "", ""),
-                                             home=self.home)
-                self.assertEqual(result.returncode, 0, result.stderr)
-                line = next(l for l in result.stdout.splitlines() if l.startswith("live choices: "))
-                choices = {c["id"]: c for c in json.loads(line[len("live choices: "):])}
-                self.assertIn(self.QWEN, choices)
-                self.assertEqual(choices[self.QWEN].get("note"),
-                                 "not active yet for Claude Code and Codex: not selectable" if marked else None)
-                self.assertNotIn("note", choices[self.TEE])
+        result = run_model_choices(self.home, self.CHAT + [self.EMBEDDING],
+                                   "codex:strict claude-code:default opencode:strict kimi-code:default hermes:strict",
+                                   self.QWEN)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        lines = result.stdout.splitlines()
+        for agent, marked in (("codex strict", True), ("claude-code default", True), ("opencode strict", False),
+                              ("kimi-code default", False), ("hermes strict", False)):
+            with self.subTest(agent=agent):
+                i = next(n for n, l in enumerate(lines) if l.startswith(agent + ": "))
+                listed = lines[i].split(": ", 1)[1].split()
+                notes = []
+                for l in lines[i + 1:]:
+                    if not l.startswith("  "):
+                        break
+                    notes.append(l)
+                self.assertEqual(self.QWEN in listed, not marked)
+                self.assertEqual(any("not active yet for Claude Code and Codex" in l for l in notes), marked)
+                self.assertTrue(any(("MODEL %s: NOT eligible" % self.QWEN if marked else
+                                     "MODEL %s: eligible" % self.QWEN) in l for l in notes), notes)
 
     def test_relaxed_non_tee_models_get_no_tee_tag_warning(self):
         """N3: the tee-tag report is only for -tee ids."""
@@ -1805,30 +1822,52 @@ class Step0CodingCliTest(unittest.TestCase):
             routes = routes_for_published_skill(self.skill, self.log)
         return run_with_gateway(self.path, routes, home=self.home)
 
-    def test_a_1_4_0_setup_gets_the_1_4_1_changes_and_a_new_copy(self):
+    def test_a_1_4_1_setup_gets_the_1_5_0_changes_and_a_new_copy(self):
         skills = self.home / ".claude-kubetee" / "skills"
         (skills / "kubetee").mkdir(parents=True)
-        (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 1.4.0\n---\n")
-        result, _ = self.run_step0({"claude-code": {"kubetee": {"version": "1.4.0", "policy": "strict",
+        (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 1.4.1\n---\n")
+        result, _ = self.run_step0({"claude-code": {"kubetee": {"version": "1.4.1", "policy": "strict",
                                                                 "skills": str(skills)}}})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("CHANGE 1.4.1 (", result.stdout)
-        self.assertNotIn("CHANGE 1.4.0", result.stdout)
-        for part in ("Key, model and effort (coding CLIs)", "KubeTEE skills (coding CLIs)",
-                     "Check and record (Claude Code)"):
+        self.assertIn("CHANGE 1.5.0 (", result.stdout)
+        self.assertNotIn("CHANGE 1.4.1", result.stdout)
+        for part in ("Key, model and effort (coding CLIs)", "claude-kubetee launcher (Claude Code)",
+                     "KubeTEE skills (coding CLIs)", "Check and record (Claude Code)"):
             self.assertIn("RERUN claude-code kubetee: " + part + "\n", result.stdout)
         self.assertNotIn("Default claude (Claude Code)", result.stdout)
-        self.assertNotIn("NEW_SERVICE", result.stdout)
+        self.assertIn("NEW_SERVICE: A daily update job for coding CLIs", result.stdout)
         self.assertEqual((skills / "kubetee" / "SKILL.md").read_bytes(), self.skill)
 
-    def test_opencode_and_kimi_have_no_1_4_1_parts_and_are_recorded(self):
-        record = {"opencode": {"default": {"version": "1.4.0", "policy": "relaxed", "skills": str(self.home / "o")}},
-                  "kimi-code": {"kubetee": {"version": "1.4.0", "policy": "strict", "skills": str(self.home / "k")}}}
+    def test_opencode_and_kimi_from_1_4_1_rerun_their_skills_and_check(self):
+        record = {"opencode": {"default": {"version": "1.4.1", "policy": "relaxed", "skills": str(self.home / "o")}},
+                  "kimi-code": {"kubetee": {"version": "1.4.1", "policy": "strict", "skills": str(self.home / "k")}}}
         result, _ = self.run_step0(record)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertNotIn("RERUN", result.stdout)
-        self.assertIn("opencode default: no parts to run; recorded 1.4.1", result.stdout)
-        self.assertIn("kimi-code kubetee: no parts to run; recorded 1.4.1", result.stdout)
+        for line in ("RERUN opencode default: KubeTEE skills (coding CLIs)", "RERUN opencode default: Check and record (OpenCode)",
+                     "RERUN kimi-code kubetee: KubeTEE skills (coding CLIs)", "RERUN kimi-code kubetee: Check and record (Kimi Code)"):
+            self.assertIn(line + "\n", result.stdout)
+
+    def test_the_daily_run_prints_only_a_change(self):
+        version = self.log[0]["version"]
+        current = {"codex": {"kubetee": {"version": version, "policy": "strict", "skills": str(self.home / "c")}}}
+        (self.home / "c" / "kubetee").mkdir(parents=True)
+        (self.home / "c" / "kubetee" / "SKILL.md").write_bytes(self.skill)
+        (self.home / ".config" / "kubetee" / "installed.json").write_text(json.dumps(current))
+        result, _ = run_with_gateway(self.path, routes_for_published_skill(self.skill, self.log), ("--daily",),
+                                     home=self.home)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        (self.home / ".config" / "kubetee" / "installed.json").unlink()
+        result, _ = run_with_gateway(self.path, {}, ("--daily",), home=self.home)
+        self.assertEqual((result.returncode, result.stdout), (0, ""))
+        behind = {"codex": {"kubetee": {"version": "1.4.1", "policy": "strict", "skills": str(self.home / "c")}}}
+        (self.home / ".config" / "kubetee" / "installed.json").write_text(json.dumps(behind))
+        result, _ = run_with_gateway(self.path, routes_for_published_skill(self.skill, self.log), ("--daily",),
+                                     home=self.home)
+        self.assertIn("CHANGE 1.5.0", result.stdout)
+        self.assertIn("RERUN codex kubetee: KubeTEE skills (coding CLIs)", result.stdout)
+        self.assertNotIn("this skill updated to", result.stdout)     # the copy is current
+        self.assertIn("To apply these changes, open the agent and use the kubetee skill", result.stdout)
+        self.assertNotIn("set up with", result.stdout)
 
     def test_a_current_setup_has_no_changes_and_both_modes_are_listed(self):
         version = self.log[0]["version"]
@@ -1947,24 +1986,29 @@ class HermesChangesTest(unittest.TestCase):
         self.home = home
         return run_with_gateway(home / "scripts" / "kubetee-changes.py", routes, args, home=home.parent)
 
-    def test_a_1_4_0_profile_gets_the_1_4_1_hermes_parts(self):
-        result, _ = self.run_changes("ktrelax", {"version": "1.4.0", "mode": "default", "policy": "relaxed",
+    def test_a_1_4_1_profile_gets_the_1_5_0_hermes_parts(self):
+        result, _ = self.run_changes("ktrelax", {"version": "1.4.1", "mode": "default", "policy": "relaxed",
                                                  "parts": ["profile", "key", "provider", "mcp", "hub", "skill", "privacy"]})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("CHANGE 1.4.1 (", result.stdout)
-        self.assertNotIn("CHANGE 1.4.0", result.stdout)
+        self.assertIn("CHANGE 1.5.0 (", result.stdout)
+        self.assertNotIn("CHANGE 1.4.1", result.stdout)
         reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
-        self.assertEqual(reruns, ["Provider (Hermes)", "KubeTEE Hub skills: the sync script", "KubeTEE skills (Hermes)"])
+        self.assertEqual(reruns, ["Profile (Hermes)"])
+        self.assertIn("SKIP (not set up in this profile): Daily update (Hermes, optional)", result.stdout)
         self.assertNotIn("UNKNOWN PART", result.stdout)
+        result, _ = self.run_changes("kubetee-tee", {"version": "1.4.1", "mode": "kubetee", "policy": "strict",
+                                                     "parts": ["profile", "daily"]})
+        reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
+        self.assertEqual(reruns, ["Profile (Hermes)", "Daily update (Hermes, optional)"])
 
-    def test_a_relaxed_profile_skips_the_strict_and_the_weekly_parts(self):
+    def test_a_relaxed_profile_skips_the_strict_and_the_daily_parts(self):
         log = [dict(self.log[0], version="9.9.9", apply={"hermes": [
-            "Provider (Hermes)", "Confidential settings (Hermes, strict only)", "Weekly update (Hermes, optional)"]})]
+            "Provider (Hermes)", "Confidential settings (Hermes, strict only)", "Daily update (Hermes, optional)"]})]
         result, _ = self.run_changes("ktrelax", {"version": "1.4.1", "mode": "default", "policy": "relaxed",
                                                  "parts": ["profile", "key", "provider"]}, log=log)
         self.assertIn("RERUN: Provider (Hermes)\n", result.stdout)
         self.assertIn("SKIP (not set up in this profile): Confidential settings (Hermes, strict only)", result.stdout)
-        self.assertIn("SKIP (not set up in this profile): Weekly update (Hermes, optional)", result.stdout)
+        self.assertIn("SKIP (not set up in this profile): Daily update (Hermes, optional)", result.stdout)
 
     def test_a_current_record_has_no_changes(self):
         version = self.log[0]["version"]
@@ -1976,7 +2020,7 @@ class HermesChangesTest(unittest.TestCase):
     def test_a_profile_without_a_record_is_not_set_up_yet(self):
         """B1: no record (any profile name, kubetee included) means a fresh setup, never a migration."""
         for profile in ("kubetee-tee", "kubetee", "work"):
-            for args in ((), ("--weekly",)):
+            for args in ((), ("--daily",)):
                 with self.subTest(profile=profile, args=args):
                     result, seen = self.run_changes(profile, None, *args)
                     self.assertEqual(result.returncode, 0, result.stderr)
@@ -2004,20 +2048,20 @@ class HermesChangesTest(unittest.TestCase):
             "https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json": {"body": json.dumps(log).encode().hex()}},
             home=self.home.parent)
         self.assertIn("no changes since %s" % version, result.stdout)
-        # A change that names Hermes parts, or a weekly run, records nothing.
+        # A change that names Hermes parts, or a daily run, records nothing.
         log[0]["apply"]["hermes"] = ["Provider (Hermes)"]
-        for args in ((), ("--weekly",)):
+        for args in ((), ("--daily",)):
             result, _ = self.run_changes("work", dict(record, mode="default", policy="relaxed"), *args, log=log)
             self.assertNotIn("recorded:", result.stdout)
             self.assertEqual(json.loads((self.home / "scripts" / "kubetee-installed.json").read_text())["version"],
                              "1.4.0")
 
-    def test_weekly_mode_prints_only_when_something_changed(self):
+    def test_daily_mode_prints_only_when_something_changed(self):
         result, _ = self.run_changes("w", {"version": self.log[0]["version"], "mode": "default",
-                                           "policy": "relaxed", "parts": ["profile"]}, "--weekly")
+                                           "policy": "relaxed", "parts": ["profile"]}, "--daily")
         self.assertEqual((result.returncode, result.stdout), (0, ""))
         result, _ = self.run_changes("w", {"version": "1.4.0", "mode": "default", "policy": "relaxed",
-                                           "parts": ["profile"]}, "--weekly")
+                                           "parts": ["profile"]}, "--daily")
         self.assertIn("open Hermes in this profile", result.stdout)
 
 
@@ -2043,12 +2087,11 @@ class InstalledRecordTest(unittest.TestCase):
 
     def test_both_modes_of_one_cli_are_kept_and_other_clis_stay(self):
         self.path.write_text(json.dumps({"codex": {"kubetee": {"version": "1.4.0", "policy": "strict"}}}))
-        (self.conf / "claude-code.policy").write_text("relaxed\n")
         for mode in ("kubetee", "default"):
             result = self.record("claude-code", mode, str(self.home / mode))
             self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(self.path.read_text())
-        self.assertEqual(data["claude-code"]["kubetee"], {"version": self.version, "policy": "relaxed",
+        self.assertEqual(data["claude-code"]["kubetee"], {"version": self.version, "policy": "strict",
                                                           "skills": str(self.home / "kubetee")})
         self.assertEqual(data["claude-code"]["default"]["policy"], "relaxed")
         self.assertEqual(data["codex"], {"kubetee": {"version": "1.4.0", "policy": "strict"}})
@@ -2470,6 +2513,451 @@ class ReviewFixtureTest(unittest.TestCase):
                 self.assertNotIn("sk-test-not-a-real-key", args)
                 self.assertIn("-H\n@-\n", args)
                 self.assertEqual((home / "curl-stdin").read_text(), "Authorization: Bearer sk-test-not-a-real-key\n")
+
+
+# --------------------------------------------------------------------------- 1.5.0: the simpler flow
+
+# A stand-in for `btcli`: answers from $HOME/btcli.json (key: the command words), logs every call.
+FAKE_BTCLI = r'''#!/usr/bin/env python3
+import json, os, sys
+home = os.path.expanduser("~")
+state = json.load(open(os.path.join(home, "btcli.json")))
+a = sys.argv[1:]
+with open(os.path.join(home, "btcli-calls"), "a") as f:
+    f.write(" ".join(a) + "\n")
+key = None
+for i, word in enumerate(a):
+    if word == "list-models":
+        key = "list-models"
+    elif word in ("gamma", "wallet", "service", "stake") and key is None and i + 1 < len(a):
+        key = word + " " + a[i + 1]
+answer = state.get(key, {"exit": 2, "stderr": "fake btcli: no answer for %s" % key})
+if isinstance(answer, dict) and "exit" in answer:
+    sys.stderr.write(answer.get("stderr", "") + "\n")
+    sys.exit(answer["exit"])
+print(json.dumps(answer))
+'''
+
+
+def fake_tools(home, btcli=None, claude_auth=None):
+    """bin/ with a fake btcli (answers in btcli.json) and, if asked, a fake claude for `auth status`."""
+    b = Path(home) / "bin"
+    b.mkdir(parents=True, exist_ok=True)
+    if not (b / "python3").exists():
+        (b / "python3").symlink_to(sys.executable)
+    if btcli is not None:
+        (b / "btcli").write_text(FAKE_BTCLI.replace("/usr/bin/env python3", sys.executable))
+        (b / "btcli").chmod(0o755)
+        (Path(home) / "btcli.json").write_text(json.dumps(btcli))
+    if claude_auth is not None:
+        (b / "claude").write_text("#!/bin/sh\nprintf '%%s\\n' '%s'\n" % json.dumps(claude_auth))
+        (b / "claude").chmod(0o755)
+    return {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % b}
+
+
+def catalog(ids):
+    return {"status": 200, "signed": True, "body": {"object": "list", "data": [
+        {"id": i, "mode": "embedding" if "minilm" in i else "chat", "max_input_tokens": 1000} for i in ids]}}
+
+
+def run_model_choices(home, ids, setups, model):
+    doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    script = heredoc(doc, MODEL_CHOICES)
+    env = fake_tools(home, {"list-models": catalog(ids)})
+    return subprocess.run([sys.executable, "-I", "-c", script, "w", "h", setups, model, "", "hotkey"],
+                          capture_output=True, text=True, env=env)
+
+
+MODEL_CHOICES = 'python3 - "$WALLET" "$HOTKEY" "$SETUPS" "$MODEL" "${PROFILE:-}" "$CATALOG" <<\'EOF\''
+
+
+class SimpleFlowTest(unittest.TestCase):
+    """1.5.0: three pauses, one form up front, one money confirmation, Default or Strict per agent."""
+
+    SHELLS = ("/bin/bash", "/bin/zsh")
+    FORM = (
+        "Create a new\n   dedicated wallet without a password, or use an existing wallet (which\n   one)?",
+        "How much credit, in USD (at least\n   0.1)?",
+        "Pay with TAO, or with SN90\n   alpha stake on validator `<validator hotkey>`?",
+        "Daily spend cap:\n   none, or how many USD per day (at least 0.1)?",
+        "Default: add KubeTEE to your profile",
+        "Strict: a new profile `kubetee-tee`, or Skip?",
+        "Strict: a new\n     command `claude-kubetee` (plain `claude` keeps your subscription), or\n     Skip?",
+        "Strict: a new command\n     `codex-kubetee`, or Skip?",
+        "Strict: a new command `opencode-kubetee`, or Skip?",
+        "Strict: a new command `kimi-kubetee`, or Skip?",
+        "keep it once as\n     `<name>.before-kubetee` and replace it, or skip that agent?",
+        "Effort for\n   all agents: low, medium, high or max?",
+        "Cap per key: no cap, $100,\n   or another amount?",
+        "Daily update job: yes or no?",
+    )
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+
+    def block(self, needle):
+        found = [b for b in self.blocks if needle in b]
+        self.assertEqual(len(found), 1, needle)
+        return found[0]
+
+    def home(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / ".config" / "kubetee").mkdir(parents=True)
+        return home
+
+    def test_the_first_lines_say_to_download_the_exact_file(self):
+        head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
+        for needle in ("**Use the exact file, never a summary.**", "attached copy whose frontmatter has no `version:`",
+                       "download it with the block below"):
+            self.assertIn(needle, head)
+        first = self.blocks[0]
+        self.assertIn("curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md", first)
+        self.assertIn("matches the index", first)
+
+    def test_the_flow_and_every_question_come_first(self):
+        order = [self.doc.index(h) for h in ("## The flow at a glance", "### Before the form", "### Pause 1: the form",
+                                             "### Pause 2: the money confirmation",
+                                             "### Pause 3: exceptions and the report",
+                                             "## Rules for the agent", "## Step 0")]
+        self.assertEqual(order, sorted(order))
+        form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
+        for question in self.FORM:
+            self.assertIn(question, form)
+        for item in ("1. **Wallet.**", "2. **Credit.**", "3. **Payment**", "4. **Daily spend cap**", "5. **Agents**",
+                     "6. **Model and effort.**", "7. **Key cap.**", "8. **Daily update.**"):
+            self.assertIn(item, form)
+        # Every item is explained in one sentence before it is asked.
+        for item in re.findall(r"(?m)^\d\. \*\*[^*]+\*\*(.*?)Ask", form, flags=re.DOTALL):
+            self.assertRegex(item, r"\*[A-Z][^*]+\.\*")
+        pause2 = " ".join(self.doc.split("### Pause 2: the money confirmation", 1)[1].split("###", 1)[0].split())
+        self.assertIn("credit: mint, then spend exactly what the mint returns. Yes?", pause2)
+        self.assertIn("One explicit yes for that exact purchase covers both transactions", pause2)
+        rules = " ".join(self.doc.split("## Rules", 1)[1].split("\n## ", 1)[0].split())
+        self.assertIn("**One yes for the exact purchase.**", rules)
+        self.assertNotIn("Ask before every money step", self.doc)
+        self.assertNotIn("every money step", rules)
+
+    def test_there_is_no_separate_key_step(self):
+        heads = re.findall(r"(?m)^## (Step \d) — (.*)$", self.doc)
+        self.assertEqual([h[0] for h in heads], ["Step 0", "Step 1", "Step 2", "Step 3", "Step 4", "Step 5"])
+        self.assertEqual(dict(heads)["Step 4"], "set up the agents")
+        self.assertNotIn("create an sk- key for the agent", self.doc)
+        self.assertNotIn("Step 6", self.doc)
+        step4 = self.doc.split("## Step 4", 1)[1].split("## Step 5", 1)[0]
+        self.assertIn("#### Agent key (all agents)", step4)
+        self.assertIn(self.block("generate-key"), step4)
+        for needle in ("Run **Agent key (all agents)** with the key name `hermes` first",
+                       "**Agent key (all agents)** with the CLI's\nname as key name"):
+            self.assertIn(needle, step4)
+
+    def test_claude_subscription_users_get_only_strict(self):
+        form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
+        self.assertIn("When Before the form printed\n     `claude uses a Claude subscription`, offer only:", form)
+        before = self.block('print("claude uses a Claude subscription: offer only Strict claude-kubetee')
+        self.assertIn('if how in ("claude.ai", "oauth_token"):', before)
+        claude = self.doc.split("### Claude Code\n", 1)[1].split("#### claude-kubetee launcher", 1)[0]
+        self.assertIn("uses a Claude subscription: only Strict claude-kubetee; Default is not offered", claude)
+        block = self.block('CLAUDE_CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"\npython3 - "$CLAUDE_CFG"')
+        for shell in self.SHELLS:
+            for how, refused in (("oauth_token", True), ("claude.ai", True), ("none", False), ("api_key", False)):
+                with self.subTest(shell=shell, how=how):
+                    home = self.home()
+                    env = fake_tools(home, claude_auth={"loggedIn": how != "none", "authMethod": how})
+                    conf = home / ".config" / "kubetee"
+                    (conf / "claude-code.key").write_text("sk-test-dummy\n")
+                    for name, value in (("model", "vendor/m-tee"), ("effort", "high"), ("fast", "vendor/m-tee"),
+                                        ("windows", "vendor/m-tee\t1000")):
+                        (conf / ("claude-code." + name)).write_text(value + "\n")
+                    (home / ".claude").mkdir()
+                    (home / ".claude" / "settings.json").write_text('{"theme": "dark"}\n')
+                    result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=env,
+                                            cwd=str(home))
+                    settings = (home / ".claude" / "settings.json").read_text()
+                    if refused:
+                        self.assertNotEqual(result.returncode, 0)
+                        self.assertIn("signs in with a Claude subscription", result.stderr)
+                        self.assertEqual(settings, '{"theme": "dark"}\n')
+                        self.assertFalse((home / ".claude" / "settings.json.before-kubetee").exists())
+                    else:
+                        self.assertEqual(result.returncode, 0, result.stderr)
+                        self.assertIn("llm.kubetee.ai", settings)
+
+    def test_the_relaxed_claude_kubetee_and_the_1_4_names_are_gone(self):
+        for old in ("KUBETEE_CONFIDENTIAL", "claude-code.policy", "POLICY", "Claude Code, relaxed", "relaxed `claude-kubetee`",
+                    "Update my default agent", "Install a new KubeTEE agent", "weekly", "Weekly", "every week",
+                    "## Step 4 — create", "1.4.0", "1.4.1", "Mondays"):
+            self.assertNotIn(old, self.doc, old)
+
+    def test_daily_update_for_coding_clis_without_hermes(self):
+        block = self.block("ai.kubetee.update.plist")
+        self.assertIn("kubetee-cli-update.py --daily", self.doc.split("### Daily update (coding CLIs, optional)", 1)[1][:600])
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell, os="missing script"):
+                home = self.home()
+                env = fake_tools(home)
+                result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=env, cwd=str(home))
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("run the Coding CLIs block of Step 0 first", result.stdout)
+            for system in ("Darwin", "Linux"):
+                with self.subTest(shell=shell, os=system):
+                    home = self.home()
+                    env = fake_tools(home)
+                    b = home / "bin"
+                    (home / ".config" / "kubetee" / "kubetee-cli-update.py").write_text("print('x')\n")
+                    for name, script in (("uname", "echo %s\n" % system),
+                                         ("id", "echo 501\n"),
+                                         ("launchctl", 'echo "$*" >> "$HOME/launchctl-calls"\n'),
+                                         # Like crontab, read all of stdin before installing it.
+                                         ("crontab", 'if [ "$1" = -l ]; then cat "$HOME/crontab" 2>/dev/null; '
+                                                     'else t="$(cat)"; printf "%s\\n" "$t" > "$HOME/crontab"; fi\n')):
+                        (b / name).write_text("#!/bin/sh\n" + script)
+                        (b / name).chmod(0o755)
+                    (home / "crontab").write_text("5 4 * * * /usr/bin/true # mine\n")
+                    for _ in range(2):          # a second run replaces the one job
+                        result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=env,
+                                                cwd=str(home))
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                    if system == "Darwin":
+                        import plistlib
+                        plist = plistlib.loads((home / "Library/LaunchAgents/ai.kubetee.update.plist").read_bytes())
+                        self.assertEqual(plist["ProgramArguments"][1:],
+                                         [str(home / ".config/kubetee/kubetee-cli-update.py"), "--daily"])
+                        self.assertEqual(plist["StartCalendarInterval"], {"Hour": 9, "Minute": 0})
+                        calls = (home / "launchctl-calls").read_text()
+                        self.assertIn("bootstrap gui/501 ", calls)
+                        self.assertIn("bootout gui/501/ai.kubetee.update", calls)
+                    else:
+                        tab = (home / "crontab").read_text().splitlines()
+                        self.assertEqual(tab[0], "5 4 * * * /usr/bin/true # mine")
+                        self.assertEqual(len([l for l in tab if "kubetee-cli-update.py" in l]), 1)
+                        self.assertRegex(tab[1], r'^0 9 \* \* \* ".*python.*" ".*kubetee-cli-update.py" --daily$')
+
+    def test_step0_saves_the_coding_cli_update_script(self):
+        block = self.block('"""Update this skill in every coding CLI')
+        self.assertTrue(block.startswith('mkdir -p "$HOME/.config/kubetee" && chmod 700 "$HOME/.config/kubetee" &&\n'
+                                         'cat > "$HOME/.config/kubetee/kubetee-cli-update.py" <<\'EOF\'\n'))
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell):
+                home = self.home()
+                result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=fake_tools(home))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertEqual(result.stdout, "coding CLIs: no installed.json\ncoding CLIs: none recorded by this skill\n")
+                self.assertTrue((home / ".config/kubetee/kubetee-cli-update.py").is_file())
+
+    def test_alpha_stake_is_a_payment_option_and_never_executed_by_a_block(self):
+        stake = [b for b in self.blocks if "mint-with-stake" in b]
+        self.assertEqual(len(stake), 3)        # the quote, the preview and the mint command
+        for b in stake:
+            self.assertIn("--dry-run", b)
+            self.assertNotIn("--yes", b)
+        step3 = " ".join(self.doc.split("## Step 3", 1)[1].split("## Step 4", 1)[0].split())
+        self.assertIn("Only SN90 stake works: stake on another subnet would mint gamma on that subnet", step3)
+        before = self.block('print("SN90 stake: none (offer only TAO)")')
+        self.assertIn('r.get("netuid") == 90', before)
+
+    def test_before_the_form_reports_agents_launchers_wallets_and_stake(self):
+        block = self.block('print("SN90 stake: none (offer only TAO)")')
+        home = self.home()
+        env = fake_tools(home, {
+            "wallet list": {"coldkeys": [{"coldkey": "kubetee-agent", "hotkeys": [{"name": "default"}]}]},
+            "stake list": [{"wallet": "kubetee-agent", "netuid": 90, "hotkey": "5Validator", "available_amount": 12.5,
+                            "value_tao": 0.14},
+                           {"wallet": "kubetee-agent", "netuid": 28, "hotkey": "5Other", "available_amount": 3.0}]},
+            claude_auth={"loggedIn": True, "authMethod": "claude.ai"})
+        (home / ".local" / "bin").mkdir(parents=True)
+        (home / ".local" / "bin" / "codex-kubetee").write_text("#!/bin/sh\nexec mine\n")
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell):
+                result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=env, cwd=str(home))
+                self.assertEqual(result.returncode, 0, result.stderr)
+                out = result.stdout
+                self.assertIn("Claude Code: %s/bin/claude" % home, out)
+                self.assertIn("Codex: not installed", out)
+                self.assertIn("claude uses a Claude subscription: offer only Strict claude-kubetee", out)
+                self.assertIn("codex-kubetee: exists, not written by this skill", out)
+                self.assertIn("wallet kubetee-agent: hotkeys default", out)
+                self.assertIn("SN90 stake: wallet kubetee-agent, validator 5Validator: 12.5 alpha available", out)
+                self.assertIn("stake on other subnets: it cannot pay KubeTEE", out)
+                calls = (home / "btcli-calls").read_text()
+                self.assertNotIn("--yes", calls)
+                self.assertNotIn("-w ", calls)          # nothing is signed
+
+    def preview(self, home, pay, state, cap="", tao="0.0066", alpha="1.2", usd="1"):
+        block = self.block('wallet, hotkey, pay, tao, alpha, origin, cap, service, usd, d = sys.argv[1:11]')
+        block = block.replace("PAY=\n", "PAY=%s\n" % pay, 1).replace("DAILY_CAP=\n", "DAILY_CAP=%s\n" % cap, 1)
+        pre = "WALLET=w\nHOTKEY=h\nSERVICE=%s\nTAO=%s\nALPHA=%s\nORIGIN=5Validator\nUSD=%s\n" % (SERVICE, tao, alpha, usd)
+        env = fake_tools(home, state)
+        return subprocess.run(["/bin/zsh" if pay == "alpha" else "/bin/bash", "-c", pre + block],
+                              capture_output=True, text=True, env=env, cwd=str(home))
+
+    def state(self, deposit=None, free=1.0, spend_violations=("the deposit can spend 0 gamma now",)):
+        mint = {"ok": True, "signer_address": "5Cold", "args": {"hotkey_ss58": "5Hot"}, "fee_tao": 0.0008,
+                "spend_tao": 0.0066, "violations": [], "warnings": [],
+                "preview": {"gamma": "1.01", "minimum_gamma": "0.96", "deposit_balance_gamma": deposit}}
+        stake = dict(mint, spend_tao=None, fee_tao=0.0006)
+        return {"gamma mint": mint, "gamma mint-with-stake": stake,
+                "gamma spend": {"ok": False, "signer_address": "5Hot", "args": {"service_hotkey_ss58": SERVICE},
+                                "violations": list(spend_violations)},
+                "wallet balance": {"free_tao": free},
+                "service balance": {"hotkey": "5Hot", "credited_usd": "2", "used_usd": "1", "remaining_usd": "1"}}
+
+    def test_preview_the_purchase_is_one_summary_of_both_transactions(self):
+        home = self.home()
+        result = self.preview(home, "tao", self.state())
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("PAY: τ0.0066 for the mint + network fee τ0.0008 = τ0.0074 in total", result.stdout)
+        self.assertIn("CREDIT: about 1.01 USD (at least 0.96)", result.stdout)
+        self.assertIn("DAILY CAP: none", result.stdout)
+        self.assertTrue(result.stdout.rstrip().endswith("credit-before.json"), result.stdout)
+        saved = home / ".config" / "kubetee-onboarding" / "credit-before.json"
+        self.assertEqual(json.loads(saved.read_text()), {"hotkey": "5Hot", "credited_usd": "2"})
+        self.assertEqual(saved.stat().st_mode & 0o777, 0o600)
+        calls = (home / "btcli-calls").read_text()
+        self.assertIn("gamma spend --netuid 90 --service-hotkey %s --proxy-for self --amount-gamma 1.01" % SERVICE, calls)
+        self.assertNotIn("--yes", calls)
+        self.assertNotIn("--daily-spend-cap-gamma", calls)
+        with self.subTest(case="alpha"):
+            home = self.home()
+            result = self.preview(home, "alpha", self.state())
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PAY: burn 1.2 alpha of SN90 stake on 5Validator + network fee τ0.0006", result.stdout)
+            self.assertIn("gamma mint-with-stake --netuid 90 --hotkey w/h --origin-hotkey 5Validator --amount-alpha 1.2",
+                          (home / "btcli-calls").read_text())
+        with self.subTest(case="daily cap on a new deposit"):
+            home = self.home()
+            result = self.preview(home, "tao", self.state(), cap="5")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--daily-spend-cap-gamma 5", (home / "btcli-calls").read_text())
+            self.assertIn("DAILY CAP: 5 gamma", result.stdout)
+        with self.subTest(case="no cap on an existing deposit"):
+            home = self.home()
+            result = self.preview(home, "tao", self.state(deposit="3"), cap="5")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertNotIn("--daily-spend-cap-gamma", (home / "btcli-calls").read_text())
+        with self.subTest(case="fund first"):
+            home = self.home()
+            result = self.preview(home, "tao", self.state(free=0.001))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("FUND: the coldkey has τ0.001 free and needs τ0.0074", result.stderr)
+            self.assertIn("to 5Cold", result.stderr)
+            self.assertFalse((home / ".config" / "kubetee-onboarding" / "credit-before.json").exists())
+        with self.subTest(case="another spend violation"):
+            home = self.home()
+            result = self.preview(home, "tao", self.state(spend_violations=("the service is paused",)))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("the spend preview is not clean", result.stderr)
+        with self.subTest(case="deposit only"):
+            home = self.home()
+            result = self.preview(home, "deposit", self.state(spend_violations=()), usd="2")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("PAY: nothing new; spend 2 gamma already in the deposit", result.stdout)
+            self.assertNotIn("gamma mint", (home / "btcli-calls").read_text())
+        with self.subTest(case="no PAY"):
+            result = self.preview(self.home(), "", self.state())
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("set PAY to tao, alpha or deposit", result.stderr)
+
+    def test_model_choices_read_the_catalog_with_the_hotkey_and_no_key(self):
+        block = self.block('"list-models",\n                          "-w", wallet, "-H", hotkey, "--json"]')
+        self.assertNotIn("Bearer", block)
+        self.assertNotIn("sk-", block)
+        ids = ["vendor/a-tee", "vendor/b", "sentence-transformers/all-minilm-l6-v2-tee", "qwen/qwen3.8-27b-tee"]
+        home = self.home()
+        result = run_model_choices(home, ids, "hermes:strict codex:default", "vendor/b")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("hermes strict: vendor/a-tee qwen/qwen3.8-27b-tee\n", result.stdout)
+        self.assertIn("codex default: vendor/a-tee vendor/b\n", result.stdout)
+        self.assertIn("  MODEL vendor/b: NOT eligible: ask for this agent's model", result.stdout)
+        self.assertIn("ask the user for a model for: hermes:strict", result.stdout)
+        self.assertNotIn("minilm", result.stdout.split("chat models (hotkey list):", 1)[1])
+        calls = (home / "btcli-calls").read_text()
+        self.assertIn("service call --netuid 90 list-models -w w -H h --json", calls)
+        for setups in ("cursor:strict", "hermes:relaxed"):
+            with self.subTest(setups=setups):
+                bad = run_model_choices(self.home(), ids, setups, "")
+                self.assertNotEqual(bad.returncode, 0)
+                self.assertIn("set SETUPS to the chosen agents", bad.stderr)
+        bad = run_model_choices(self.home(), ids, "", "")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("set SETUPS to the chosen agents before the check with CATALOG=hotkey", bad.stderr)
+        # A hotkey without credit: btcli answers 402 and prints nothing on stdout.
+        home = self.home()
+        script = heredoc(self.doc, MODEL_CHOICES)
+        env = fake_tools(home, {"list-models": {"exit": 1, "stderr": '{"error": "HTTP 402 from KubeTEE"}'}})
+        result = subprocess.run([sys.executable, "-I", "-c", script, "w", "h", "hermes:strict", "", "", "hotkey"],
+                                capture_output=True, text=True, env=env)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("it needs credit on the hotkey", result.stderr)
+
+    def test_model_choices_before_the_form_read_the_public_list_without_key_or_credit(self):
+        """The model question is in the form: the public list needs no key and no credit."""
+        import http.server
+        import threading
+        rows = [{"model_group": "vendor/a-tee", "mode": "chat", "max_input_tokens": 1000},
+                {"model_group": "vendor/b", "mode": "chat"},
+                {"model_group": "sentence-transformers/all-minilm-l6-v2-tee", "mode": "embedding"},
+                {"model_group": "qwen/qwen3.8-27b-tee", "mode": "chat"}]
+        body = json.dumps(rows).encode()
+        seen = []
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                seen.append((self.path, self.headers.get("Authorization")))
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, format, *args):
+                pass
+
+        server = http.server.HTTPServer(("127.0.0.1", 0), Handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        script = heredoc(self.doc, MODEL_CHOICES)
+        self.assertIn('urlopen("https://llm.kubetee.ai/public/model_hub"', script)
+        self.assertIn("ctx.minimum_version = ssl.TLSVersion.TLSv1_3", script)
+        script = script.replace("https://llm.kubetee.ai/public/model_hub",
+                                "http://127.0.0.1:%d/public/model_hub" % server.server_port)
+        home = self.home()
+        env = fake_tools(home, {})
+
+        def run(setups, model, source):
+            return subprocess.run([sys.executable, "-I", "-c", script, "", "", setups, model, "", source],
+                                  capture_output=True, text=True, env=env)
+        form = run("", "", "public")
+        self.assertEqual(form.returncode, 0, form.stderr)
+        self.assertIn("chat models (public list): vendor/a-tee (1000 tokens) vendor/b (? tokens) "
+                      "qwen/qwen3.8-27b-tee (? tokens)", form.stdout)
+        self.assertIn("Strict agents: only the ids ending in -tee.", form.stdout)
+        self.assertIn("qwen/qwen3.8-27b-tee: not active yet for Claude Code", form.stdout)
+        self.assertNotIn("minilm", form.stdout)
+        self.assertFalse((home / "btcli-calls").exists())
+        self.assertEqual(seen, [("/public/model_hub", None)])
+        chosen = run("claude-code:strict", "vendor/b", "public")
+        self.assertEqual(chosen.returncode, 0, chosen.stderr)
+        self.assertIn("claude-code strict: vendor/a-tee\n", chosen.stdout)
+        self.assertIn("ask the user for a model for: claude-code:strict", chosen.stdout)
+        bad = run("", "", "other")
+        self.assertNotEqual(bad.returncode, 0)
+        self.assertIn("set CATALOG to public or hotkey", bad.stderr)
+        form_text = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
+        self.assertIn("Which model for all your agents?", form_text)
+        self.assertNotIn("right after the credit is confirmed", self.doc.split("## Rules", 1)[0])
+
+    def test_one_model_and_effort_for_every_agent_and_no_hardcoded_model(self):
+        form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
+        self.assertIn("One model and one effort level for every agent you\n   chose", form)
+        self.assertIn("use the same model for their quick\n   background calls unless you name another", form)
+        cli = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
+        self.assertIn("fast = (fast or stored_fast or model) if cli in NEEDS_FAST else fast", cli)
+        before_errors = self.doc.split("## Errors", 1)[0]
+        for model_id in ("moonshotai/", "z-ai/", "deepseek/", "xiaomi/", "openai/gpt"):
+            self.assertNotIn(model_id, before_errors, model_id)
 
 
 if __name__ == "__main__":
