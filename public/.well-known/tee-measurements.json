@@ -1,11 +1,11 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 91,
+  "version": 92,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
   "runtime_class": "kata-qemu-snp-runtime-rs",
-  "not_before": "2026-12-09T21:31:53Z",
+  "not_before": "2026-12-09T22:44:28Z",
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
   "subject": "litellm-database",
@@ -29,10 +29,10 @@
       "tool_artifact_sha256": "sha256:41031c56f3f64c3d09b9b272f266418e7e7352c0e9808837234627eef6076f27"
     },
     "host_data": {
-      "sha384_uncompressed_initdata_toml": "sha384:897d419c3c2229c778f711698ad4e78f32126c41a892c0d10cc882a84b8f6103f565640b53a7defb06880bf6970da75f",
-      "sha384_uncompressed_initdata_toml_prefix32": "897d419c3c2229c778f711698ad4e78f32126c41a892c0d10cc882a84b8f6103",
+      "sha384_uncompressed_initdata_toml": "sha384:a7d01474f40c9f170c70c23df203930f634fbf826cdcc2446ef567cbabe16e0bf4d2419e970962373ffb58f895f8b98a",
+      "sha384_uncompressed_initdata_toml_prefix32": "a7d01474f40c9f170c70c23df203930f634fbf826cdcc2446ef567cbabe16e0b",
       "semantics": "kata4-sha384-uncompressed-initdata-toml-prefix32",
-      "compressed_blob_sha256": "sha256:67d0b50bf16e1d609062aab2475851b054e57b97d2a9738eabfef9f71835efb3"
+      "compressed_blob_sha256": "sha256:f24d1d629969ce8a98df3d0b1f6f0dffdc1d7f71151b8e2d0d30fa28dea21702"
     },
     "report_data": {
       "schema": "kubetee.attestation.v2",
@@ -68,7 +68,7 @@
       "kernel_cmdline_sha256": "sha256:c242b08e9188fd82280ccc8b365777cf466d6c73b08945ec8a46711686ea3676",
       "kernel_cmdline_terminator": "nul",
       "composition_ref": "https://github.com/kata-containers/kata-containers/blob/4.4.0/versions.yaml",
-      "agent_policy_ref": "https://github.com/pamanseau/fleet-kubetee/blob/3796146dc3cd2dfcc7755e069c80769445347afc/infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+      "agent_policy_ref": "https://github.com/pamanseau/fleet-kubetee/blob/a6e8ecdb48eea7b99bafd60669ab863b5cdb7a76/infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
       "exec_process_allowed": false
     },
     "images": {
@@ -96,18 +96,18 @@
     "fresh_certificate_per_boot": true,
     "all_replicas_verified": true,
     "observed_pod_identities": {
-      "litellm-5d675747d8-52w75": {
-        "verified_at": "2026-12-09T21:31:59Z",
+      "litellm-5996dfc88b-rl4vq": {
+        "verified_at": "2026-12-09T22:44:46Z",
         "reference": "https://kubetee.ai/.well-known/tee-measurements.json#attestation.machine_identity.active.2",
         "signature_checked": true
       },
-      "litellm-5d675747d8-dp8kd": {
-        "verified_at": "2026-12-09T21:31:53Z",
+      "litellm-5996dfc88b-vrv5x": {
+        "verified_at": "2026-12-09T22:44:28Z",
         "reference": "https://kubetee.ai/.well-known/tee-measurements.json#attestation.machine_identity.active.1",
         "signature_checked": true
       },
-      "litellm-5d675747d8-tq54w": {
-        "verified_at": "2026-12-09T21:32:35Z",
+      "litellm-5996dfc88b-wbsdz": {
+        "verified_at": "2026-12-09T22:44:40Z",
         "reference": "https://kubetee.ai/.well-known/tee-measurements.json#attestation.machine_identity.active.0",
         "signature_checked": true
       }
@@ -131,9 +131,9 @@
       ],
       "revoked": [],
       "capture": {
-        "captured_at": "2026-12-09T21:32:35Z",
+        "captured_at": "2026-12-09T22:44:46Z",
         "source": "authenticated-snp-attestation-report",
-        "report_sha256": "sha256:98bd45fc95d652c81d831426e923167da8b369fcb97fccbc501d33d5e32b2e60"
+        "report_sha256": "sha256:a4fe32ac5f366a0bca2493905f964e18a1829cc880eff684e50d1971e75d41e6"
       }
     },
     "machine_custody": {
@@ -142,14 +142,14 @@
     }
   },
   "previous": {
-    "version": 88,
-    "not_before": "2026-12-09T13:27:10Z",
-    "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.14@sha256:893bf88eb6ac47794d519eb5d159f929935589cbe3bc5d298d40cfebee8dba4b",
-    "source_commit": "0b3247b0013c08b5dd99318584424681557cea24",
-    "build_run": "https://github.com/KubeTEE-AI/litellm/actions/runs/48058039607",
+    "version": 91,
+    "not_before": "2026-12-09T21:31:53Z",
+    "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.15@sha256:ec93c7f55b25288048243b4ade8c741843d0be1b11155fa180192e8345030c64",
+    "source_commit": "ebd5a64df8c259b93b9f1aa1bf5c8143dbcbfa63",
+    "build_run": "https://github.com/KubeTEE-AI/litellm/actions/runs/48401709004",
     "host_data": {
-      "sha384_uncompressed_initdata_toml": "sha384:67d3ba083f7e2c47f1e46b23e11ab71621d465705eeb8c0b089eccead711613e015065b25053a5ee66d8588a2e6965eb",
-      "sha384_uncompressed_initdata_toml_prefix32": "67d3ba083f7e2c47f1e46b23e11ab71621d465705eeb8c0b089eccead711613e"
+      "sha384_uncompressed_initdata_toml": "sha384:897d419c3c2229c778f711698ad4e78f32126c41a892c0d10cc882a84b8f6103f565640b53a7defb06880bf6970da75f",
+      "sha384_uncompressed_initdata_toml_prefix32": "897d419c3c2229c778f711698ad4e78f32126c41a892c0d10cc882a84b8f6103"
     }
   },
   "release_measurements": [
@@ -254,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "03BabJeXHwZmqPJVyJCDeucz5y6VdZSNgkc7tGQqEucmFlhhfhtsp9DYM_vr17TPqDvQ5BraUsSl50LpNkvtCg"
+    "sig": "jA1sOEQzC8T-7P-zc6esEOr5HCTWpf7m89L-RjIWtoYXcti-h14NejaVKbBNUwf3Pxfj6jISEV0yusc7AdQWAQ"
   }
 }
