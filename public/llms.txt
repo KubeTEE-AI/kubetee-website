@@ -7,15 +7,18 @@
 
 ## Start here
 
-- [Onboarding skill](https://kubetee.ai/SKILL.md): the step-by-step procedure
-  for an AI agent. It checks the tools and the on-chain service, creates or
-  assigns a dedicated wallet, deposits gamma with the user's approval of each
-  amount, creates an `sk-` key per agent, and configures Hermes Agent, Claude
-  Code, Codex, OpenCode or Kimi Code (provider, MCP tools and KubeTEE skills)
-  or any OpenAI- or Anthropic-compatible agent. Each agent is either updated
-  in place or set up as a separate confidential KubeTEE agent
-  (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`,
-  `kimi-kubetee`). It also manages keys and credit.
+- [Onboarding skill](https://kubetee.ai/SKILL.md): the procedure for an AI
+  agent, with three pauses for the user: one form with every question up
+  front, one confirmation of the exact purchase (gamma minted with TAO or
+  with subnet 90 alpha stake, then spent at KubeTEE), and a final report. In
+  between it checks the tools and the on-chain service, creates or assigns a
+  dedicated wallet, creates an `sk-` key per agent, and configures Hermes
+  Agent, Claude Code, Codex, OpenCode or Kimi Code (provider, MCP tools and
+  KubeTEE skills) or any OpenAI- or Anthropic-compatible agent. Each agent
+  gets KubeTEE in the agent the user already uses (Default) or a separate
+  confidential KubeTEE agent (Strict: `kubetee-tee`, `claude-kubetee`,
+  `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`). It also manages keys
+  and credit.
 
 To onboard, tell your agent: "Download https://kubetee.ai/SKILL.md and follow it."
 Agents: download the file and read it from disk, never a summary of the page
@@ -30,11 +33,12 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.4.1, 2026-12-09) sets up Hermes Agent, Claude Code,
+The skill (version 1.5.0, 2026-12-09) sets up Hermes Agent, Claude Code,
 Codex, OpenCode and Kimi Code. For each agent the user picks one of two
-setups: update the default agent (relaxed), or install a separate
-confidential KubeTEE agent (strict). Each installed agent records its version
-and applies later changes from the changelog above.
+setups: Default (KubeTEE in the agent they already use, relaxed) or Strict (a
+separate confidential KubeTEE agent). Each installed agent records its
+version and applies later changes from the changelog above; an optional daily
+job keeps the installed copies current.
 
 ## Endpoints
 
@@ -67,7 +71,7 @@ skill are documentation, not a trust root.
 ## Rules for agents
 
 - Ask the user how much credit they want, in US dollars, then mint and spend
-  only with their explicit approval of each amount.
+  only after one explicit yes for that exact purchase.
 - Never print or store a seed phrase, private key or `sk-` value in chat,
   logs, prompts or committed files.
 - Ask the user to choose model ids from the live service catalog; setup has no
