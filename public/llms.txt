@@ -33,7 +33,7 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.5.1, 2026-12-10) sets up Hermes Agent, Claude Code,
+The skill (version 1.5.2, 2026-12-10) sets up Hermes Agent, Claude Code,
 Codex, OpenCode and Kimi Code. For each agent the user picks one of two
 setups: Default (KubeTEE in the agent they already use, relaxed) or Strict (a
 separate confidential KubeTEE agent). Each installed agent records its

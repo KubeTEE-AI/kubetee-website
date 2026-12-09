@@ -2125,6 +2125,20 @@ class InstalledRecordTest(unittest.TestCase):
         result = self.record("kimi-code", "other", str(self.home / "s"))
         self.assertNotEqual(result.returncode, 0)
 
+    def test_the_version_is_the_installed_copy_not_the_saved_script(self):
+        """Step 0 updates the copies without saving this script again: a later check must not
+        write back the version the script was saved with."""
+        skills = self.home / "skills"
+        (skills / "kubetee").mkdir(parents=True)
+        (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 9.9.9\n---\n# x\nversion: 0.0.1\n")
+        result = self.record("codex", "kubetee", str(skills))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.path.read_text())["codex"]["kubetee"]["version"], "9.9.9")
+        # No copy (yet): the version the script was saved with.
+        result = self.record("codex", "default", str(self.home / "none"))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(self.path.read_text())["codex"]["default"]["version"], self.version)
+
 
 class SkillIndexTest(unittest.TestCase):
     """The well-known index is how installed copies learn there is a new version."""

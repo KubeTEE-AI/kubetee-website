@@ -1,5 +1,25 @@
 [
   {
+    "version": "1.5.2",
+    "date": "2026-12-10",
+    "summary": "Coding CLIs: the saved record script now records the version of the skill copy the CLI actually has, so a later check no longer writes back an older version after an update.",
+    "apply": {
+      "claude-code": [
+        "KubeTEE skills (coding CLIs)"
+      ],
+      "codex": [
+        "KubeTEE skills (coding CLIs)"
+      ],
+      "opencode": [
+        "KubeTEE skills (coding CLIs)"
+      ],
+      "kimi-code": [
+        "KubeTEE skills (coding CLIs)"
+      ]
+    },
+    "new_services": []
+  },
+  {
     "version": "1.5.1",
     "date": "2026-12-10",
     "summary": "Issues and suggestions: technical issues (onboarding or the KubeTEE service) and constructive suggestions go to the kubetee-website repo as labelled GitHub issues, with the user's yes and no secrets. The MCP server and skill proposal section is removed.",
