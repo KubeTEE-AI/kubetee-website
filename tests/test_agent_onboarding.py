@@ -296,13 +296,32 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotIn("--force", step0)
         self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
 
-    def test_problems_are_reported_as_github_issues(self):
-        section = self.doc.split("## Report a problem", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("https://github.com/KubeTEE-AI/kubetee-website", section)
-        self.assertIn("open it only with\ntheir yes", section)
+    def test_issues_and_suggestions_go_to_the_website_repo(self):
+        section = self.doc.split("## Issues and suggestions", 1)[1].split("\n## ", 1)[0]
+        normalized = " ".join(section.split())
+        self.assertIn("Both go to https://github.com/KubeTEE-AI/kubetee-website:", section)
+        self.assertIn("**Technical issue** (label `bug`)", section)
+        self.assertIn("KubeTEE itself misbehaves later", normalized)
+        self.assertIn("**Suggestion** (label `enhancement`): a constructive, specific improvement", normalized)
+        self.assertIn("Do not send general comments, praise or questions.", normalized)
+        self.assertIn("Never ask the user for feedback as part of the onboarding", normalized)
+        self.assertIn("open it only with their yes", normalized)
         self.assertIn("`sk-` value", section)
-        self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-website", section)
-        self.assertIn('"Report a problem"', self.doc.split("## Step 0", 1)[0])
+        self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-website --label bug", section)
+        self.assertIn("`--label enhancement`", section)
+        self.assertIn('"Issues and suggestions"', " ".join(self.doc.split("## Step 0", 1)[0].split()))
+        self.assertIn("offer a GitHub issue (Issues and suggestions)", self.doc.split("## Errors", 1)[1])
+        # No proposal flow, no other repository, no feedback question in the flow.
+        for gone in ("Report a problem", "Propose a new MCP server", "kubetee-skills", "mcp/server/register",
+                     "proposal"):
+            self.assertNotIn(gone, self.doc)
+        flow = self.doc.split("## Rules", 1)[0]
+        self.assertNotIn("feedback", flow.lower())
+        self.assertNotIn("suggestion", flow.lower())
+        templates = ROOT.parent / ".github" / "ISSUE_TEMPLATE"
+        self.assertIn('labels: ["bug"]', (templates / "technical-issue.yml").read_text())
+        self.assertIn('labels: ["enhancement"]', (templates / "suggestion.yml").read_text())
+        self.assertEqual((templates / "config.yml").read_text(), "blank_issues_enabled: false\n")
 
     def test_e2e_gaps_are_closed(self):
         step2 = self.doc.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
@@ -349,14 +368,6 @@ class OnboardingSkillTest(unittest.TestCase):
         for alias in ('"nous-portal"', '"grok-oauth"', '"openrouter"', '"auto"'):
             self.assertIn(alias, privacy)
         self.assertIn('"providers.%s.enabled" % p, "false"', privacy)
-
-    def test_users_can_propose_mcp_servers_and_skills(self):
-        section = self.section("### Propose a new MCP server or skill")
-        self.assertIn("https://llm.kubetee.ai/v1/mcp/server/register", section)
-        self.assertIn("Never put an API key or other credential in a proposal", section)
-        self.assertIn("Ask the user first", section)
-        self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-skills", section)
-        self.assertNotIn("os.environ", section)
 
     def test_hermes_profile_is_a_quoted_name(self):
         # zsh does not split an unquoted $P, so "hermes $P" fails there; the name is passed quoted instead.
@@ -1734,12 +1745,12 @@ class ChangelogTest(unittest.TestCase):
 
     def test_parts_must_belong_to_the_agent_that_runs_them(self):
         bad = json.loads(json.dumps(self.log))
-        bad[0]["apply"]["codex"].append("Default claude (Claude Code)")
-        bad[0]["apply"]["hermes"].append("Record the setup (Hermes)")
+        bad[0]["apply"].setdefault("codex", []).append("Default claude (Claude Code)")
+        bad[0]["apply"].setdefault("hermes", []).append("Record the setup (Hermes)")
         problems = self.sync.changelog_problems(bad, self.doc, self.version)
         self.assertEqual(len(problems), 2, problems)
-        self.assertIn("no part of that CLI", problems[1])
-        self.assertIn("kubetee-changes.py does not know", problems[0])
+        self.assertTrue(any("no part of that CLI" in p for p in problems), problems)
+        self.assertTrue(any("kubetee-changes.py does not know" in p for p in problems), problems)
 
     def test_the_current_version_has_the_newest_entry(self):
         self.assertEqual(self.log[0]["version"], self.version)

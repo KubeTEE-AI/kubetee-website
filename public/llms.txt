@@ -33,7 +33,7 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.5.0, 2026-12-09) sets up Hermes Agent, Claude Code,
+The skill (version 1.5.1, 2026-12-10) sets up Hermes Agent, Claude Code,
 Codex, OpenCode and Kimi Code. For each agent the user picks one of two
 setups: Default (KubeTEE in the agent they already use, relaxed) or Strict (a
 separate confidential KubeTEE agent). Each installed agent records its
@@ -78,8 +78,9 @@ skill are documentation, not a trust root.
   built-in model default. Strict setups list every `-tee` chat id and relaxed
   setups every chat id. Pre-rename ids have no alias.
 - Reach models only through the gateway above.
-- Report onboarding problems or improvements, with the user's approval and
-  no secrets, at https://github.com/KubeTEE-AI/kubetee-website/issues.
+- Report technical issues (onboarding or the service) and constructive
+  suggestions, with the user's approval and no secrets, at
+  https://github.com/KubeTEE-AI/kubetee-website/issues.
 
 ## Optional
 

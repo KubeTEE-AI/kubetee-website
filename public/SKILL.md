@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 1.5.0
+version: 1.5.1
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -264,7 +264,8 @@ profile removes one from every profile).
   never a wallet the user did not name for this.
 - **Fail closed.** If a check does not match exactly, stop and tell the user.
 - **Report what does not work** (a failed step, unexpected output, an unclear
-  instruction): offer a GitHub issue (see "Report a problem").
+  instruction, or a KubeTEE service error): offer a GitHub issue (see "Issues
+  and suggestions").
 - Run each block on its own and check its exit code. Fill in a `MODE=` or
   `CLI=` line as the text says. On every re-run (Step 0 included), first show
   the user the stored model, effort and fast/small choices and ask: keep or
@@ -295,7 +296,7 @@ published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.5.0"
+THIS_COPY = "1.5.1"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -2005,8 +2006,8 @@ the security scan with its MEDIUM and LOW notes, `Installed: kubetee`,
 `not installed` or `older than the published`:
 
 - `Decision: BLOCKED` or `Not updated: kubetee`: Hermes's scan refused this
-  copy. Never use `--force`; tell the user and offer a GitHub issue (the setup
-  works, but cannot update itself).
+  copy. Never use `--force`; tell the user and offer a GitHub issue (see
+  "Issues and suggestions"; the setup works, but cannot update itself).
 - `Skipping: kubetee — you have local edits`: the copy was changed by hand.
   Show the user `hermes -p "$PROFILE" skills diff kubetee`, and run
   `hermes -p "$PROFILE" skills update kubetee --force` only if they say yes.
@@ -2346,7 +2347,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -2618,7 +2619,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -2787,7 +2788,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.0 claude-code
+# kubetee-launcher 1.5.1 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3150,7 +3151,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 1.5.0 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 1.5.1 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -3172,7 +3173,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "1.5.0"
+VERSION = "1.5.1"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -3307,7 +3308,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 1.5.0 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 1.5.1 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -3329,7 +3330,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.0 codex
+# kubetee-launcher 1.5.1 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3747,7 +3748,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 1.5.0 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 1.5.1 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -3802,7 +3803,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.0 opencode
+# kubetee-launcher 1.5.1 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -4165,7 +4166,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.0 kimi-code
+# kubetee-launcher 1.5.1 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -4418,65 +4419,6 @@ EOF
 
 `btcli service show --netuid 90 --network finney` lists all operations.
 
-### Propose a new MCP server or skill
-
-Any agent can propose a tool server or a skill for every KubeTEE account;
-KubeTEE reviews each proposal before anything is added. Ask the user first,
-and show them exactly what you will send.
-
-**MCP server.** Send it to the gateway with the agent's `sk-` key. Only remote
-servers (HTTPS URL, `http` or `sse` transport), never a local command.
-Never put an API key or other credential in a proposal: if the server needs
-one, say so in the description and KubeTEE arranges it. Name it with lowercase
-letters, digits and underscores. Set `KEY_SOURCE` to the file that holds the
-key: the profile's `.env` for Hermes (`hermes -p "$PROFILE" config env-path`),
-`~/.config/kubetee/<CLI>.key` for a coding CLI, or `$KEYDIR/key` for other
-agents.
-
-```bash
-python3 - "$KEY_SOURCE" <<'EOF'
-import json, sys, urllib.error, urllib.request
-text = open(sys.argv[1]).read()
-key = next((l.split("=", 1)[1].strip() for l in text.splitlines()
-            if l.startswith("KUBETEE_API_KEY=")), text.strip())
-proposal = {
-    "server_name": "<name>",
-    "alias": "<name>",
-    "url": "<https URL of the MCP endpoint>",
-    "transport": "http",
-    "description": "<what it does, who runs it, why KubeTEE users need it>",
-}
-request = urllib.request.Request(
-    "https://llm.kubetee.ai/v1/mcp/server/register", data=json.dumps(proposal).encode(),
-    method="POST", headers={"Authorization": "Bearer " + key, "Content-Type": "application/json"})
-try:
-    with urllib.request.urlopen(request, timeout=60) as r:
-        body = json.load(r)
-    print("proposed", body["server_name"], body["server_id"], body.get("approval_status"))
-except urllib.error.HTTPError as e:
-    sys.exit("refused: %s %s" % (e.code, e.read().decode()[:300]))
-EOF
-```
-
-It must print `proposed <name> <server_id> pending_review`; give the user the
-`server_id`. Once KubeTEE approves the server, it appears in `mcp test`.
-
-**Skill.** Open an issue on https://github.com/KubeTEE-AI/kubetee-skills
-titled `Skill proposal: <name>`: what the skill does, when an agent should use
-it, and a link to its source or its `SKILL.md`. As in "Report a problem", the
-user approves the draft, and no secrets or personal data go in it. With `gh`
-signed in as the user:
-
-```bash
-gh issue create --repo KubeTEE-AI/kubetee-skills \
-  --title "Skill proposal: <name>" --body-file proposal.md
-```
-
-Without `gh`, give the user the draft and
-https://github.com/KubeTEE-AI/kubetee-skills/issues/new. Approved skills
-appear on the Hub, and the Hub parts of Step 4 or the daily update install
-them.
-
 ## Step 5 — manage keys and credit
 
 Each block does one thing, is signed by the hotkey and costs nothing on chain.
@@ -4582,6 +4524,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | Privacy check after a Hermes update: `FINDING: plugin google (catalog:…) is on` (or `qqbot`, `weixin`) | Hermes 1.0.0 and later: the update installed and turned on new plugins in a profile that allows it | Run the privacy check block of Step 4: `kubetee-tee` switches them off; elsewhere ask in Pause 3 |
 | `FINDING: copies of .env left by a Hermes update hold the KubeTEE key` | Hermes 1.0.0 and later: the update migrated the profile's settings and kept `.env.bak-<date>` copies (mode 600) | Ask the user; on a yes, run the printed `rm` line |
 | `Waiting for the default plugin install to finish…` | Hermes 1.0.0 and later: `plugins disable` waits (up to 2 minutes) for Hermes's background plugin install | Wait; the privacy check block runs `--apply` again until nothing is left to fix |
+| Any other error from KubeTEE (`5xx`, a model that stops answering, credit that does not arrive, an MCP tool that fails), or a response not in this table | A problem on the KubeTEE side or in this skill | Stop; offer a GitHub issue (Issues and suggestions) |
 | `provider '<name>' is disabled in config`, or `installed but disabled`, in `kubetee-tee` | The strict privacy check disabled that provider or its plugin | Expected: `kubetee-tee` uses only KubeTEE |
 
 ## Verify the confidential computing claim
@@ -4661,33 +4604,44 @@ the guest's key from another valid certificate for the name.
 - Verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
 - Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
 
-## Report a problem
+## Issues and suggestions
 
-Open an issue on https://github.com/KubeTEE-AI/kubetee-website when a step
-fails although you followed it, output differs from this skill, or an
-instruction is unclear or could be better. Stop first (fail closed), then
-report.
+Both go to https://github.com/KubeTEE-AI/kubetee-website:
+
+- **Technical issue** (label `bug`): an onboarding step fails although you
+  followed it, its output differs from this skill, or KubeTEE itself
+  misbehaves later (a `5xx`, a model that stops answering, credit that does
+  not arrive, an MCP tool that fails). Stop first (fail closed), then report.
+- **Suggestion** (label `enhancement`): a constructive, specific improvement
+  to the onboarding or the service, with the reason, for example an
+  instruction that was unclear and how to word it. Do not send general
+  comments, praise or questions.
+
+Never ask the user for feedback as part of the onboarding; offer an issue
+only when one of the cases above happened.
 
 Issues are public. Write a draft and show it to the user; open it only with
 their yes. Never put in it a seed phrase, mnemonic, coldkey file, private key,
 `sk-` value, key token or `.env` content. Leave out wallet names, SS58
 addresses, balances and local paths unless the user agrees to share them.
 
-Title: `SKILL.md <version>: <short summary>`. Body: the skill version, step
-and block; the agent and its version, OS and shell; the command, what this
-skill said should happen and what happened (output with anything sensitive
-removed); for an improvement, what was unclear and a suggested change. Add to
-an open issue on the same problem instead of opening another. With the GitHub
-CLI signed in as the user:
+Title: `SKILL.md <version>: <short summary>` for the onboarding, or
+`Service: <short summary>` for KubeTEE itself. Body for a technical issue:
+the skill version, step and block (or the request: endpoint, model id and
+time in UTC); the agent and its version, OS and shell; the command, what
+should have happened and what happened (output with anything sensitive
+removed). Body for a suggestion: what to change, why, and the wording or
+behaviour you propose. Add to an open issue on the same subject instead of
+opening another. With the GitHub CLI signed in as the user:
 
 ```bash
-gh issue list --repo KubeTEE-AI/kubetee-website --search "SKILL.md in:title" --state open
-gh issue create --repo KubeTEE-AI/kubetee-website \
+gh issue list --repo KubeTEE-AI/kubetee-website --state open --search "<short summary>"
+gh issue create --repo KubeTEE-AI/kubetee-website --label bug \
   --title "SKILL.md <version>: <summary>" --body-file issue.md
 ```
 
-Without `gh`, give the user the draft and
-https://github.com/KubeTEE-AI/kubetee-website/issues/new.
+Use `--label enhancement` for a suggestion. Without `gh`, give the user the
+draft and https://github.com/KubeTEE-AI/kubetee-website/issues/new/choose.
 
 ## References
 

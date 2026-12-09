@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 1.5.1 (2026-12-10)
+
+Issues and suggestions: technical issues (onboarding or the KubeTEE service) and constructive suggestions go to the kubetee-website repo as labelled GitHub issues, with the user's yes and no secrets. The MCP server and skill proposal section is removed.
+
 ## 1.5.0 (2026-12-09)
 
 Simpler onboarding: one form up front (model from the public list), one money confirmation (TAO or SN90 alpha), then no questions; Default or Strict per agent, one model and effort for all agents, a key per agent, a daily update job; claude-kubetee is always confidential.
