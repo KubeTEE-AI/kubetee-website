@@ -41,7 +41,7 @@ and applies later changes from the changelog above.
 - OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
 - Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed chat model)
 - MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; MCP `tools/list` shows the current tools)
-- Skills Hub: https://llm.kubetee.ai/public/skill_hub (public catalog, no key; Agent Skills for customers with a download URL and SHA-256 each, installed by the onboarding skill, which sends the agent's `sk-` key with each download)
+- Skills Hub: https://llm.kubetee.ai/public/skill_hub (public catalog, no key; Agent Skills for customers with a download URL and SHA-256 each; each download needs a KubeTEE key or a btauth/1 signature, and the onboarding skill sends the agent's `sk-` key with each download)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json
 - API schema: https://llm.kubetee.ai/gamma/openapi.json
 - Balance (hotkey-signed): https://llm.kubetee.ai/gamma/balance
