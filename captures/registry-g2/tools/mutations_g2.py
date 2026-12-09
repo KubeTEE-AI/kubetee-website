@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """make_g2_entries.py must refuse every altered input, and regenerate entries/ exactly.
 
-  test_g2_mutations.py <initdata-dir>
+  mutations_g2.py <initdata-dir>
 
 Run from captures/registry-g2. Each case copies this directory and the v3 entries
 to a temporary place, changes one thing, and expects exit status 1 with nothing

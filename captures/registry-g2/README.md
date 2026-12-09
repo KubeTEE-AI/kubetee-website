@@ -117,7 +117,7 @@ gates.
 
 ## Generator checks
 
-`results/mutation-tests.txt` (`tools/test_g2_mutations.py`): the baseline regenerates
+`results/mutation-tests.txt` (`tools/mutations_g2.py`): the baseline regenerates
 both entries byte for byte; 20 altered inputs (InitData text, MRCONFIGID values,
 swapped or retired base records, quote bytes in MRTD, RTMR0 or MRCONFIGID, the padding,
 verdict and TCB statuses, the envelope's TEE type) are each refused with nothing
@@ -159,7 +159,7 @@ From `captures/registry-g2`:
 
 ```bash
 python3 -I tools/make_g2_entries.py manifest.json ../../entries <initdata-dir> <out-dir>
-python3 -I tools/test_g2_mutations.py <initdata-dir>
+python3 -I tools/mutations_g2.py <initdata-dir>
 KUBETEE_REGISTRY_VERIFY_X=$(cat test-signed/TEST-KEY.pub.x) python3 -I tools/build_test_signed.py ../../entries ../../public/.well-known/tee-measurements-registry.json <test-key.pem> <out.json>
 python3 -I tools/compat_g2.py <out.json> --code kubetee.16=<litellm>/tools/kubetee-litellm-overlay --registry ... --map ... --floor 2 --envelope ...   # see results/compat-g2.txt for the cells
 ```
