@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or Claude Code."
-version: 1.2.4
+version: 1.2.5
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -70,7 +70,7 @@ this copy with the published one. The block knows this copy's version:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.2.4"
+THIS_COPY = "1.2.5"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -483,7 +483,7 @@ It must print `Installed: kubetee` or `kubetee skill already installed`.
 
 Add the provider with every chat model the hotkey can use, read from
 `list-models` (embedding models, `"mode": "embedding"`, are left out), and
-make `moonshotai/kimi-k3.1-pro` the default (pick another
+make `moonshotai/kimi-k3.1-pro-tee` the default (pick another
 id from the list if the user prefers). Model ids must be used exactly as
 listed; short names are refused:
 
@@ -495,7 +495,7 @@ ids = [m["id"] for m in json.load(open(sys.argv[1]))["body"]["data"]
        if m.get("mode") in (None, "chat")]
 if not ids:
     sys.exit("no models returned")
-default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
+default = "moonshotai/kimi-k3.1-pro-tee" if "moonshotai/kimi-k3.1-pro-tee" in ids else ids[0]
 print(json.dumps({"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
                   "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
                   "default_model": default, "discover_models": False, "models": ids}))
@@ -982,7 +982,7 @@ MCP servers or claude.ai login of the user's normal `claude` setup. Plain
 `claude` is not changed.
 
 Move the key into `~/.config/kubetee` and pick the model from `list-models`
-(chat models only). The block prints the ids; `moonshotai/kimi-k3.1-pro` is
+(chat models only). The block prints the ids; `moonshotai/kimi-k3.1-pro-tee` is
 the default, and the user may pick another id from the list:
 
 ```bash
@@ -994,7 +994,7 @@ ids = [m["id"] for m in json.load(open(os.path.join(keydir, "models.json")))["bo
        if m.get("mode") in (None, "chat")]
 if not ids:
     sys.exit("no models returned")
-default = "moonshotai/kimi-k3.1-pro" if "moonshotai/kimi-k3.1-pro" in ids else ids[0]
+default = "moonshotai/kimi-k3.1-pro-tee" if "moonshotai/kimi-k3.1-pro-tee" in ids else ids[0]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 os.makedirs(conf, mode=0o700, exist_ok=True)
 os.chmod(conf, 0o700)

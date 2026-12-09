@@ -58,7 +58,7 @@ skill are documentation, not a trust root.
 - Never print or store a seed phrase, private key or `sk-` value in chat,
   logs, prompts or committed files.
 - Use model ids exactly as listed by the service (for example
-  `moonshotai/kimi-k3.1-pro`).
+  `moonshotai/kimi-k3.1-pro-tee`).
 - Reach models only through the gateway above.
 - Report onboarding problems or improvements, with the user's approval and
   no secrets, at https://github.com/KubeTEE-AI/kubetee-website/issues.
