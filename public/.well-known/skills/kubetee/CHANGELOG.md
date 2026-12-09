@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 1.5.2 (2026-12-10)
+
+Coding CLIs: the saved record script now records the version of the skill copy the CLI actually has, so a later check no longer writes back an older version after an update.
+
+- Run again for claude-code: KubeTEE skills (coding CLIs).
+- Run again for codex: KubeTEE skills (coding CLIs).
+- Run again for opencode: KubeTEE skills (coding CLIs).
+- Run again for kimi-code: KubeTEE skills (coding CLIs).
+
 ## 1.5.1 (2026-12-10)
 
 Issues and suggestions: technical issues (onboarding or the KubeTEE service) and constructive suggestions go to the kubetee-website repo as labelled GitHub issues, with the user's yes and no secrets. The MCP server and skill proposal section is removed.
