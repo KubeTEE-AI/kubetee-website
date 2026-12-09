@@ -1,0 +1,32 @@
+name: Technical issue
+description: An onboarding step (kubetee.ai/SKILL.md) or the KubeTEE service does not work as documented.
+title: "SKILL.md <version>: <summary>"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Issues are public. Never paste a seed phrase, mnemonic, coldkey file, private key, `sk-` value, key token or `.env` content.
+        Leave out wallet names, SS58 addresses, balances and local paths unless you want to share them.
+        For the service itself, start the title with `Service:` instead of `SKILL.md <version>:`.
+  - type: input
+    id: where
+    attributes:
+      label: Where
+      description: Skill version, step and block; or for the service, the endpoint, model id and time in UTC.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Agent and environment
+      description: Agent and its version (Hermes, Claude Code, Codex, OpenCode, Kimi Code, other), OS and shell.
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: The command, what should have happened, and what happened (output with anything sensitive removed).
+    validations:
+      required: true
