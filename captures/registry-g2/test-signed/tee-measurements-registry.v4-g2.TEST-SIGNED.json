@@ -4,7 +4,7 @@
   "version": 4,
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
-  "issued_at": "2026-12-09T23:14:23Z",
+  "issued_at": "2026-12-09T23:25:45Z",
   "policy": {
     "match": "any-active-record",
     "match_note": "Observed TEE evidence is legitimate iff its registers match ANY record with status=active and now < valid_until (when set), for the same `tee`. No per-model / per-image pin on the verifier.",
@@ -103,7 +103,7 @@
       "tee": "tdx"
     },
     {
-      "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4",
+      "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
       "model": "moonshotai/kimi-k3.1-pro",
       "role": "nim-terminator",
       "subject": "sglang-strict-mtls-backend",
@@ -117,12 +117,12 @@
         "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
         "role": "image-gen",
         "kbs_url": "https://kbs.kubetee.ai",
-        "sha384": "539640a469fdbe095e51ddef635df0e2693831948d3d679f320147a6391a1143f1d1b461473e47ba98b03bcd7b068152",
+        "sha384": "ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399",
         "text": "not published; MRCONFIGID is its SHA-384"
       },
       "measurements": {
         "_capture": "Derived. MRTD and RTMR0-3 observed in the quote named in provenance; MRCONFIGID is the SHA-384 of the backend's new InitData, not yet observed.",
-        "mrconfigid": "hex:539640a469fdbe095e51ddef635df0e2693831948d3d679f320147a6391a1143f1d1b461473e47ba98b03bcd7b068152",
+        "mrconfigid": "hex:ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399",
         "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
         "rtmr0": "hex:14f01287aefb3ac196451163aa8cf68cc1635083b24eb317256288815a5b48bbe7cdf2e2395ebf0474b3e528d2004014",
         "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
@@ -302,7 +302,7 @@
       "tee": "tdx"
     },
     {
-      "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721",
+      "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-e76d27ac",
       "model": "xiaomi/mimo-v2.6-pro",
       "role": "nim-terminator",
       "subject": "sglang-strict-mtls-backend",
@@ -316,12 +316,12 @@
         "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
         "role": "image-gen",
         "kbs_url": "https://kbs.kubetee.ai",
-        "sha384": "dd2be721bce23829b76409311f37e7831f9cfee9fe580350c3706beab85013a41c9089673a49ef2b53565ce78867fae3",
+        "sha384": "e76d27ac08cc7059d6bbd698851ee16a3e7de37ece1242787f7fe9ad143363184b802f654a220035430a92f7f91fe63e",
         "text": "not published; MRCONFIGID is its SHA-384"
       },
       "measurements": {
         "_capture": "Derived. MRTD and RTMR0-3 observed in the quote named in provenance; MRCONFIGID is the SHA-384 of the backend's new InitData, not yet observed.",
-        "mrconfigid": "hex:dd2be721bce23829b76409311f37e7831f9cfee9fe580350c3706beab85013a41c9089673a49ef2b53565ce78867fae3",
+        "mrconfigid": "hex:e76d27ac08cc7059d6bbd698851ee16a3e7de37ece1242787f7fe9ad143363184b802f654a220035430a92f7f91fe63e",
         "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
         "rtmr0": "hex:e5f1d7d291f34258fec25a5ba409a9b3a7a17d7057756fa556b22fad5e8d76d47f50be3d294d210e85039bacc57b1e19",
         "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
@@ -347,15 +347,15 @@
   ],
   "chain": {
     "algorithm": "sha256",
-    "content_hash": "d67aa7a2c15ee20542bc0be0deac711b1687de64d51ea041fd184fb35501dd91",
+    "content_hash": "b5038072e0c89378fcd9abf07b3a7850b18cfe7aad2acb345bd79724c3fba93d",
     "previous_transition_hash": "d1af6b46ce1517bdaacd9c07c97939086086c2c74abfa67d341aa0ba38985b14",
-    "transition_hash": "d4bcc2b13acc725fe428a35e5b46ebe8cdc8b1f4a374c010e08575c22b191cb8",
+    "transition_hash": "3bfacb283c536e38977640fad9f3db5231e8c8767230c99457d8bb947d1e6a7b",
     "previous_version": 3
   },
   "signature": {
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "0uPigpJVes8yvd38jI1LOf1HWiP3KKFICjaF9NhbmQDo57qXXtB78e3fsNH7Y22pdst1_i2MVXoalAfKvJdBAQ"
+    "sig": "2fGBVs3bO3Are5vN6IdwhdZjRtn6js2r3MRVz9i0qynDLxL3WLylEGqZBUhzVoDlRzA7d1aCTPIyShlRL9s_Bw"
   }
 }

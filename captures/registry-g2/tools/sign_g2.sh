@@ -9,7 +9,7 @@
 # <expected-commit>: the PR head you reviewed (the full sha from the PR page).
 # <initdata-dir>: a directory holding kimi-k3-1-pro.initdata.toml and
 #   mimo-v2-6-pro-dallas.initdata.toml exactly as the backends will run them
-#   (nim/agent-policy/out in the internal repository at or after ab5fe554).
+#   (nim/agent-policy/out in the internal repository at the commit the backends will run).
 # Writes public/.well-known/tee-measurements-registry.json (signed revision 4) and stops.
 # Committing that file to the PR and merging to main IS the publication:
 # deploy.yml publishes main to https://kubetee.ai on every push.

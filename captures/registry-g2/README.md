@@ -6,8 +6,8 @@
 > the publication**: `deploy.yml` deploys `main` to https://kubetee.ai on every push.
 
 Kimi K3.1 Pro (two pods) and MiMo V2.6 Pro restart onto new InitData. Their
-MRCONFIGID changes from `0484a58e…6e0b` to `539640a4…8152` (Kimi, both pods) and
-`dd2be721…fae3` (MiMo). Registry records pin MRCONFIGID, so before the first restart
+MRCONFIGID changes from `0484a58e…6e0b` to `ed5d68f2…5399` (Kimi, both pods) and
+`e76d27ac…e63e` (MiMo). Registry records pin MRCONFIGID, so before the first restart
 the published registry must also accept the new values, while the old value keeps
 matching until every backend has restarted.
 
@@ -18,8 +18,8 @@ The three v3 records are unchanged and stay active. Two records are added:
 
 | Added record | Model | MRCONFIGID | MRTD, RTMR0-3 from |
 |---|---|---|---|
-| `kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-539640a4` | moonshotai/kimi-k3.1-pro | `539640a4…8152` | v3 record `kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d` |
-| `mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-dd2be721` | xiaomi/mimo-v2.6-pro | `dd2be721…fae3` | v3 record `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac` |
+| `kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2` | moonshotai/kimi-k3.1-pro | `ed5d68f2…5399` | v3 record `kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d` |
+| `mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-e76d27ac` | xiaomi/mimo-v2.6-pro | `e76d27ac…e63e` | v3 record `mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac` |
 
 **How the schema expresses two values: two records.** A record's measurement is one
 value per register, and both matchers (the gateway's `_match_registry_record` and the
@@ -50,8 +50,10 @@ refuses (writes nothing) unless all of these hold:
 The source captures are the live quotes of kubetee-website#42 (head `662abfb`), copied
 byte for byte to `source-captures/`: Kimi on lu-b300-40 at 2026-12-08T17:00:16Z, MiMo
 on tx-b200-16 at 2026-12-08T17:08:55Z, both verified against Intel's collateral. The
-InitData files come from KubeTEE's internal repository (`nim/agent-policy/out` at
-`ab5fe554`); only their digests are published. `make_g2_entries.py` reads them and never
+InitData files come from KubeTEE's internal repository (`nim/agent-policy/out` on the
+branch of its pull request #76 at `69ea32ac`, not yet merged); only their digests are
+published. Re-derive from the merged commit before signing: `sign_g2.sh` refuses if a
+digest differs. `make_g2_entries.py` reads them and never
 copies them.
 
 **Why the other five registers do not change.** The pods' live specs were compared
@@ -72,8 +74,9 @@ assumes lu-b300-39 measures the same as lu-b300-40 (same manifest and resources)
 
 `results/compat-g2.txt` runs the gateway's own functions (`tools/compat_g2.py`) for
 kubetee.15 (`ebd5a64df8`) and kubetee.16 (`b839fe14ef`), the published v3 and this
-candidate, with and without the per-backend MRCONFIGID map
-(`KUBETEE_BACKEND_ACCEPTED_MRCONFIGIDS`, the production value), floor 2. "Restarted"
+candidate, and three per-backend MRCONFIGID maps (`KUBETEE_BACKEND_ACCEPTED_MRCONFIGIDS`):
+the production value in the fleet repository at the time of the run, the same map
+with the new digests in place of the superseded ones, and no map; floor 2. "Restarted"
 rows replace the quote's MRCONFIGID bytes in memory (the quote signature then fails,
 which these functions do not check): they test the two gates only.
 
@@ -89,14 +92,16 @@ record.**
 
 | Gateway, registry, map | Today (old MRCONFIGID) | Restarted (new MRCONFIGID) | Kimi quote with MiMo's new value, and the reverse |
 |---|---|---|---|
-| kubetee.16, v3, production map | 0 trips | `registry-no-match` | `mrconfigid-drift` + `registry-no-match` |
-| **kubetee.16, this revision, production map** | **0 trips** | **0 trips** (added record matches) | `mrconfigid-drift` + `registry-no-match` |
+| kubetee.16, v3, map with the new digests | 0 trips | `registry-no-match` | `mrconfigid-drift` + `registry-no-match` |
+| **kubetee.16, this revision, map with the new digests** | **0 trips** | **0 trips** (added record matches) | `mrconfigid-drift` + `registry-no-match` |
+| kubetee.16, this revision, map as deployed (superseded `539640a4`, `dd2be721`) | 0 trips | `mrconfigid-drift` (record matches) | both trips |
 | kubetee.16, this revision, map unset | 0 trips | `mrconfigid-drift` (record matches) | both trips |
 | kubetee.15 (no map), this revision | 0 trips | `mrconfigid-drift` (record matches) | both trips |
 | kubetee.15, v3 | 0 trips | `mrconfigid-drift` + `registry-no-match` | both trips |
 
-A restarted backend shows no trip only with kubetee.16, the production map and this
-revision together. A backend reporting another backend's new value is refused by both
+A restarted backend shows no trip only with kubetee.16, a map that lists its new digest,
+and this revision together. The deployed map still lists the digests that were
+superseded before any pod ran them: it must carry the new ones before the first restart. A backend reporting another backend's new value is refused by both
 gates.
 
 ## Verifier (KubeTEE-AI/kubetee-attestation-verifier `main` `36e360a`, #15, #16, #17 merged)
@@ -109,8 +114,9 @@ gates.
   registers match the added records; all four are `Unpinned` (records without
   `machine_identity`: the verifier makes no request to Intel and prints the same
   `UNPINNED tdx-machine-identity legacy registry record` line as for v3 today);
-- Kimi registers with MiMo's new MRCONFIGID, MiMo's with Kimi's, and Kimi's with a
-  canary's InitData digest match no record.
+- Kimi registers with MiMo's new MRCONFIGID, MiMo's with Kimi's, Kimi's with a
+  canary's InitData digest, and each backend with its superseded digest (`539640a4`,
+  `dd2be721`) match no record.
 
 #16 changed nothing for these records: it adds identity checks for records that carry
 `machine_identity`, and these do not.
@@ -138,7 +144,8 @@ Merge nothing on kubetee-website while a release chain is publishing.
 1. Review this PR at its head commit.
 2. In a clean checkout of the PR branch at that commit, with the signing key file of
    `kubetee-measurements-2026-11-25` and the internal repository's
-   `nim/agent-policy/out` (at or after `ab5fe554`):
+   `nim/agent-policy/out` at the commit the backends will run (after pull request #76
+   is merged):
    ```bash
    KUBETEE_REGISTRY_VERIFY_X=FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc \
      captures/registry-g2/tools/sign_g2.sh <head-commit> <path-to-signing-key.pem> <path-to>/nim/agent-policy/out
