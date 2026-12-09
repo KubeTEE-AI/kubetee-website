@@ -1,110 +1,32 @@
 [
   {
-    "version": "1.4.0",
+    "version": "1.4.1",
     "date": "2026-12-09",
-    "summary": "Users choose default/fast models and effort from the live catalog. Strict setups include every -tee chat model, relaxed setups every chat model, and re-runs never replace stored choices. Includes the other unpublished agent onboarding, privacy and Hub changes.",
+    "summary": "Fixes: qwen/qwen3.8-27b-tee is refused as main or fast model for Claude Code and Codex (not active yet); codex-kubetee needs a stored effort; the Hermes model list drops embedding rows; re-runs ask keep or change; the spend uses the minted gamma.",
     "apply": {
       "hermes": [
         "Provider (Hermes)",
-        "Confidential settings (Hermes, strict only)",
         "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (Hermes)",
-        "This skill in the profile (Hermes)",
-        "Privacy check (Hermes)",
-        "Weekly update (Hermes, optional)"
+        "KubeTEE skills (Hermes)"
       ],
       "claude-code": [
         "Key, model and effort (coding CLIs)",
-        "claude-kubetee launcher (Claude Code)",
-        "Default claude (Claude Code)",
-        "KubeTEE Hub skills: the sync script",
         "KubeTEE skills (coding CLIs)",
         "Check and record (Claude Code)"
       ],
       "codex": [
         "Key, model and effort (coding CLIs)",
-        "Helper file (Codex)",
-        "Default codex (Codex)",
         "codex-kubetee launcher (Codex)",
-        "KubeTEE Hub skills: the sync script",
         "KubeTEE skills (coding CLIs)",
         "Check and record (Codex)"
-      ],
-      "opencode": [
-        "Key, model and effort (coding CLIs)",
-        "Default opencode (OpenCode)",
-        "opencode-kubetee launcher (OpenCode)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (OpenCode)"
-      ],
-      "kimi-code": [
-        "Key, model and effort (coding CLIs)",
-        "Default kimi (Kimi Code)",
-        "kimi-kubetee launcher (Kimi Code)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Kimi Code)"
       ]
     },
     "new_services": []
   },
   {
-    "version": "1.3.0",
-    "date": "2026-12-08",
-    "summary": "Each agent is updated in place (relaxed) or set up as a separate confidential KubeTEE agent (strict). Adds Codex, OpenCode and Kimi Code, one shared Hub sync script, this changelog with setup records, a python3 TLS 1.3 check, a credit poll, a pinned verifier install and Hermes Agent 1.0.0 support.",
-    "apply": {
-      "hermes": [
-        "Provider (Hermes)",
-        "Confidential settings (Hermes, strict only)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (Hermes)",
-        "This skill in the profile (Hermes)",
-        "Privacy check (Hermes)",
-        "Weekly update (Hermes, optional)"
-      ],
-      "claude-code": [
-        "Key, model and effort (coding CLIs)",
-        "claude-kubetee launcher (Claude Code)",
-        "Default claude (Claude Code)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Claude Code)"
-      ],
-      "codex": [
-        "Key, model and effort (coding CLIs)",
-        "Helper file (Codex)",
-        "Default codex (Codex)",
-        "codex-kubetee launcher (Codex)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Codex)"
-      ],
-      "opencode": [
-        "Key, model and effort (coding CLIs)",
-        "Default opencode (OpenCode)",
-        "opencode-kubetee launcher (OpenCode)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (OpenCode)"
-      ],
-      "kimi-code": [
-        "Key, model and effort (coding CLIs)",
-        "Default kimi (Kimi Code)",
-        "kimi-kubetee launcher (Kimi Code)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Kimi Code)"
-      ]
-    },
-    "new_services": [
-      "Codex, OpenCode and Kimi Code can now use KubeTEE (Step 5, one section each)"
-    ]
-  },
-  {
-    "version": "1.2.4",
-    "date": "2026-12-08",
-    "summary": "The Hub sync removes a Hub skill only when the catalog marks it enabled: false exactly.",
+    "version": "1.4.0",
+    "date": "2026-12-09",
+    "summary": "First release. Sets up Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code on KubeTEE: per agent, KubeTEE in the default agent (relaxed) or a separate confidential agent (strict), with the user's models from the live catalog, the MCP tools, Hub skills and a setup record.",
     "apply": {},
     "new_services": []
   }

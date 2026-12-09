@@ -24,6 +24,10 @@ SECRET_PATTERNS = (
 )
 
 
+# Skill versions before the first release, 1.4.0 (Hermes Agent 1.0.0 is not a skill version).
+PRE_RELEASE_VERSION = r"\b1\.[123]\.\d+\b"
+
+
 def frontmatter(text):
     match = re.match(r"---\n(.*?)\n---\n", text, flags=re.DOTALL)
     return match.group(1) if match else ""
@@ -75,6 +79,9 @@ class LlmsTxtTest(unittest.TestCase):
     def test_no_secrets(self):
         for pattern in SECRET_PATTERNS:
             self.assertIsNone(re.search(pattern, self.doc))
+
+    def test_names_no_skill_version_before_the_first_release(self):
+        self.assertIsNone(re.search(PRE_RELEASE_VERSION, self.doc))
 
 
 class OnboardingSkillTest(unittest.TestCase):
@@ -138,7 +145,24 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('"--dry-run"', quote)
         self.assertNotIn("--yes", quote)
         spend = next(b for b in self.blocks if "gamma spend" in b)
-        self.assertIn('--amount-gamma "$USD"', spend)
+        self.assertIn('--amount-gamma "$SPEND"', spend)
+
+    def test_spend_is_the_minted_gamma_after_an_explicit_yes_and_set_cap_is_gated(self):
+        """S7: the spend names exactly what the mint returned; set-cap runs for real only after a yes."""
+        step3 = " ".join(self.doc.split("## Step 3", 1)[1].split("## Step 4", 1)[0].split())
+        spend = self.block("gamma spend")
+        self.assertIn("SPEND=<GAMMA>\n", spend)
+        self.assertNotIn('"$USD"', spend)
+        self.assertIn("Set `SPEND` to exactly the gamma this mint returned (`data.minted.gamma`", step3)
+        self.assertIn("Only after an explicit yes for exactly that amount, run the same command with `--yes`", step3)
+        self.assertNotIn("After the user confirms", step3)
+        self.assertIn("Set `SPENT` to `$SPEND`", step3)
+        step6 = " ".join(self.doc.split("## Step 6", 1)[1].split("## Errors", 1)[0].split())
+        self.assertIn("only after an explicit yes run the same command with `--yes` instead of `--dry-run`",
+                      step6.split("daily_spend_cap_gamma", 1)[1])
+        for block in self.blocks:
+            if "gamma set-cap" in block:
+                self.assertNotIn("--yes", block)
 
     def test_spend_targets_only_the_published_service(self):
         for block in self.blocks:
@@ -281,7 +305,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('sys.exit(0 if d.get("hotkey_ss58") else', step2)
         step5 = self.doc.split("## Step 5", 1)[1].split("## Step 6", 1)[0]
         self.assertIn('hermes -p "$PROFILE" skills install https://kubetee.ai/SKILL.md --yes', step5)
-        # 1.2.4 acceptance: one Step 6 block ran every key action, delete included.
+        # One Step 6 block per key action: an acceptance run once ran them all, delete included.
         step6 = self.doc.split("## Step 6", 1)[1].split("## Errors", 1)[0]
         for op in ("rename-key", "block-key", "unblock-key", "delete-key"):
             ops = [b for b in self.blocks if " %s " % op in b and b in step6]
@@ -384,7 +408,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("cron status", block)
         self.assertIn("install the gateway only if they ask", section)
         script = block.split("<<'EOF'", 1)[1]
-        # Hub skills must leave this skill's directory before Hermes will update it.
+        # The Hub skills, then this skill, then the changelog.
         self.assertLess(script.index("kubetee-hub-sync.py"), script.index("hermes skills update kubetee"))
         self.assertIn("kubetee-changes.py\" --weekly", script)
 
@@ -435,11 +459,13 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('"timeout": 90000', self.doc)
 
     def test_coding_cli_key_and_model_part_is_shared(self):
-        block = self.block('NOT_YET = {"claude-code"')
-        self.assertIn('NOT_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}', block)
+        block = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
+        not_active = 'NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}'
+        self.assertIn(not_active, block)
+        self.assertIn(not_active, self.block('choice["note"] = "not active yet for Claude Code and Codex'))
         self.assertIn('cli, keydir, model, effort, mode, policy, fast = sys.argv[1:8]', block)
         self.assertIn('strict = mode == "kubetee" and policy != "relaxed"', block)
-        self.assertIn('elif cli == "claude-code" and read("api-key"):', block)
+        self.assertIn('for kind, name in (("MODEL", model), ("FAST", fast)):', block)
         for name in ('".key"', '".model"', '".effort"', '".models"', '".windows"'):
             self.assertIn("write(cli + " + name, block)
         self.assertIn("0o600", block)
@@ -447,11 +473,70 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('keydir.endswith("/kubetee-onboarding")', block)
         errors = self.doc.split("## Errors", 1)[1].split("\n## ", 1)[0]
         self.assertIn("`qwen/qwen3.8-27b-tee` in Claude Code or Codex", errors)
-        self.assertIn("The model is not active yet", errors)
-        # The exclusion is one line of code plus the Errors row, nowhere else.
-        self.assertEqual(self.doc.count("qwen/qwen3.8-27b-tee"), 3)
+        self.assertIn("The model is not active yet for Claude Code and Codex", errors)
+        # The exclusion is one line in each of the two model blocks plus the Errors row, nowhere else.
+        self.assertEqual(self.doc.count("qwen/qwen3.8-27b-tee"), 5)
+        # One wording: "not active yet".
+        for old in ("NOT_YET", "known gateway bug", "known exception"):
+            self.assertNotIn(old, self.doc)
         self.assertIn("`403` on an old id such as `moonshotai/kimi-k3.1-pro`", errors)
         self.assertIn("TLSV1_ALERT_PROTOCOL_VERSION", errors)
+
+    def test_no_handling_of_setups_before_the_first_release(self):
+        """1.4.0 is the first release: no migration or detection of older setups."""
+        self.assertIsNone(re.search(PRE_RELEASE_VERSION, self.doc))
+        for old in ("LEGACY", "api-key", "before 1.3", "unpublished draft", "drop_legacy", "old skills dir",
+                    "OFFER", "an older version put", "moves old Hub skills"):
+            self.assertNotIn(old, self.doc)
+        self.assertIn('if "# kubetee-launcher " not in text:', self.block("binary, skipped = None, []"))
+        changes = self.block('cat > "$HOME_DIR/scripts/kubetee-changes.py"')
+        self.assertNotIn('"kubetee-tee"', changes)  # strict never comes from a profile name here
+        self.assertNotIn("(0,)", changes)
+
+    def test_every_rerun_asks_keep_or_change_and_passes_the_stored_values(self):
+        """S6: one rule. Step 0 never tells the agent to leave MODEL, EFFORT or FAST empty."""
+        flat = " ".join(self.doc.split())
+        step0 = " ".join(self.doc.split("## Step 0", 1)[1].split("## Step 1", 1)[0].split())
+        self.assertNotIn("empty (the user's choices stay)", step0)
+        self.assertIn("show the user the stored model, effort and fast/small choices and ask keep or change; "
+                      "then pass the kept or new values as `MODEL`, `EFFORT` and `FAST`", step0)
+        self.assertIn("Before **Provider (Hermes)**, run **Model choices** for this profile", step0)
+        self.assertIn("never empty", step0)
+        rules = " ".join(self.doc.split("## Rules", 1)[1].split("\n## ", 1)[0].split())
+        self.assertIn("On every re-run (Step 0 included), first show the user the stored model, effort and "
+                      "fast/small choices and ask: keep or change?", rules)
+        self.assertNotIn("an empty `MODEL=` or `EFFORT=` keeps the stored choice", rules)
+        self.assertIn("**Update (every re-run, Step 0 included):**", flat)
+
+    def test_codex_kubetee_needs_a_stored_effort(self):
+        """S4: no silent fallback to effort high."""
+        launcher = self.block('cat > "$HOME/.local/bin/codex-kubetee.new" <<\'EOF\'')
+        self.assertNotIn("echo high", launcher)
+        self.assertIn('test -n "$effort" || die "no effort in $conf/codex.effort; run the KubeTEE skill again"',
+                      launcher)
+
+    def test_default_codex_fails_when_its_python_step_fails(self):
+        """S8: the exit code of the config.toml step gates the rest of the block."""
+        block = self.block('CH="${CODEX_HOME:-$HOME/.codex}"\nmkdir -p "$CH"')
+        after = block.split("\nEOF\n", 1)[1]
+        self.assertTrue(after.startswith("rc=$?\nif test \"$rc\" -ne 0; then"), after[:80])
+
+    def test_cheap_review_nits(self):
+        self.assertNotIn("=- ", self.doc)                                          # N1
+        self.assertNotIn("With the default model", self.doc)                       # N2
+        self.assertIn("depending on the model chosen", self.doc)
+        self.assertIn("In `codex-kubetee`, Codex itself sends prompts", self.doc)  # N4
+        self.assertNotIn("nothing is sent to api.kimi.com", self.doc)
+        other = self.block("Reply with exactly: KubeTEE OK\"}],")                  # N6
+        self.assertIn("printf 'Authorization: Bearer %s\\n' \"$KUBETEE_API_KEY\" |\n  curl", other)
+        self.assertIn("-H @-", other)
+        self.assertNotRegex(other, r"curl[^\n]*KUBETEE_API_KEY|-H \"Authorization")
+        for needle in ('cat > "$HOME_DIR/scripts/kubetee-changes.py"', '"""Update this skill in every coding CLI',
+                       'print("kubetee skill: %s installed (published %s)"', 'this skill: cannot read the published copy'):
+            self.assertIn("ctx.minimum_version = ssl.TLSVersion.TLSv1_3", self.block(needle))  # N5
+        opencode = self.block("OPENCODE_DISABLE_PROJECT_CONFIG=1")   # N11
+        self.assertLess(opencode.index('chmod 555 "$HOME/.config/opencode-kubetee/config/opencode"'),
+                        opencode.index('if test "$rc" -ne 0; then'))
 
     def test_coding_cli_skills_part_installs_hub_skills_and_this_skill_per_mode(self):
         block = self.block('case "$CLI:$MODE" in')
@@ -656,7 +741,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
     def setUpClass(cls):
         doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.cli_block = next(b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.DOTALL)
-                             if 'NOT_YET = {"claude-code"' in b)
+                             if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
         cls.cli_script = heredoc(doc, 'python3 - "$CLI" "$KEYDIR" "$MODEL" "$EFFORT" "$MODE" "$POLICY" "$FAST" <<\'EOF\'')
         cls.hermes_script = heredoc(doc, 'python3 - "$ENV_FILE" "$OLD" "$OLDEFFORT" "$MODEL" "$EFFORT" "$PROFILE" <<\'EOF\'')
 
@@ -772,7 +857,27 @@ class RenamedModelCatalogTest(unittest.TestCase):
         self.assertIn("confidential kubetee-tee requires a model id ending in -tee", result.stderr)
         self.assertIn(self.OLD, result.stderr)
         self.assertNotIn(self.DEFAULT, result.stdout)
-        self.assertEqual([r["url"] for r in seen], [self.MODELS_URL])
+        self.assertEqual([r["url"] for r in seen], [self.MODELS_URL, self.INFO_URL])
+
+    def test_hermes_drops_a_row_that_only_model_info_calls_an_embedding(self):
+        """S5: /v1/models leaves mode empty, /v1/model/info says embedding: not a chat model."""
+        hidden = "vendor/emb-hidden-tee"
+        self.rows.append({"model_name": hidden, "model_info": {"mode": "embedding"}, "litellm_params": {"tags": []}})
+        self.routes[self.INFO_URL] = {"body": json.dumps({"data": self.rows}).encode().hex()}
+        listing = json.loads(bytes.fromhex(self.routes[self.MODELS_URL]["body"]))
+        listing["data"].append({"id": hidden})
+        self.routes[self.MODELS_URL] = {"body": json.dumps(listing).encode().hex()}
+        (self.home / "select-hermes-model.py").write_text(self.hermes_script)
+        for profile in ("work", "kubetee-tee"):
+            with self.subTest(profile=profile):
+                result, _ = self.run_hermes(profile, self.DEFAULT)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                models = json.loads(result.stdout)["provider"]["models"]
+                self.assertNotIn(hidden, models)
+                self.assertIn(self.DEFAULT, models)
+        result, _ = self.run_cli("opencode")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn(hidden, (self.conf / "opencode.models").read_text())
 
     def test_hermes_provider_block_parses_under_bash_and_zsh(self):
         block = next(b for b in re.findall(r"```bash\n(.*?)```", (ROOT / "SKILL.md").read_text(), flags=re.DOTALL)
@@ -856,7 +961,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
     def setUpClass(cls):
         cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         cls.cli_block = next(b for b in re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
-                             if 'NOT_YET = {"claude-code"' in b)
+                             if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
         match = re.search(r"python3 - .*?<<'EOF'\n(.*?)\nEOF\n", cls.cli_block, flags=re.DOTALL)
         assert match is not None
         cls.cli_script = match.group(1) + "\n"
@@ -939,7 +1044,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 ids = set((self.conf / (cli + ".models")).read_text().split())
                 self.assertEqual(ids, set(self.TEE_ROWS))
-                self.assertIn(self.QWEN, ids)  # NOT_YET warns; it does not shrink the catalog.
+                self.assertIn(self.QWEN, ids)  # not active yet for two CLIs: still in the catalog
                 self.assertNotIn(self.NON_TEE, ids)
                 self.assertNotIn(self.EMBEDDING, ids)
 
@@ -955,6 +1060,57 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
         result, _ = self.run_cli("codex", mode="kubetee", policy="strict")
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual((self.conf / "codex.model").read_text().strip(), self.NON_TEE)
+
+    def test_the_model_not_active_yet_is_refused_for_claude_code_and_codex(self):
+        """S3: refused as main and as fast/small model, stored or answered; kept in the catalog."""
+        for cli, field, main, fast in (("claude-code", "MODEL", self.QWEN, self.TEE_FAST),
+                                       ("claude-code", "FAST", self.TEE, self.QWEN),
+                                       ("codex", "MODEL", self.QWEN, ""),
+                                       ("codex", "FAST", self.TEE, self.QWEN)):
+            with self.subTest(cli=cli, field=field):
+                result, _ = self.run_cli(cli, main, "high", mode="kubetee", policy="strict", fast=fast)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("%s %s is not active yet for Claude Code and Codex" % (field, self.QWEN), result.stderr)
+                self.assertFalse((self.conf / (cli + ".model")).exists())
+        (self.conf / "codex.model").write_text(self.QWEN + "\n")
+        (self.conf / "codex.effort").write_text("high\n")
+        stored, _ = self.run_cli("codex")
+        self.assertNotEqual(stored.returncode, 0)
+        self.assertIn("not active yet for Claude Code and Codex", stored.stderr)
+        ok, _ = self.run_cli("codex", self.TEE, "high")
+        self.assertEqual(ok.returncode, 0, ok.stderr)
+        self.assertIn(self.QWEN, (self.conf / "codex.models").read_text().split())
+        for cli in ("opencode", "kimi-code"):
+            with self.subTest(cli=cli, field="other CLIs"):
+                result, _ = self.run_cli(cli, self.QWEN, "high", fast=self.QWEN)
+                self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_model_choices_mark_the_model_not_active_yet(self):
+        """S3: the list the user picks from says which model is not active yet for this CLI."""
+        script = heredoc(self.doc, 'python3 - "$CLI" "$KEYDIR" "$MODE" "$POLICY" "$PROFILE" <<\'EOF\'')
+        path = self.home / "model-choices.py"
+        path.write_text(script)
+        for cli, marked in (("codex", True), ("claude-code", True), ("opencode", False), ("kimi-code", False)):
+            with self.subTest(cli=cli):
+                (self.conf / (cli + ".key")).write_text("sk-fake\n")
+                result, _ = run_with_gateway(path, self.routes, (cli, str(self.keydir), "kubetee", "", ""),
+                                             home=self.home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                line = next(l for l in result.stdout.splitlines() if l.startswith("live choices: "))
+                choices = {c["id"]: c for c in json.loads(line[len("live choices: "):])}
+                self.assertIn(self.QWEN, choices)
+                self.assertEqual(choices[self.QWEN].get("note"),
+                                 "not active yet for Claude Code and Codex: not selectable" if marked else None)
+                self.assertNotIn("note", choices[self.TEE])
+
+    def test_relaxed_non_tee_models_get_no_tee_tag_warning(self):
+        """N3: the tee-tag report is only for -tee ids."""
+        result, _ = self.run_cli("codex", self.NON_TEE, "high")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("tee tag", result.stdout)
+        hermes, _ = self.run_hermes(model=self.NON_TEE, effort="high")
+        self.assertEqual(hermes.returncode, 0, hermes.stderr)
+        self.assertNotIn("tee tag", hermes.stderr)
 
     def test_update_preserves_answers_and_refuses_a_disappeared_stored_model(self):
         first, _ = self.run_cli("opencode", self.NON_TEE, "medium", fast=self.NON_TEE_ALT)
@@ -1077,9 +1233,9 @@ class HubSyncScriptTest(unittest.TestCase):
         self.catalog([self.entry(n, self.good(n)) for n in names]
                      + [self.entry(n, self.good(n), enabled=False) for n in disabled])
 
-    def run_sync(self, keyfile=None):
+    def run_sync(self, keyfile=None, *extra):
         return run_with_gateway(self.home / "scripts" / "kubetee-hub-sync.py", self.routes,
-                                (str(self.hub), str(keyfile or self.keyfile), str(self.home / "skills" / "kubetee")))
+                                (str(self.hub), str(keyfile or self.keyfile), *extra))
 
     def assertRefused(self, result, message):
         self.assertNotEqual(result.returncode, 0, result.stdout)
@@ -1449,33 +1605,22 @@ class HubSyncScriptTest(unittest.TestCase):
         self.assertTrue((mine / "SKILL.md").is_file())
         self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
 
-    def legacy_copy(self):
-        old = self.home / "skills" / "kubetee" / self.NAME
-        old.mkdir(parents=True)
-        (old / "SKILL.md").write_text("old copy\n")
-        return old
-
-    def test_moves_a_legacy_copy_once_the_new_one_is_installed(self):
-        old = self.legacy_copy()
+    def test_touches_only_its_skills_directory_and_ignores_a_third_argument(self):
+        """No move of Hub skills out of skills/kubetee/ (a layout before the first release). A 1.4.0
+        Hermes profile script still passes a third directory: it is ignored, never touched."""
+        other = self.home / "skills" / "kubetee" / self.NAME
+        other.mkdir(parents=True)
+        (other / "SKILL.md").write_text("not the Hub's\n")
         self.publish(self.NAME)
-        result, _ = self.run_sync()
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("moved %s to %s" % (self.NAME, self.hub), result.stdout)
-        self.assertFalse(old.exists())
-        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
-        # A legacy copy next to an up-to-date install is removed too.
-        old = self.legacy_copy()
-        result, _ = self.run_sync()
-        self.assertEqual(result.stdout, "moved %s to %s\n" % (self.NAME, self.hub))
-        self.assertFalse(old.exists())
-
-    def test_keeps_the_legacy_copy_when_the_archive_is_refused(self):
-        old = self.legacy_copy()
-        self.catalog([self.entry(self.NAME, self.good(extra={".mcp.json": "{}"}))])
-        result, _ = self.run_sync()
-        self.assertRefused(result, "unsafe or incomplete archive")
-        self.assertNotIn("moved", result.stdout)
-        self.assertTrue((old / "SKILL.md").is_file())
+        for extra in ((), (str(self.home / "skills" / "kubetee"),)):
+            with self.subTest(extra=extra):
+                result, _ = self.run_sync(None, *extra)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("moved", result.stdout)
+                self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
+                self.assertEqual((other / "SKILL.md").read_text(), "not the Hub's\n")
+        result, _ = run_with_gateway(self.home / "scripts" / "kubetee-hub-sync.py", self.routes, (str(self.hub),))
+        self.assertRefused(result, "usage: kubetee-hub-sync.py <skills dir> <key file>")
 
     def test_does_not_follow_redirects(self):
         self.publish(self.NAME)
@@ -1601,6 +1746,18 @@ class ChangelogTest(unittest.TestCase):
         self.assertTrue(self.sync.changelog_problems(list(reversed(self.log)), self.doc, self.version))
         self.assertTrue(self.sync.changelog_problems([dict(self.log[0], apply={"cursor": []})], self.doc, self.version))
 
+    def test_the_changelog_starts_at_the_first_release(self):
+        """1.4.0 is the first release: no older entry, and the check accepts a log that starts there."""
+        self.assertEqual(self.log[-1]["version"], "1.4.0")
+        self.assertTrue(self.log[-1]["summary"].startswith("First release."))
+        self.assertEqual(self.log[-1]["apply"], {})
+        for entry in self.log:
+            self.assertGreaterEqual(tuple(map(int, entry["version"].split("."))), (1, 4, 0))
+        md = (ROOT / ".well-known/skills/kubetee/CHANGELOG.md").read_text(encoding="utf-8")
+        for text in (json.dumps(self.log), md):
+            self.assertIsNone(re.search(PRE_RELEASE_VERSION, text))
+        self.assertEqual(self.sync.changelog_problems(self.log[-1:], self.doc, "1.4.0"), [])
+
     def test_the_markdown_changelog_is_generated_from_the_json(self):
         md = (ROOT / ".well-known/skills/kubetee/CHANGELOG.md").read_text(encoding="utf-8")
         self.assertEqual(md, self.sync.changelog_markdown(self.log))
@@ -1648,18 +1805,30 @@ class Step0CodingCliTest(unittest.TestCase):
             routes = routes_for_published_skill(self.skill, self.log)
         return run_with_gateway(self.path, routes, home=self.home)
 
-    def test_a_1_2_4_setup_gets_the_1_3_0_changes_and_a_new_copy(self):
+    def test_a_1_4_0_setup_gets_the_1_4_1_changes_and_a_new_copy(self):
         skills = self.home / ".claude-kubetee" / "skills"
         (skills / "kubetee").mkdir(parents=True)
-        (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 1.2.4\n---\n")
-        result, _ = self.run_step0({"claude-code": {"kubetee": {"version": "1.2.4", "policy": "strict",
+        (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 1.4.0\n---\n")
+        result, _ = self.run_step0({"claude-code": {"kubetee": {"version": "1.4.0", "policy": "strict",
                                                                 "skills": str(skills)}}})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("CHANGE 1.3.0 (", result.stdout)
-        self.assertIn("RERUN claude-code kubetee: claude-kubetee launcher (Claude Code)", result.stdout)
+        self.assertIn("CHANGE 1.4.1 (", result.stdout)
+        self.assertNotIn("CHANGE 1.4.0", result.stdout)
+        for part in ("Key, model and effort (coding CLIs)", "KubeTEE skills (coding CLIs)",
+                     "Check and record (Claude Code)"):
+            self.assertIn("RERUN claude-code kubetee: " + part + "\n", result.stdout)
         self.assertNotIn("Default claude (Claude Code)", result.stdout)
-        self.assertIn("NEW_SERVICE: ", result.stdout)
+        self.assertNotIn("NEW_SERVICE", result.stdout)
         self.assertEqual((skills / "kubetee" / "SKILL.md").read_bytes(), self.skill)
+
+    def test_opencode_and_kimi_have_no_1_4_1_parts_and_are_recorded(self):
+        record = {"opencode": {"default": {"version": "1.4.0", "policy": "relaxed", "skills": str(self.home / "o")}},
+                  "kimi-code": {"kubetee": {"version": "1.4.0", "policy": "strict", "skills": str(self.home / "k")}}}
+        result, _ = self.run_step0(record)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("RERUN", result.stdout)
+        self.assertIn("opencode default: no parts to run; recorded 1.4.1", result.stdout)
+        self.assertIn("kimi-code kubetee: no parts to run; recorded 1.4.1", result.stdout)
 
     def test_a_current_setup_has_no_changes_and_both_modes_are_listed(self):
         version = self.log[0]["version"]
@@ -1676,10 +1845,10 @@ class Step0CodingCliTest(unittest.TestCase):
         skills = self.home / "oc"
         (skills / "kubetee").mkdir(parents=True)
         (skills / "kubetee" / "SKILL.md").write_text("---\nname: someone-else\n---\n")
-        result, _ = self.run_step0({"opencode": {"default": {"version": "1.2.4", "policy": "relaxed",
-                                                             "skills": str(skills)}}})
-        self.assertIn("RERUN opencode default: Default opencode (OpenCode)", result.stdout)
-        self.assertNotIn("launcher (OpenCode)", result.stdout)
+        result, _ = self.run_step0({"codex": {"default": {"version": "1.4.0", "policy": "relaxed",
+                                                          "skills": str(skills)}}})
+        self.assertIn("RERUN codex default: Key, model and effort (coding CLIs)", result.stdout)
+        self.assertNotIn("launcher (Codex)", result.stdout)
         self.assertIn("holds another skill, left as it is", result.stdout)
         self.assertEqual((skills / "kubetee" / "SKILL.md").read_text(), "---\nname: someone-else\n---\n")
 
@@ -1687,24 +1856,32 @@ class Step0CodingCliTest(unittest.TestCase):
         routes = routes_for_published_skill(self.skill, self.log)
         routes["https://kubetee.ai/.well-known/skills/kubetee/SKILL.md"] = {"body": (self.skill + b"x").hex()}
         skills = self.home / "k"
-        result, _ = self.run_step0({"kimi-code": {"kubetee": {"version": "1.2.4", "policy": "strict",
-                                                              "skills": str(skills)}}}, routes)
+        result, _ = self.run_step0({"codex": {"kubetee": {"version": "1.4.0", "policy": "strict",
+                                                          "skills": str(skills)}}}, routes)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("skill copies: not updated", result.stdout)
         self.assertFalse((skills / "kubetee" / "SKILL.md").exists())
-        self.assertIn("RERUN kimi-code kubetee: kimi-kubetee launcher (Kimi Code)", result.stdout)
+        self.assertIn("RERUN codex kubetee: codex-kubetee launcher (Codex)", result.stdout)
 
-    def test_a_1_2_4_setup_without_a_record_is_found(self):
-        (self.home / ".config" / "kubetee" / "api-key").write_text("sk-not-a-real-key\n")
+    def test_kubetee_files_without_a_record_are_not_a_setup(self):
+        """B1/S2/N7: nothing before the first release is detected; no record means not set up yet."""
+        conf = self.home / ".config" / "kubetee"
+        (conf / "claude-code.key").write_text("sk-test-not-a-real-key\n")
         (self.home / ".kimi-code").mkdir()
         (self.home / ".kimi-code" / "config.toml").write_text('base_url = "https://llm.kubetee.ai/v1"\n')
-        (self.home / ".config" / "kubetee" / "installed.json").unlink(missing_ok=True)
-        result, _ = run_with_gateway(self.path, {}, home=self.home)
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("LEGACY claude-code: ", result.stdout)
-        self.assertIn("LEGACY kimi-code: ", result.stdout)
-        self.assertNotIn("LEGACY codex", result.stdout)
-        self.assertNotIn("sk-not-a-real-key", result.stdout)
+        (self.home / ".local" / "bin").mkdir(parents=True)
+        (self.home / ".local" / "bin" / "codex-kubetee").write_text("#!/bin/sh\n# kubetee-launcher 1.4.0 codex\n")
+        for record in (None, {"opencode": {"version": "1.4.0", "mode": "default", "policy": "relaxed"}}):
+            with self.subTest(record=record):
+                path = conf / "installed.json"
+                path.unlink(missing_ok=True)
+                if record is not None:
+                    path.write_text(json.dumps(record))
+                result, seen = run_with_gateway(self.path, {}, home=self.home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                first = "coding CLIs: no installed.json\n" if record is None else ""
+                self.assertEqual(result.stdout, first + "coding CLIs: none recorded by this skill\n")
+                self.assertEqual(seen, [])
 
     def test_a_change_without_parts_is_recorded_by_step0(self):
         """A changelog entry with no parts for this CLI and mode must not show again on every run."""
@@ -1712,8 +1889,8 @@ class Step0CodingCliTest(unittest.TestCase):
         log = [{"version": version, "date": "2026-12-08", "summary": "docs only",
                 "apply": {"codex": [], "claude-code": []}, "new_services": []}]
         skills = self.home / "cx"
-        record = {"codex": {"kubetee": {"version": "1.2.9", "policy": "relaxed", "skills": str(skills)}},
-                  "opencode": {"version": "1.2.9", "mode": "default", "policy": "relaxed", "skills": str(skills)}}
+        record = {"codex": {"kubetee": {"version": "1.4.0", "policy": "relaxed", "skills": str(skills)}},
+                  "opencode": {"default": {"version": "1.4.0", "policy": "relaxed", "skills": str(skills)}}}
         routes = routes_for_published_skill(self.skill, log)
         result, _ = self.run_step0(record, routes)
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -1732,18 +1909,18 @@ class Step0CodingCliTest(unittest.TestCase):
         version = re.search(rb"(?m)^version: (.*)$", self.skill).group(1).decode()
         log = [{"version": version, "date": "2026-12-08", "summary": "x",
                 "apply": {"codex": ["codex-kubetee launcher (Codex)"]}, "new_services": []}]
-        record = {"codex": {"kubetee": {"version": "1.2.9", "policy": "strict", "skills": str(self.home / "c")}}}
+        record = {"codex": {"kubetee": {"version": "1.4.0", "policy": "strict", "skills": str(self.home / "c")}}}
         result, _ = self.run_step0(record, routes_for_published_skill(self.skill, log))
         self.assertIn("RERUN codex kubetee: codex-kubetee launcher (Codex)", result.stdout)
         data = json.loads((self.home / ".config" / "kubetee" / "installed.json").read_text())
-        self.assertEqual(data["codex"]["kubetee"]["version"], "1.2.9")
+        self.assertEqual(data["codex"]["kubetee"]["version"], "1.4.0")
 
     def test_no_record_and_an_unreachable_changelog_exit_0(self):
         (self.home / ".config" / "kubetee" / "installed.json").unlink(missing_ok=True)
         result, _ = run_with_gateway(self.path, {}, home=self.home)
         self.assertEqual((result.returncode, result.stdout.strip()),
                          (0, "coding CLIs: no installed.json\ncoding CLIs: none recorded by this skill"))
-        result, _ = self.run_step0({"codex": {"kubetee": {"version": "1.2.4", "policy": "strict",
+        result, _ = self.run_step0({"codex": {"kubetee": {"version": "1.4.0", "policy": "strict",
                                                           "skills": str(self.home / "c")}}}, {})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("changelog: unavailable", result.stdout)
@@ -1770,17 +1947,24 @@ class HermesChangesTest(unittest.TestCase):
         self.home = home
         return run_with_gateway(home / "scripts" / "kubetee-changes.py", routes, args, home=home.parent)
 
-    def test_a_relaxed_1_2_4_profile_reruns_hermes_headings_but_not_the_strict_ones(self):
-        result, _ = self.run_changes("ktrelax", {"version": "1.2.4", "mode": "default", "policy": "relaxed",
+    def test_a_1_4_0_profile_gets_the_1_4_1_hermes_parts(self):
+        result, _ = self.run_changes("ktrelax", {"version": "1.4.0", "mode": "default", "policy": "relaxed",
                                                  "parts": ["profile", "key", "provider", "mcp", "hub", "skill", "privacy"]})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("CHANGE 1.3.0 (", result.stdout)
-        for heading in ("Provider (Hermes)", "KubeTEE Hub skills: the sync script", "KubeTEE skills (Hermes)",
-                        "This skill in the profile (Hermes)", "Privacy check (Hermes)"):
-            self.assertIn("RERUN: " + heading + "\n", result.stdout)
+        self.assertIn("CHANGE 1.4.1 (", result.stdout)
+        self.assertNotIn("CHANGE 1.4.0", result.stdout)
+        reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
+        self.assertEqual(reruns, ["Provider (Hermes)", "KubeTEE Hub skills: the sync script", "KubeTEE skills (Hermes)"])
+        self.assertNotIn("UNKNOWN PART", result.stdout)
+
+    def test_a_relaxed_profile_skips_the_strict_and_the_weekly_parts(self):
+        log = [dict(self.log[0], version="9.9.9", apply={"hermes": [
+            "Provider (Hermes)", "Confidential settings (Hermes, strict only)", "Weekly update (Hermes, optional)"]})]
+        result, _ = self.run_changes("ktrelax", {"version": "1.4.1", "mode": "default", "policy": "relaxed",
+                                                 "parts": ["profile", "key", "provider"]}, log=log)
+        self.assertIn("RERUN: Provider (Hermes)\n", result.stdout)
         self.assertIn("SKIP (not set up in this profile): Confidential settings (Hermes, strict only)", result.stdout)
         self.assertIn("SKIP (not set up in this profile): Weekly update (Hermes, optional)", result.stdout)
-        self.assertNotIn("UNKNOWN PART", result.stdout)
 
     def test_a_current_record_has_no_changes(self):
         version = self.log[0]["version"]
@@ -1789,18 +1973,26 @@ class HermesChangesTest(unittest.TestCase):
         self.assertIn("no changes since %s" % version, result.stdout)
         self.assertNotIn("RERUN", result.stdout)
 
-    def test_no_record_reruns_every_part_and_strict_only_in_kubetee_tee(self):
-        result, _ = self.run_changes("kubetee-tee", None)
-        self.assertIn("RERUN: Confidential settings (Hermes, strict only)", result.stdout)
-        self.assertIn("NOTE: no record of the setup", result.stdout)
-        result, _ = self.run_changes("work", None)
-        self.assertNotIn("RERUN: Confidential settings", result.stdout)
-        self.assertIn("RERUN: Profile (Hermes)", result.stdout)
+    def test_a_profile_without_a_record_is_not_set_up_yet(self):
+        """B1: no record (any profile name, kubetee included) means a fresh setup, never a migration."""
+        for profile in ("kubetee-tee", "kubetee", "work"):
+            for args in ((), ("--weekly",)):
+                with self.subTest(profile=profile, args=args):
+                    result, seen = self.run_changes(profile, None, *args)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertEqual(seen, [])
+                    self.assertNotIn("RERUN", result.stdout)
+                    self.assertNotIn("CHANGE", result.stdout)
+                    if args:
+                        self.assertEqual(result.stdout, "")
+                    else:
+                        self.assertIn("recorded setup: none\n", result.stdout)
+                        self.assertIn("NOTE: no record of a setup: this profile is not set up yet", result.stdout)
 
     def test_a_change_without_hermes_parts_is_recorded(self):
         version = self.log[0]["version"]
         log = [{"version": version, "date": "2026-12-08", "summary": "docs only", "apply": {"hermes": []}}]
-        record = {"version": "1.2.9", "mode": "kubetee", "policy": "strict", "parts": ["profile", "key"]}
+        record = {"version": "1.4.0", "mode": "kubetee", "policy": "strict", "parts": ["profile", "key"]}
         result, _ = self.run_changes("kubetee-tee", record, log=log)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("RERUN: none", result.stdout)
@@ -1818,13 +2010,13 @@ class HermesChangesTest(unittest.TestCase):
             result, _ = self.run_changes("work", dict(record, mode="default", policy="relaxed"), *args, log=log)
             self.assertNotIn("recorded:", result.stdout)
             self.assertEqual(json.loads((self.home / "scripts" / "kubetee-installed.json").read_text())["version"],
-                             "1.2.9")
+                             "1.4.0")
 
     def test_weekly_mode_prints_only_when_something_changed(self):
         result, _ = self.run_changes("w", {"version": self.log[0]["version"], "mode": "default",
                                            "policy": "relaxed", "parts": ["profile"]}, "--weekly")
         self.assertEqual((result.returncode, result.stdout), (0, ""))
-        result, _ = self.run_changes("w", {"version": "1.2.4", "mode": "default", "policy": "relaxed",
+        result, _ = self.run_changes("w", {"version": "1.4.0", "mode": "default", "policy": "relaxed",
                                            "parts": ["profile"]}, "--weekly")
         self.assertIn("open Hermes in this profile", result.stdout)
 
@@ -1850,7 +2042,7 @@ class InstalledRecordTest(unittest.TestCase):
                               env={"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
 
     def test_both_modes_of_one_cli_are_kept_and_other_clis_stay(self):
-        self.path.write_text(json.dumps({"codex": {"kubetee": {"version": "1.2.9", "policy": "strict"}}}))
+        self.path.write_text(json.dumps({"codex": {"kubetee": {"version": "1.4.0", "policy": "strict"}}}))
         (self.conf / "claude-code.policy").write_text("relaxed\n")
         for mode in ("kubetee", "default"):
             result = self.record("claude-code", mode, str(self.home / mode))
@@ -1859,15 +2051,16 @@ class InstalledRecordTest(unittest.TestCase):
         self.assertEqual(data["claude-code"]["kubetee"], {"version": self.version, "policy": "relaxed",
                                                           "skills": str(self.home / "kubetee")})
         self.assertEqual(data["claude-code"]["default"]["policy"], "relaxed")
-        self.assertEqual(data["codex"], {"kubetee": {"version": "1.2.9", "policy": "strict"}})
+        self.assertEqual(data["codex"], {"kubetee": {"version": "1.4.0", "policy": "strict"}})
         self.assertEqual(self.path.stat().st_mode & 0o777, 0o600)
 
-    def test_a_flat_draft_record_is_converted_and_strict_is_the_default_policy(self):
-        self.path.write_text(json.dumps({"opencode": {"version": "1.3.0", "mode": "default", "policy": "relaxed"}}))
+    def test_only_mode_entries_are_kept_and_strict_is_the_default_policy(self):
+        """No conversion of other record shapes: keys that are not a mode are dropped."""
+        self.path.write_text(json.dumps({"opencode": {"version": "1.4.0", "mode": "default", "policy": "relaxed"}}))
         result = self.record("opencode", "kubetee", str(self.home / "s"))
         self.assertEqual(result.returncode, 0, result.stderr)
         data = json.loads(self.path.read_text())
-        self.assertEqual(sorted(data["opencode"]), ["default", "kubetee"])
+        self.assertEqual(sorted(data["opencode"]), ["kubetee"])
         self.assertEqual(data["opencode"]["kubetee"]["policy"], "strict")
 
     def test_an_unreadable_record_is_kept_aside_and_a_bad_mode_is_refused(self):
@@ -2163,6 +2356,120 @@ class HermesVersionsTest(unittest.TestCase):
 def shlex_quote(text):
     import shlex
     return shlex.quote(text)
+
+
+class ReviewFixtureTest(unittest.TestCase):
+    """Fixture runs of the blocks the 1.4.1 review fixes changed, from the published bytes, in bash and zsh."""
+
+    SHELLS = ("/bin/bash", "/bin/zsh")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+
+    def block(self, needle):
+        found = [b for b in self.blocks if needle in b]
+        self.assertEqual(len(found), 1, needle)
+        return found[0]
+
+    def home(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(subprocess.run, ["chmod", "-R", "u+w", str(home)])
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / ".config" / "kubetee").mkdir(parents=True)
+        (home / "bin").mkdir()
+        (home / "bin" / "python3").symlink_to(sys.executable)
+        return home
+
+    @staticmethod
+    def fake(path, script):
+        path.write_text("#!/bin/sh\n" + script)
+        path.chmod(0o755)
+
+    def run_block(self, shell, block, home, **env):
+        return subprocess.run([shell, "-c", block], capture_output=True, text=True, cwd=str(home),
+                              env={"HOME": str(home), "PATH": "%s/bin:/usr/bin:/bin" % home, **env})
+
+    def test_codex_kubetee_refuses_a_missing_effort(self):
+        """S4: no stored effort and no KUBETEE_EFFORT stops the launcher; it never falls back to high."""
+        launcher = heredoc(self.doc, 'cat > "$HOME/.local/bin/codex-kubetee.new" <<\'EOF\'')
+        home = self.home()
+        conf = home / ".config" / "kubetee"
+        (conf / "codex.key").write_text("sk-test-not-a-real-key\n")
+        (conf / "codex.model").write_text("vendor/model-tee\n")
+        path = home / "codex-kubetee"
+        path.write_text(launcher)
+        self.fake(home / "bin" / "codex", 'printf "%s\\n" "$@" > "$HOME/codex-args"\n')
+        env = {"HOME": str(home), "PATH": "%s/bin:/usr/bin:/bin" % home}
+        result = subprocess.run(["/bin/sh", str(path), "exec", "x"], capture_output=True, text=True,
+                                cwd=str(home), env=env)
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn("no effort in %s/codex.effort; run the KubeTEE skill again" % conf, result.stderr)
+        self.assertFalse((home / "codex-args").exists())
+        for stored, override, expected in (("max\n", None, "xhigh"), (None, "low", "low")):
+            with self.subTest(stored=stored, override=override):
+                (conf / "codex.effort").unlink(missing_ok=True)
+                if stored:
+                    (conf / "codex.effort").write_text(stored)
+                run_env = dict(env, **({"KUBETEE_EFFORT": override} if override else {}))
+                result = subprocess.run(["/bin/sh", str(path), "exec", "x"], capture_output=True, text=True,
+                                        cwd=str(home), env=run_env)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn('model_reasoning_effort="%s"' % expected, (home / "codex-args").read_text())
+
+    def test_default_codex_block_fails_when_its_python_step_fails(self):
+        """S8: a failed config.toml step must fail the block, not end with exit 0 after `codex mcp list`."""
+        block = self.block('CH="${CODEX_HOME:-$HOME/.codex}"\nmkdir -p "$CH"')
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell, case="no codex.model"):
+                home = self.home()
+                (home / ".codex").mkdir()
+                (home / ".codex" / "config.toml").write_text('model = "gpt-5"\n')
+                self.fake(home / "bin" / "codex", 'echo "$*" >> "$HOME/codex-calls"\n')
+                result = self.run_block(shell, block, home)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertIn("config.toml was not updated", result.stdout)
+                self.assertFalse((home / "codex-calls").exists())
+                self.assertEqual((home / ".codex" / "config.toml").read_text(), 'model = "gpt-5"\n')
+            with self.subTest(shell=shell, case="success"):
+                conf = home / ".config" / "kubetee"
+                (conf / "codex.model").write_text("vendor/model-tee\n")
+                (conf / "codex.effort").write_text("max\n")
+                result = self.run_block(shell, block, home)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn('model_reasoning_effort = "xhigh"', (home / ".codex" / "config.toml").read_text())
+                self.assertEqual((home / "codex-calls").read_text(), "mcp list --json\nmcp list\n")
+
+    def test_opencode_settings_stay_read_only_when_the_setup_step_fails(self):
+        """N11: the settings directory goes back to 0555 on the failure path too."""
+        block = self.block("OPENCODE_DISABLE_PROJECT_CONFIG=1").replace("FAST=\n", "FAST=vendor/plain\n", 1)
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell):
+                home = self.home()
+                conf = home / ".config" / "kubetee"
+                (conf / "opencode.model").write_text("vendor/model-tee\n")
+                (conf / "opencode.info.json").write_text(json.dumps({"vendor/model-tee": {"context": 1, "output": 1}}))
+                result = self.run_block(shell, block, home)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("refusing vendor/plain", result.stderr)
+                cfg = home / ".config" / "opencode-kubetee" / "config" / "opencode"
+                self.assertEqual(cfg.stat().st_mode & 0o777, 0o555)
+                self.assertFalse((home / ".local" / "bin" / "opencode-kubetee").exists())
+
+    def test_other_agents_curl_gets_the_key_on_stdin_not_argv(self):
+        """N6: the key is not on curl's command line (visible in ps)."""
+        block = self.block('Reply with exactly: KubeTEE OK"}],').replace("MODEL=\n", "MODEL=vendor/model-tee\n", 1)
+        for shell in self.SHELLS:
+            with self.subTest(shell=shell):
+                home = self.home()
+                self.fake(home / "bin" / "curl", 'printf "%s\\n" "$@" > "$HOME/curl-args"\ncat > "$HOME/curl-stdin"\n')
+                result = self.run_block(shell, block, home, KUBETEE_API_KEY="sk-test-not-a-real-key")
+                self.assertEqual(result.returncode, 0, result.stderr)
+                args = (home / "curl-args").read_text()
+                self.assertNotIn("sk-test-not-a-real-key", args)
+                self.assertIn("-H\n@-\n", args)
+                self.assertEqual((home / "curl-stdin").read_text(), "Authorization: Bearer sk-test-not-a-real-key\n")
 
 
 if __name__ == "__main__":

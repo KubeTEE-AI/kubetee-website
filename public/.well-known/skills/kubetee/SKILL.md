@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 1.4.0
+version: 1.4.1
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -31,7 +31,8 @@ confidential KubeTEE agent; 6. manage keys and credit.
 
 - **Read this file from disk, not a summary.** A fetch tool that summarises
   or shortens pages loses the exact blocks. Download it and check it against
-  the skill index, then read `kubetee-SKILL.md`:
+  the skill index, then read `kubetee-SKILL.md` (the index comes from the same
+  host, so the check rests on HTTPS to `kubetee.ai`):
 
 ```bash
 curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md && python3 - <<'EOF'
@@ -57,11 +58,14 @@ EOF
 - **Report what does not work** (a failed step, unexpected output, an unclear
   instruction): offer a GitHub issue (see "Report a problem").
 - Run each block on its own and check its exit code. Fill in a `MODE=` or
-  `CLI=` line as the text says; an empty `MODEL=` or `EFFORT=` keeps the
-  stored choice. If your shell does not keep variables, set again the ones a
-  block uses: `WALLET`, `HOTKEY`, `SERVICE`, `USD`, `TAO`, `SPENT`,
-  `KEY_NAME`, `CAP`, `PROFILE`, `MODE`, `CLI`, `POLICY`, `MODEL`, `EFFORT`,
-  `PARTS`, `FAST`, `KEY_SOURCE`, `TOKEN`, `NEW_NAME`, `HERMES_VERSION`.
+  `CLI=` line as the text says. On every re-run (Step 0 included), first show
+  the user the stored model, effort and fast/small choices and ask: keep or
+  change? Then set `MODEL`, `EFFORT` and `FAST` to the kept or new values;
+  never leave them empty. If your shell does not keep variables, set again the
+  ones a block uses: `WALLET`, `HOTKEY`, `SERVICE`, `USD`, `TAO`, `SPEND`,
+  `SPENT`, `KEY_NAME`, `CAP`, `PROFILE`, `MODE`, `CLI`, `POLICY`, `MODEL`,
+  `EFFORT`, `PARTS`, `FAST`, `KEY_SOURCE`, `TOKEN`, `NEW_NAME`,
+  `HERMES_VERSION`.
   `KEYDIR` is always `$HOME/.config/kubetee-onboarding`.
 - **Slow MCP tool lists.** Right after a new session the MCP gateway can take
   over 30 seconds to list its tools. The checks wait and ask twice; if one
@@ -83,7 +87,7 @@ published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.4.0"
+THIS_COPY = "1.4.1"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -136,7 +140,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   cat > "$HOME_DIR/scripts/kubetee-changes.py" <<'EOF'
 """Show what changed in the KubeTEE skill since this Hermes profile was set up."""
-import json, os, re, sys, urllib.request
+import json, os, re, ssl, sys, urllib.request
 CHANGELOG = "https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json"
 # Step 5 headings (as CHANGELOG.json names them) and the part each one sets up.
 PARTS = [("Profile (Hermes)", "profile"), ("Key (Hermes)", "key"), ("Provider (Hermes)", "provider"),
@@ -187,16 +191,22 @@ if not weekly:
         print("recorded setup: %s, mode %s, policy %s, parts %s" % (
             recorded, record.get("mode"), record.get("policy"), " ".join(record.get("parts") or [])))
     else:
-        print("recorded setup: none (set up before 1.3.0, or not finished)")
+        print("recorded setup: none")
+if not recorded:
+    if not weekly:
+        print("NOTE: no record of a setup: this profile is not set up yet; do the Hermes part of Step 5")
+    sys.exit(0)
 try:
-    with urllib.request.urlopen(CHANGELOG, timeout=30) as r:
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen(CHANGELOG, timeout=30, context=ctx) as r:
         log = json.load(r)
     entries = [e for e in log if isinstance(e, dict) and ver(e.get("version"))]
 except Exception as e:
     if not weekly:
         print("changelog: unavailable (%s)" % clean(e, 120))
     sys.exit(0)
-base = ver(recorded) if recorded else (0,)
+base = ver(recorded)
 newer = sorted((e for e in entries if ver(e["version"]) > base), key=lambda e: ver(e["version"]))
 if not newer:
     if not weekly:
@@ -217,12 +227,6 @@ if weekly:
     print("To apply these changes, open Hermes in this profile and use the kubetee skill (its Step 0).")
     sys.exit(0)
 done = set(record.get("parts") or [])
-offer = []
-if not recorded:
-    tee = os.path.basename(home) == "kubetee-tee"
-    rerun = {h for h, p in PARTS if (p != "confidential" or tee) and p != "weekly"}
-    offer = [h for h, p in PARTS if p == "weekly"]
-    print("NOTE: no record of the setup: ask the user the mode question of Step 5, then run every part")
 skip = [h for h, _ in PARTS if h in rerun and (
     (NAMES[h] == "weekly" and "weekly" not in done)
     or (NAMES[h] == "confidential" and record.get("policy") == "relaxed"))]
@@ -231,7 +235,7 @@ for h in todo:
     print("RERUN:", h)
 if not todo:
     print("RERUN: none")
-if recorded and not todo and not unknown:
+if not todo and not unknown:
     target = newer[-1]["version"]
     if installed and ver(installed) and ver(installed) < ver(target):
         print("NOTE: no Hermes parts to run; the record stays at %s until this skill is updated" % recorded)
@@ -245,8 +249,6 @@ if recorded and not todo and not unknown:
         print("recorded: version %s (no Hermes parts to run; mode, policy and parts kept)" % clean(target, 20))
 for h in skip:
     print("SKIP (not set up in this profile):", h)
-for h in offer:
-    print("OFFER (only on the user's yes):", h)
 for p in unknown:
     print("UNKNOWN PART:", p)
 for s in services:
@@ -260,19 +262,23 @@ fi
 
 Read every line to the user. Then:
 
-1. If `kubetee skill` is `not installed` or a `copy`, or this copy is older
-   than the published one: run the Hub block of Step 5 if `Hub skills: yes`,
-   then **This skill in the profile**; then load the `kubetee` skill again and
-   run the block above from the new copy.
-2. For `CHANGE` lines, tell the user what changed. Run the parts on the
+1. `NOTE: no record of a setup`: this profile is not set up yet (or its
+   setup did not finish). Treat it as a fresh setup: do the Hermes part of
+   Step 5 for it, after Steps 1 to 4 if this is the first onboarding.
+2. If `kubetee skill` is `not installed` or a `copy`, or this copy is older
+   than the published one: run **This skill in the profile** (Step 5); then
+   load the `kubetee` skill again and run the block above from the new copy.
+3. For `CHANGE` lines, tell the user what changed. Run the parts on the
    `RERUN:` lines, in order, for this `PROFILE`; each updates what it finds in
    place, and a part named for several agents (such as the Hub sync script)
-   runs once. Run a `NEW_SERVICE` or `OFFER` part, or a `SKIP` part (not set
-   up in this profile), only on the user's yes. For an `UNKNOWN PART`, show
-   the user that changelog entry and ask whether to run the Step 5 section of
-   that name. Then run **Record the setup** with the mode and the parts you
-   ran.
-3. `no changes since <version>`: nothing to apply. `recorded: version …`: no
+   runs once. Before **Provider (Hermes)**, run **Model choices** for this
+   profile, show the stored model and effort and ask keep or change; pass the
+   kept or new values as `MODEL` and `EFFORT`, never empty. Run a
+   `NEW_SERVICE` part, or a `SKIP` part (not set up in this profile), only on
+   the user's yes. For an `UNKNOWN PART`, show the user that changelog entry
+   and ask whether to run the Step 5 section of that name. Then run **Record
+   the setup** with the mode and the parts you ran.
+4. `no changes since <version>`: nothing to apply. `recorded: version …`: no
    Hermes part needed to run, and the block recorded the new version.
    `changelog: unavailable`: the check could not run; tell the user and
    continue.
@@ -301,26 +307,19 @@ the first time. Run it again a minute later. The update can also leave
 The check lists them as a `FINDING`; ask the user to delete them.
 
 **Coding CLIs** (Claude Code, Codex, OpenCode, Kimi Code). Run this block
-every time, in any agent. It reads `~/.config/kubetee/installed.json`, finds
-older setups without a record, replaces this skill's copy in each recorded
-skills directory (checked by SHA-256), shows what changed, and records the
-new version for a setup with no part to run. It always exits 0:
+every time, in any agent. It reads `~/.config/kubetee/installed.json`,
+replaces this skill's copy in each recorded skills directory (checked by
+SHA-256), shows what changed, and records the new version for a setup with no
+part to run. A CLI with no record is not set up yet. It always exits 0:
 
 ```bash
 python3 - <<'EOF'
 """Update this skill in every coding CLI it set up, and show what changed since."""
-import hashlib, json, os, re, sys, urllib.request
+import hashlib, json, os, re, ssl, sys, urllib.request
 BASE = "https://kubetee.ai/.well-known/skills/"
 CLIS = ("claude-code", "codex", "opencode", "kimi-code")
 home = os.path.expanduser("~")
 path = os.path.join(home, ".config", "kubetee", "installed.json")
-# Signs of a setup this skill made before it kept a record (1.2.4 and older).
-LEGACY = {"claude-code": [(".config/kubetee/api-key", ""), (".local/bin/claude-kubetee", "llm.kubetee.ai"),
-                          (".claude/settings.json", "llm.kubetee.ai")],
-          "codex": [(".codex/config.toml", "# >>> kubetee"), (".local/bin/codex-kubetee", "kubetee-launcher")],
-          "opencode": [(".config/opencode/opencode.json", "llm.kubetee.ai"),
-                       (".local/bin/opencode-kubetee", "kubetee-launcher")],
-          "kimi-code": [(".kimi-code/config.toml", "llm.kubetee.ai"), (".local/bin/kimi-kubetee", "kubetee-launcher")]}
 def ver(v):
     try:
         return tuple(int(x) for x in str(v).split("."))
@@ -329,7 +328,9 @@ def ver(v):
 def clean(text, limit=300):
     return re.sub(r"[^\x20-\x7e]", " ", str(text))[:limit]
 def fetch(url):
-    with urllib.request.urlopen(url, timeout=30) as r:
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen(url, timeout=30, context=ctx) as r:
         return r.read(8 * 1024 * 1024)
 try:
     with open(path) as f:
@@ -344,15 +345,7 @@ setups = []
 for cli in CLIS:
     entry = record.get(cli) if isinstance(record, dict) else None
     if not isinstance(entry, dict):
-        for name, sign in LEGACY[cli]:
-            p = os.path.join(home, name)
-            if os.path.isfile(p) and sign in open(p, errors="replace").read():
-                print("LEGACY %s: %s comes from an earlier setup that has no record: ask the user "
-                      "which mode it is, then run every part of that mode" % (cli, p))
-                break
         continue
-    if "version" in entry:  # one setup per CLI, as an unpublished draft wrote it
-        entry = {entry.get("mode") or "kubetee": entry}
     for mode in ("default", "kubetee"):
         e = entry.get(mode)
         if isinstance(e, dict) and ver(e.get("version")):
@@ -430,9 +423,6 @@ for cli, mode, e in setups:
 for s in services:
     print("NEW_SERVICE:", s)
 if changed:
-    for cli in CLIS:
-        if isinstance(record.get(cli), dict) and "version" in record[cli]:
-            record[cli] = {record[cli].get("mode") or "kubetee": record[cli]}
     fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as f:
         json.dump(record, f, indent=2, sort_keys=True)
@@ -443,13 +433,16 @@ EOF
 
 Read every line to the user. If a skill copy was updated, read this file again
 from that copy. Run each `RERUN` part of Step 5 in the order printed, with
-`CLI` and `MODE` from the line and `MODEL`, `EFFORT`, `POLICY` and `FAST`
-empty (the user's choices stay); skip Step 4 unless the user wants a new key,
-and run a part named for several CLIs once. The CLI's **Check and record**
-records the new version. For `LEGACY`, ask which setup it is and run every
-part of it. Handle `NEW_SERVICE` as for Hermes. `no parts to run; recorded
-<version>` needs nothing more. If your agent asks to read `~/.config/kubetee`,
-allow it.
+`CLI` and `MODE` from the line. Before **Key, model and effort (coding
+CLIs)**, run **Model choices** for that CLI and mode, show the user the stored
+model, effort and fast/small choices and ask keep or change; then pass the
+kept or new values as `MODEL`, `EFFORT` and `FAST` (and the stored `POLICY`
+for `claude-kubetee`), never empty. Skip Step 4 unless the user wants a new
+key, and run a part named for several CLIs once. The CLI's **Check and
+record** records the new version. A CLI that is not listed is not set up yet:
+set it up in Step 5 only if the user asks. Handle `NEW_SERVICE` as for
+Hermes. `no parts to run; recorded <version>` needs nothing more. If your
+agent asks to read `~/.config/kubetee`, allow it.
 
 **Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
 `npx skills update kubetee` and read the installed `SKILL.md` again. If it
@@ -700,25 +693,29 @@ print("credit before the spend:", base["credited_usd"], "USD (saved to", path + 
 EOF
 ```
 
-Spend the amount the user chose (if the mint returned less than `$USD`, tell
-the user and spend what it returned). Preview first:
+Set `SPEND` to exactly the gamma this mint returned (`data.minted.gamma` in
+the mint's `--yes` output); if that is less than `$USD`, tell the user. On a
+top-up without a mint (the deposit already holds the gamma), set it to the USD
+amount the user asked for. Preview first:
 
 ```bash
+SPEND=<GAMMA>
 btcli --network finney gamma spend --netuid 90 --service-hotkey "$SERVICE" \
-  --proxy-for self --amount-gamma "$USD" -w "$WALLET" -H "$HOTKEY" --dry-run --json
+  --proxy-for self --amount-gamma "$SPEND" -w "$WALLET" -H "$HOTKEY" --dry-run --json
 ```
 
 Check that `signer_address` is the user's `hotkey_ss58`,
 `args.service_hotkey_ss58` is
 `5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE` and `violations` is empty.
-After the user confirms, run it with `--yes` instead of `--dry-run` (no TAO
-fee).
+Show the user the amount: `$SPEND` gamma, which becomes the same amount of USD
+credit. Only after an explicit yes for exactly that amount, run the same
+command with `--yes` instead of `--dry-run` (no TAO fee).
 
 ### Confirm the credit
 
 KubeTEE credits a spend once it is finalized, normally within a minute. Set
-`SPENT` to the gamma you spent. The block polls every 15 seconds for up to 3
-minutes until `credited_usd` has grown by `SPENT`:
+`SPENT` to `$SPEND`, the gamma you spent. The block polls every 15 seconds for
+up to 3 minutes until `credited_usd` has grown by `SPENT`:
 
 ```bash
 SPENT=<USD_SPENT>
@@ -775,11 +772,11 @@ error, stop and tell the user. Do not spend again.
 Create one bearer key per agent, named after it: `hermes`, `claude-code`,
 `codex`, `opencode` or `kimi-code` (the agent's key part prints which key it
 took). All keys spend from the hotkey's one balance. Ask once, for all keys,
-whether the user wants a per-key cap in US dollars. With the default model a
-setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03 (Claude Code)
-or 0.07 (OpenCode), and every update runs it again: suggest 5 USD or more, or
-no cap. On an update, skip this step unless the user wants a new key. Set
-`KEY_NAME`, and `CAP` (empty for no cap).
+whether the user wants a per-key cap in US dollars. A setup check costs about
+0.01 USD (Codex), 0.02 (Kimi Code), 0.03 (Claude Code) or 0.07 (OpenCode),
+depending on the model chosen, and every update runs it again: suggest 5 USD
+or more, or no cap. On an update, skip this step unless the user wants a new
+key. Set `KEY_NAME`, and `CAP` (empty for no cap).
 
 The key is returned once. This block writes it to a private directory and
 prints only its name:
@@ -925,6 +922,8 @@ python3 - "$CLI" "$KEYDIR" "$MODE" "$POLICY" "$PROFILE" <<'EOF'
 import json, os, subprocess, sys, urllib.request
 cli, keydir, mode, policy, profile = sys.argv[1:6]
 EFFORTS = ("low", "medium", "high", "max")
+# Listed by the gateway but not active yet for these CLIs (see Errors).
+NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 def read(name):
     try:
@@ -945,15 +944,12 @@ def existing_key(cli):
                 return key
         except OSError:
             pass
-    if cli == "claude-code" and read("api-key").startswith("sk-"):
-        return read("api-key")
     sys.exit("no key: run Step 4 and, on update, keep the agent's stored key")
 if cli:
     if cli not in ("claude-code", "codex", "opencode", "kimi-code") or mode not in ("default", "kubetee"):
         sys.exit("set CLI to a coding CLI and MODE to default or kubetee")
     key = existing_key(cli)
-    stored = {"model": read(cli + ".model") or (read("model") if cli == "claude-code" else ""),
-              "effort": read(cli + ".effort"), "fast": read(cli + ".fast")}
+    stored = {"model": read(cli + ".model"), "effort": read(cli + ".effort"), "fast": read(cli + ".fast")}
     policy = policy or read(cli + ".policy")
     strict = mode == "kubetee" and policy != "relaxed"
     agent = cli + " " + mode
@@ -994,10 +990,13 @@ for name in ids:
     if i.get("mode") not in (None, "chat"):
         continue
     levels = i.get("supported_reasoning_efforts") or i.get("reasoning_effort_levels") or []
-    choices.append({"id": name, "max_input_tokens": i.get("max_input_tokens"),
-                    "max_output_tokens": i.get("max_output_tokens"),
-                    "supports_vision": bool(i.get("supports_vision")),
-                    "efforts": [e for e in EFFORTS if e in levels] if levels else list(EFFORTS)})
+    choice = {"id": name, "max_input_tokens": i.get("max_input_tokens"),
+              "max_output_tokens": i.get("max_output_tokens"),
+              "supports_vision": bool(i.get("supports_vision")),
+              "efforts": [e for e in EFFORTS if e in levels] if levels else list(EFFORTS)}
+    if name in NOT_ACTIVE_YET.get(cli, set()):
+        choice["note"] = "not active yet for Claude Code and Codex: not selectable"
+    choices.append(choice)
 if not choices:
     sys.exit("the live catalog has no eligible chat models for this policy")
 print("agent:", agent, "/ policy:", "strict" if strict else "relaxed")
@@ -1016,13 +1015,16 @@ Ask, for each agent and setup separately:
   the same catalog.” The agent cannot run a setup block until you have
   answered; `MODEL`, `EFFORT`, and where needed `FAST` are your answers. In an
   unattended test, those variables passed to the block are the simulated
-  answers, not defaults in this skill.
-- **Update:** show the stored model, effort and, for Claude Code and OpenCode,
-  fast/small model. Ask: “Keep these, or tell me the replacement(s)? Eligible
-  models are `<live catalog>`; effort is low, medium, high, or max.” Preselect
-  and keep every stored answer unless the user changes it. A re-run never
-  silently resets a choice. Where an older setup has no separately stored
-  fast/small choice, ask for it; never infer a favorite or the main model.
+  answers, not defaults in this skill. A choice with the note `not active yet
+  for Claude Code and Codex` cannot be the main or fast/small model of those
+  two; offer it for the other agents.
+- **Update (every re-run, Step 0 included):** show the stored model, effort
+  and, for Claude Code and OpenCode, fast/small model. Ask:
+  “Keep these, or tell me the replacement(s)? Eligible models are `<live
+  catalog>`; effort is low, medium, high, or max.” Then pass the kept or new
+  values to the agent's blocks as `MODEL`, `EFFORT` and `FAST`; never leave
+  them empty. A re-run never silently resets a choice. If a stored fast/small
+  choice is missing, ask for it; never infer a favorite or the main model.
 
 For each agent chosen, run Step 4 (first setup or a new key), then the agent's
 section below. One key per agent lets the user cap, block or delete each one
@@ -1170,11 +1172,11 @@ This adds the provider with every chat model the key can use and makes the
 user's answer the main model; other providers stay in the picker. Relaxed
 profiles list every chat id from `/v1/models`. Strict `kubetee-tee` lists every
 and only the chat ids ending in `-tee`. Strict refuses a requested or stored
-model without that suffix. It never silently replaces a model. Set `MODEL` and
-`EFFORT` to the user's answers from **Model choices (all agents)**. On an
-update, empty values keep the profile's current KubeTEE model and effort, which
-must still be offered. The first run saves the old model settings in
-`scripts/kubetee-before.json`:
+model without that suffix. It never silently replaces a model. Embedding and
+other non-chat rows are left out by both `/v1/models` and `/v1/model/info`.
+Set `MODEL` and `EFFORT` to the user's answers from **Model choices (all
+agents)**; on an update, to the values the user kept or chose there. The first
+run saves the old model settings in `scripts/kubetee-before.json`:
 
 ```bash
 MODEL=
@@ -1186,11 +1188,20 @@ key = next((l.split("=", 1)[1].strip() for l in open(env).read().splitlines()
             if l.startswith("KUBETEE_API_KEY=")), "")
 if not key:
     sys.exit("no KUBETEE_API_KEY in the profile: run the key block first")
-request = urllib.request.Request("https://llm.kubetee.ai/v1/models?include_metadata=true",
-                                 headers={"Authorization": "Bearer " + key})
-with urllib.request.urlopen(request, timeout=60) as r:
-    data = json.load(r)["data"]
-ids = list(dict.fromkeys(m["id"] for m in data if m.get("mode") in (None, "chat")))
+def get_json(url):
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(request, timeout=60) as r:
+        return json.load(r)["data"]
+try:
+    data = get_json("https://llm.kubetee.ai/v1/models?include_metadata=true")
+    rows = get_json("https://llm.kubetee.ai/v1/model/info")
+except Exception as e:
+    sys.exit("cannot read the live model list (%s): check the key and the credit" % str(e)[:200])
+by_id = {r.get("model_name"): r for r in rows if isinstance(r, dict)}
+def chat_row(name):
+    """/v1/models can leave mode empty: /v1/model/info must also call the row chat (or nothing)."""
+    return ((by_id.get(name) or {}).get("model_info") or {}).get("mode") in (None, "chat")
+ids = [n for n in dict.fromkeys(m["id"] for m in data if m.get("mode") in (None, "chat")) if chat_row(n)]
 strict = profile == "kubetee-tee"
 if strict:
     ids = [name for name in ids if name.endswith("-tee")]
@@ -1231,29 +1242,19 @@ if old.get("provider") != "custom:kubetee" and not os.path.exists(before):
     with open(before, "w") as f:
         json.dump(saved, f, indent=1)
     print("saved the previous model settings in", before, file=sys.stderr)
-# Check capabilities and tee tag of the selected row. An unfinished tag rollout
-# alone does not block setup; the suffix remains mandatory in strict mode.
-try:
-    request = urllib.request.Request("https://llm.kubetee.ai/v1/model/info",
-                                     headers={"Authorization": "Bearer " + key})
-    with urllib.request.urlopen(request, timeout=60) as r:
-        rows = json.load(r)["data"]
-    row = next((r for r in rows if r.get("model_name") == model), {})
-    detail = row.get("model_info") or {}
-    levels = detail.get("supported_reasoning_efforts") or detail.get("reasoning_effort_levels") or []
-    if levels and effort not in levels:
-        sys.exit("EFFORT %s is not supported by %s; ask the user for one of: %s"
-                 % (effort, model, " ".join(x for x in levels if x in ("low", "medium", "high", "max"))))
-    custom = detail.get("custom_tags") or []
-    gateway = (row.get("litellm_params") or {}).get("tags") or []
-    tagged = "tee" in custom or "tee" in gateway
+# Check the effort and, for a -tee id, the tee tag of the selected row. An unfinished
+# tag rollout alone does not block setup; the suffix remains mandatory in strict mode.
+row = by_id.get(model) or {}
+detail = row.get("model_info") or {}
+levels = detail.get("supported_reasoning_efforts") or detail.get("reasoning_effort_levels") or []
+if levels and effort not in levels:
+    sys.exit("EFFORT %s is not supported by %s; ask the user for one of: %s"
+             % (effort, model, " ".join(x for x in levels if x in ("low", "medium", "high", "max"))))
+if model.endswith("-tee"):
+    tagged = "tee" in (detail.get("custom_tags") or []) or "tee" in ((row.get("litellm_params") or {}).get("tags") or [])
     print("tee tag: present for " + model if tagged else
-          "WARNING: no tee tag is present for %s (id ends in -tee: %s); setup continues because the gateway "
-          "tag rollout may be incomplete" % (model, "yes" if model.endswith("-tee") else "no"),
-          file=sys.stderr)
-except Exception as e:
-    print("WARNING: could not check the selected model's tee tag and effort (%s); the catalog and required "
-          "suffix were checked" % str(e)[:160], file=sys.stderr)
+          "WARNING: no tee tag is present for %s; setup continues because the gateway tag rollout may be "
+          "incomplete" % model, file=sys.stderr)
 print(json.dumps({"provider": {"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
                                "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
                                "default_model": model, "discover_models": False, "models": ids},
@@ -1397,8 +1398,9 @@ chmod 700 "$HOME/.config/kubetee"
 cat > "$HOME/.config/kubetee/kubetee-hub-sync.py" <<'EOF'
 """Install or update the KubeTEE Hub skills into one skills directory.
 
-usage: kubetee-hub-sync.py <skills dir> <key file> [<old skills dir>]
-The key file holds the sk- key, alone or as a KUBETEE_API_KEY= line.
+usage: kubetee-hub-sync.py <skills dir> <key file>
+The key file holds the sk- key, alone or as a KUBETEE_API_KEY= line. A later
+argument (a 1.4.0 Hermes profile script passes one) is ignored.
 """
 import hashlib, io, json, os, re, shutil, ssl, sys, zipfile
 import urllib.error, urllib.request
@@ -1410,13 +1412,12 @@ SKILL_KEYS = {"name", "description", "license", "compatibility", "metadata",
               "allowed-tools", "permissions"}
 NESTED_OK = {"description", "metadata", "permissions"}
 SAFE_TOOLS = {"Read", "Glob", "Grep"}
-if len(sys.argv) not in (3, 4):
-    sys.exit("usage: kubetee-hub-sync.py <skills dir> <key file> [<old skills dir>]")
+if len(sys.argv) < 3:
+    sys.exit("usage: kubetee-hub-sync.py <skills dir> <key file>")
 if not getattr(ssl, "HAS_TLSv1_3", False):
     sys.exit("this python3 (%s, %s) has no TLS 1.3, which llm.kubetee.ai requires; "
              "run the script with a newer python3" % (sys.executable, ssl.OPENSSL_VERSION))
 dest = os.path.abspath(sys.argv[1])
-legacy = os.path.abspath(sys.argv[3]) if len(sys.argv) == 4 else None
 def read_key(path):
     try:
         with open(path) as f:
@@ -1487,13 +1488,6 @@ def skill_problem(text, name):
     if "!" + tick in body or any(l.startswith(tick * 3 + "!") for l in lines[end + 1:]):
         return "body runs shell commands when loaded"
     return None
-def drop_legacy(name):
-    if legacy is None:
-        return
-    old_copy = os.path.join(legacy, name)
-    if os.path.isfile(os.path.join(old_copy, "SKILL.md")):
-        shutil.rmtree(old_copy)
-        print("moved", name, "to", dest)
 try:
     catalog = json.loads(get(CATALOG, False))
 except Unavailable as e:
@@ -1547,7 +1541,6 @@ for skill in plugins:
         refuse("%s: refused catalog entry, nothing installed for it" % name)
         continue
     if old == "sha256:" + want:
-        drop_legacy(name)
         continue
     try:
         data = get(source["url"], True)
@@ -1595,7 +1588,6 @@ for skill in plugins:
     shutil.rmtree(final, ignore_errors=True)
     os.rename(tmp, final)
     print("updated" if old else "installed", name, version, digest)
-    drop_legacy(name)
 if errors:
     sys.exit("%d catalog entries refused; nothing removed this run" % len(errors))
 for name in sorted(os.listdir(dest)):
@@ -1620,9 +1612,7 @@ download skills. Tell the user.
 
 Save the sync script first. This block points the profile's
 `scripts/kubetee-hub-sync.py` (used by Step 0 and the weekly update) at it,
-with `.env` as key file and `skills/kubetee-hub/` as skills directory. Hub
-skills an older version put in `skills/kubetee/` (this skill's own directory)
-move there; the old copy goes only once the new one is installed.
+with `.env` as key file and `skills/kubetee-hub/` as skills directory.
 
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -d "$HOME_DIR"; then
@@ -1632,8 +1622,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
 import os, runpy, sys
 home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 shared = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "kubetee-hub-sync.py")
-sys.argv = [shared, os.path.join(home, "skills", "kubetee-hub"),
-            os.path.join(home, ".env"), os.path.join(home, "skills", "kubetee")]
+sys.argv = [shared, os.path.join(home, "skills", "kubetee-hub"), os.path.join(home, ".env")]
 runpy.run_path(shared, run_name="__main__")
 EOF
   python3 "$HOME_DIR/scripts/kubetee-hub-sync.py"
@@ -1653,8 +1642,7 @@ running Hermes session of this profile.
 
 Install this skill in the profile, or update its copy, so Step 0 and the
 weekly update can keep it current. A copy Hermes did not install (copied by
-hand) is first moved to `kubetee-skill.before-kubetee` in the profile. Run the
-Hub block above first; it moves old Hub skills out of this skill's directory:
+hand) is first moved to `kubetee-skill.before-kubetee` in the profile:
 
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -d "$HOME_DIR"; then
@@ -1688,7 +1676,7 @@ EOF
     install) hermes -p "$PROFILE" skills install https://kubetee.ai/SKILL.md --yes ;;
   esac
   python3 - "$HOME_DIR" <<'EOF'
-import json, os, re, sys, urllib.request
+import json, os, re, ssl, sys, urllib.request
 home = sys.argv[1]
 def ver(v):
     return tuple(int(x) for x in v.split("."))
@@ -1702,7 +1690,9 @@ except (OSError, ValueError, AttributeError):
 if not (locked and installed):
     sys.exit("kubetee skill: not installed (see the Hermes messages above)")
 try:
-    with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30, context=ctx) as r:
         published = next(s["version"] for s in json.load(r)["skills"] if s["name"] == "kubetee")
 except Exception as e:
     sys.exit("kubetee skill: %s installed, but the published version is unreadable: %s" % (installed, e))
@@ -2006,8 +1996,8 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   cat > "$HOME_DIR/scripts/kubetee-update.sh" <<'EOF'
 #!/bin/sh
-# Weekly KubeTEE update: the Hub skills first (moving any that sit inside
-# this skill's directory), then this onboarding skill, then what changed.
+# Weekly KubeTEE update: the Hub skills, then this onboarding skill, then
+# what changed.
 HERMES_HOME="$(cd "$(dirname "$0")/.." && pwd)"
 export HERMES_HOME
 if test -f "$HERMES_HOME/scripts/kubetee-hub-sync.py"; then
@@ -2058,7 +2048,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "weekly"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -2122,16 +2112,18 @@ call replied `KubeTEE OK` and every condition holds.
 
 Set `CLI` and `MODE`; for `claude-kubetee`, also set `POLICY` when changing it.
 The block moves the key from `$KEYDIR/key` to
-`~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one (or 1.2.4's
-`api-key` for Claude Code). Relaxed setups list every chat id returned by the
-gateway. Strict setups list every and only the chat ids ending in `-tee`.
-Strict refuses a requested or stored non-`-tee` main or fast/small model. Set
-`MODEL` and `EFFORT` to the user's answers from **Model choices (all agents)**.
-For Claude Code and OpenCode, set `FAST` to their fast/small-model answer too.
-Empty values preserve stored choices only on update; fresh setup stops instead
-of selecting anything. A stored id the gateway no longer offers also stops and
-asks. The selected rows' tee tags are reported but an absent tag does not block
-setup:
+`~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one. Relaxed
+setups list every chat id returned by the gateway. Strict setups list every
+and only the chat ids ending in `-tee`. Strict refuses a requested or stored
+non-`-tee` main or fast/small model. A model that is not active yet for Claude
+Code and Codex (see Errors) is refused as their main or fast/small model, and
+stays in the catalog. Set `MODEL` and `EFFORT` to the user's answers from
+**Model choices (all agents)** (on an update, the values the user kept or
+chose there). For Claude Code and OpenCode, set `FAST` to their
+fast/small-model answer too. A fresh setup without answers stops instead of
+selecting anything. A stored id the gateway no longer offers also stops and
+asks. For a `-tee` id the block reports whether the gateway tags it `tee`; a
+missing tag does not block setup:
 
 ```bash
 CLI=
@@ -2152,8 +2144,9 @@ if policy and policy not in ("strict", "relaxed"):
     sys.exit("POLICY must be strict or relaxed")
 if not keydir.endswith("/kubetee-onboarding"):
     sys.exit("KEYDIR must be $HOME/.config/kubetee-onboarding")
-# A known gateway bug (see Errors) warns on selection but never shrinks the full catalog.
-NOT_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}
+# Listed by the gateway but not active yet for these CLIs (see Errors): refused as main or
+# fast/small model, kept in <cli>.models so it works once it is active.
+NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}
 NEEDS_FAST = {"claude-code", "opencode"}
 EFFORTS = ("low", "medium", "high", "max")
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
@@ -2183,8 +2176,6 @@ if os.path.isfile(new):
         pass
 elif read(cli + ".key"):
     key, source = read(cli + ".key"), None
-elif cli == "claude-code" and read("api-key"):
-    key, source = read("api-key"), "the key of version 1.2.4"
 else:
     sys.exit("no key: run Step 4 with the key name %s first" % cli)
 if not key.startswith("sk-"):
@@ -2220,7 +2211,7 @@ for name in chat:
                   "efforts": [e for e in EFFORTS if e in raw_efforts] if raw_efforts else list(EFFORTS)}
 if not info:
     sys.exit("this key may use no %schat model" % ("-tee " if strict else ""))
-stored = read(cli + ".model") or (read("model") if cli == "claude-code" else "")
+stored = read(cli + ".model")
 stored_effort = read(cli + ".effort")
 stored_fast = read(cli + ".fast")
 requested = model or stored
@@ -2255,34 +2246,28 @@ if fast:
     if fast not in info:
         sys.exit("FAST is not available to %s with this key: %s\navailable: %s"
                  % (cli, fast, " ".join(sorted(info))))
+for kind, name in (("MODEL", model), ("FAST", fast)):
+    if name in NOT_ACTIVE_YET.get(cli, set()):
+        sys.exit("%s %s is not active yet for Claude Code and Codex (see Errors); ask the user for another %s"
+                 % (kind, name, kind))
 # Only an explicitly answered or previously stored fast/small model reaches this point.
 def tag_report(name):
+    if not name.endswith("-tee"):
+        return
     row = rows_by_id.get(name) or {}
     custom = (row.get("model_info") or {}).get("custom_tags") or []
     gateway = (row.get("litellm_params") or {}).get("tags") or []
     if "tee" in custom or "tee" in gateway:
         print("tee tag: present for " + name)
     else:
-        print("WARNING: no tee tag is present for %s (id ends in -tee: %s); setup continues because the "
-              "gateway tag rollout may be incomplete" % (name, "yes" if name.endswith("-tee") else "no"))
+        print("WARNING: no tee tag is present for %s; setup continues because the gateway "
+              "tag rollout may be incomplete" % name)
 tag_report(model)
 if fast and fast != model:
     tag_report(fast)
-if model in NOT_YET.get(cli, set()):
-    print("WARNING: %s is NOT_YET working with %s system messages (see Errors); the complete catalog stays configured"
-          % (model, cli))
 if source:
     write(cli + ".key", key)
     print("key stored in", path(cli + ".key"), "from", source)
-if cli == "claude-code":
-    if read("api-key") and read("api-key") != read("claude-code.key"):
-        print("kept", path("api-key"), "(an older key that differs from claude-code.key): "
-              "ask the user whether to delete that key (Step 6), then remove the file")
-    elif os.path.exists(path("api-key")):
-        os.remove(path("api-key"))
-        print("removed the old", path("api-key"))
-    if os.path.exists(path("model")):
-        os.remove(path("model"))
 write(cli + ".model", model + "\n")
 write(cli + ".effort", effort + "\n")
 if fast:
@@ -2338,7 +2323,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -2366,8 +2351,7 @@ if not isinstance(data, dict):
         print("installed.json was unreadable; kept it as installed.json.unreadable")
     data = {}
 entry = data.get(cli) if isinstance(data.get(cli), dict) else {}
-if "version" in entry:  # one setup per CLI, as an unpublished draft wrote it
-    entry = {entry.get("mode") or "kubetee": entry}
+entry = {m: e for m, e in entry.items() if m in ("default", "kubetee") and isinstance(e, dict)}
 entry[mode] = {"version": VERSION, "policy": policy, "skills": os.path.abspath(skills)}
 data[cli] = entry
 fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
@@ -2383,13 +2367,15 @@ EOF
   python3 "$HOME/.config/kubetee/kubetee-hub-sync.py" "$SKILLS" "$HOME/.config/kubetee/$CLI.key"
   rc=$?
   python3 - "$SKILLS" <<'EOF' || rc=1
-import hashlib, json, os, re, sys, urllib.request
+import hashlib, json, os, re, ssl, sys, urllib.request
 skills = sys.argv[1]
 base = "https://kubetee.ai/.well-known/skills/"
 try:
-    with urllib.request.urlopen(base + "index.json", timeout=30) as r:
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen(base + "index.json", timeout=30, context=ctx) as r:
         entry = next(s for s in json.load(r)["skills"] if s["name"] == "kubetee")
-    with urllib.request.urlopen(base + "kubetee/SKILL.md", timeout=30) as r:
+    with urllib.request.urlopen(base + "kubetee/SKILL.md", timeout=30, context=ctx) as r:
         text = r.read(8 * 1024 * 1024)
 except Exception as e:
     sys.exit("this skill: cannot read the published copy (%s)" % str(e)[:160])
@@ -2504,8 +2490,7 @@ if binary is None:
 if os.path.exists(launcher):
     with open(launcher, errors="replace") as f:
         text = f.read()
-    ours = "# kubetee-launcher " in text or ("$conf/api-key" in text and "llm.kubetee.ai" in text)
-    if not ours:
+    if "# kubetee-launcher " not in text:
         backup = launcher + ".before-kubetee"
         if os.path.exists(backup):
             backup += "." + time.strftime("%Y%m%d%H%M%S")
@@ -2526,7 +2511,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.4.0 claude-code
+# kubetee-launcher 1.4.1 claude-code
 # Claude Code on KubeTEE, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -2855,11 +2840,6 @@ In `-p` runs Claude Code prints `[claude-code:unrecognized_model]` on stderr:
 it does not know KubeTEE's model ids, which is harmless. Its `total_cost_usd`
 uses Anthropic's prices; Step 6 shows the real spend.
 
-**From 1.2.4** (`LEGACY claude-code` in Step 0): the parts move the key and
-model and replace the launcher and MCP entry. 1.2.4's Hub plugins
-(`<name>@litellm`) stay but confidential mode does not load them: offer
-`claude-kubetee plugin uninstall <name>@litellm`.
-
 **Privacy notes.** `claude-kubetee` does not use the plugins, hooks, MCP
 servers or login of plain `claude`. Remote Control and Claude Code on the web
 do not work with KubeTEE: both need a claude.ai login and Anthropic's API.
@@ -2903,7 +2883,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 1.4.0 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 1.4.1 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -2925,7 +2905,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "1.4.0"
+VERSION = "1.4.1"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -2985,7 +2965,10 @@ save(cfg + ".new", new)
 os.replace(cfg + ".new", cfg)
 print("updated", cfg)
 EOF
-if codex mcp list --json < /dev/null > /dev/null; then
+rc=$?
+if test "$rc" -ne 0; then
+  echo "config.toml was not updated (see the error above)"; false
+elif codex mcp list --json < /dev/null > /dev/null; then
   rm -f "$CH/config.toml.kubetee-prev"
 else
   echo "Codex cannot read the new config.toml; the old one is back. Tell the user."
@@ -3032,7 +3015,7 @@ for every run with command-line settings, which take priority over
   `codex`);
 - only the `kubetee` MCP server, and Codex asks before each of its tool calls
   (`codex exec` refuses them);
-=- skills only from `~/.codex-kubetee/skills`; bundled, `/etc/codex/skills`
+- skills only from `~/.codex-kubetee/skills`; bundled, `/etc/codex/skills`
   and `.agents/skills` skills are off for the run. Codex
   always reads `~/.agents/skills`, whatever its home: the launcher switches
   off each skill there at start, so one added during a session is seen until
@@ -3056,7 +3039,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 1.4.0 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 1.4.1 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -3078,7 +3061,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.4.0 codex
+# kubetee-launcher 1.4.1 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3087,7 +3070,8 @@ bin="${CODEX_BIN:-codex}"
 die() { echo "codex-kubetee: $*" >&2; exit 2; }
 test -s "$conf/codex.key" || die "no key in $conf/codex.key; run the KubeTEE skill again"
 model="${KUBETEE_MODEL:-$(cat "$conf/codex.model")}"
-effort="${KUBETEE_EFFORT:-$(cat "$conf/codex.effort" 2>/dev/null || echo high)}"
+effort="${KUBETEE_EFFORT:-$(cat "$conf/codex.effort" 2>/dev/null || true)}"
+test -n "$effort" || die "no effort in $conf/codex.effort; run the KubeTEE skill again"
 case "$model" in ""|*[!A-Za-z0-9._:/-]*) die "unusable model id: $model" ;; esac
 case "$model" in *-tee) ;; *) die "confidential mode requires a model id ending in -tee; refusing $model" ;; esac
 case "$effort" in low|medium|high) ;; max) effort=xhigh ;; *) die "effort must be low, medium, high or max" ;; esac
@@ -3300,11 +3284,12 @@ Expected: `MCP server unavailable … startup still pending` in `codex exec`
 file gives the header) and approval `WARNING` lines. Restart any running Codex
 session; in the TUI, `/mcp` and `/skills` list the KubeTEE tools and skills.
 
-**Privacy notes.** `codex-kubetee` sends prompts, files and tool output only
-to `llm.kubetee.ai`; its sandbox blocks network access for commands unless
-approved. Plain `codex` still loads the user's plugins, MCP servers, hooks and
-skills and sends analytics to OpenAI. Codex Cloud and ChatGPT sign-in do not
-work with KubeTEE.
+**Privacy notes.** In `codex-kubetee`, Codex itself sends prompts, files and
+tool output only to `llm.kubetee.ai`. KubeTEE MCP tools pass their queries on
+to the service they are named after, and commands the user approves can reach
+the network (the sandbox blocks it otherwise). Plain `codex` still loads the
+user's plugins, MCP servers, hooks and skills and sends analytics to OpenAI.
+Codex Cloud and ChatGPT sign-in do not work with KubeTEE.
 
 **Undo (Codex).** `codex-kubetee`: delete `~/.local/bin/codex-kubetee` and
 `~/.codex-kubetee`. Default `codex`: delete the two `# >>> kubetee` sections
@@ -3324,9 +3309,9 @@ This adds a `kubetee` provider and the MCP server to
 `~/.config/opencode/opencode.json` and makes the saved model the default; the
 rest stays, and the old file is kept once as `opencode.json.before-kubetee`.
 OpenCode reads the key file itself (`{file:...}`). `FAST` is the user's answer
-for `small_model`, used for background calls such as titles. Empty preserves
-the shared stored choice or the current `small_model`; it never falls back to
-a favorite or the main model. The block stops if settings are in
+for `small_model`, used for background calls such as titles. Empty uses the
+choice stored by the key, model and effort block; it never falls back to a
+favorite or the main model. The block stops if settings are in
 `opencode.jsonc`: ask the user to merge them into `opencode.json`.
 
 ```bash
@@ -3376,8 +3361,7 @@ cfg.setdefault("provider", {})["kubetee"] = {
 cfg.setdefault("mcp", {})["kubetee"] = {
     "type": "remote", "url": "https://llm.kubetee.ai/mcp", "timeout": 90000,
     "headers": {"Authorization": "Bearer " + keyref}}
-before = str(cfg.get("small_model") or "")
-fast = fast or saved_or_empty("fast") or (before[len("kubetee/"):] if before.startswith("kubetee/") else "")
+fast = fast or saved_or_empty("fast")
 if not fast:
     sys.exit("ask the user which fast/small model OpenCode should use, then run the shared model block with FAST")
 if fast not in info:
@@ -3459,11 +3443,7 @@ cfgdir = os.path.join(root, "config", "opencode")
 os.makedirs(cfgdir, exist_ok=True)
 os.chmod(cfgdir, 0o755)  # writable while this block runs; the end of the block makes it read-only
 os.makedirs(os.path.join(root, "bin"), exist_ok=True)
-try:
-    before = json.load(open(os.path.join(cfgdir, "opencode.json"))).get("small_model") or ""
-except (OSError, ValueError, AttributeError):
-    before = ""
-fast = fast or saved_or_empty("fast") or (before[len("kubetee/"):] if before.startswith("kubetee/") else "")
+fast = fast or saved_or_empty("fast")
 if not fast:
     sys.exit("ask the user which fast/small model OpenCode should use, then run the shared model block with FAST")
 if not fast.endswith("-tee"):
@@ -3503,7 +3483,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 1.4.0 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 1.4.1 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -3544,6 +3524,8 @@ os.replace(path + ".new", path)
 print("opencode-kubetee settings written to", path)
 EOF
 rc=$?
+# Read-only again, also when the step above failed.
+if test -d "$HOME/.config/opencode-kubetee/config/opencode"; then chmod 555 "$HOME/.config/opencode-kubetee/config/opencode"; fi
 L="$HOME/.local/bin/opencode-kubetee"
 mkdir -p "$HOME/.local/bin"
 if test "$rc" -ne 0; then
@@ -3556,7 +3538,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.4.0 opencode
+# kubetee-launcher 1.4.1 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3639,7 +3621,6 @@ unset $(awk 'BEGIN { for (k in ENVIRON) if (k ~ /^OTEL_/) print k }')
 exec "${OPENCODE_BIN:-opencode}" "$@"
 EOF
 chmod 755 "$L.new" && mv "$L.new" "$L"
-chmod 555 "$HOME/.config/opencode-kubetee/config/opencode"
 command -v opencode-kubetee || echo "add ~/.local/bin to PATH"
 fi
 ```
@@ -3775,9 +3756,9 @@ def write(path, text):
     os.replace(path + ".new", path)
 path = os.path.join(kdir, "config.toml")
 text = backup(path)
-# Drop the tables an earlier run wrote (provider kubetee, models kubetee/... or
-# kubetee-...), keep everything else as it is.
-ours = re.compile(r'\[(providers\.kubetee|models\."kubetee[/-][^"]*")(\]|\.)')
+# Drop the tables an earlier run wrote (provider kubetee, models kubetee/...),
+# keep everything else as it is.
+ours = re.compile(r'\[(providers\.kubetee|models\."kubetee/[^"]*")(\]|\.)')
 kept, skip = [], False
 for line in text.splitlines():
     if re.match(r"\s*\[", line):
@@ -3920,7 +3901,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.4.0 kimi-code
+# kubetee-launcher 1.4.1 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3963,8 +3944,8 @@ export KIMI_CODE_HOME="$home"
 unset KUBETEE_API_KEY
 export KIMI_DISABLE_TELEMETRY=1 KIMI_CODE_NO_AUTO_UPDATE=1
 export KIMI_CODE_PLUGIN_MARKETPLACE_URL="$home/no-marketplace.json"
-# Kimi's own service (banners, client settings) is unused here: point it at a
-# closed local port so nothing is sent to api.kimi.com or api.kimi.ai.
+# Kimi's own service (banners, client settings) is unused here: point
+# Kimi's own service at a closed local port.
 export KIMI_CODE_BASE_URL=http://127.0.0.1:9 KIMI_CODE_OAUTH_HOST=http://127.0.0.1:9
 unset KIMI_CODE_TRUST_WORKSPACE KIMI_MODEL_NAME KIMI_MODEL_API_KEY KIMI_MODEL_BASE_URL
 unset KIMI_API_KEY KIMI_BASE_URL KIMI_OAUTH_HOST
@@ -4090,10 +4071,11 @@ a committed or shared config file.
 | Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
 
 Every model from `list-models` whose `mode` is `chat` or absent works on all
-three routes, with one known exception listed under Errors. Other modes (for
-example `"mode": "embedding"`) do not.
+three routes, except one that is not active yet for Claude Code and Codex
+(see Errors). Other modes (for example `"mode": "embedding"`) do not.
 
-Set `MODEL` to the chat id the user chose from that live reply, then test it:
+Set `MODEL` to the chat id the user chose from that live reply, then test it
+(the key goes to `curl` on its standard input, not on its command line):
 
 ```bash
 MODEL=
@@ -4104,8 +4086,9 @@ if not sys.argv[1]:
 print(json.dumps({"model": sys.argv[1], "messages": [{"role": "user", "content": "Reply with exactly: KubeTEE OK"}],
                   "max_tokens": 300}))
 EOF
-)" && curl --fail-with-body -sS https://llm.kubetee.ai/v1/chat/completions \
-  -H "Authorization: Bearer ${KUBETEE_API_KEY}" -H "Content-Type: application/json" -d "$BODY"
+)" && printf 'Authorization: Bearer %s\n' "$KUBETEE_API_KEY" |
+  curl --fail-with-body -sS https://llm.kubetee.ai/v1/chat/completions \
+  -H @- -H "Content-Type: application/json" -d "$BODY"
 ```
 
 ### Without a key (hotkey-signed)
@@ -4262,7 +4245,9 @@ btcli --network finney gamma show --netuid 90 --hotkey "$WALLET/$HOTKEY" --json
 ```
 
 `daily_spend_cap_gamma` in that output is the deposit's cap (`null` means
-none). Change or remove it only when the user asks, with a dry-run first:
+none). Change or remove it only when the user asks. Preview the one they want
+(set or remove), show the user the preview, and only after an explicit yes run
+the same command with `--yes` instead of `--dry-run`:
 
 ```bash
 btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
@@ -4282,7 +4267,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | `400`/`403` on a model | Model id shortened or not offered | Use an id from `list-models` |
 | `403` on an old id such as `moonshotai/kimi-k3.1-pro` | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use `moonshotai/kimi-k3.1-pro-tee`, or another exact id from the current `/v1/models` reply |
 | Spend fails `ServiceDoesNotExist` | The on-chain service record changed | Stop; re-run Step 1 |
-| `400` `Unexpected message role` with `qwen/qwen3.8-27b-tee` in Claude Code or Codex | The model is not active yet: it is listed, but it does not accept Claude Code's system prompt or Codex's `developer` messages | Use another model; selecting this one prints a `NOT_YET` warning, but it stays in the complete catalog |
+| `400` `Unexpected message role` with `qwen/qwen3.8-27b-tee` in Claude Code or Codex | The model is not active yet for Claude Code and Codex: it is listed, but it does not accept Claude Code's system prompt or Codex's `developer` messages | Use another model: the key, model and effort block refuses it as their main or fast/small model; it stays in the catalog |
 | `TLSV1_ALERT_PROTOCOL_VERSION`, or `no TLS 1.3`, from `python3` | This `python3` cannot do TLS 1.3, which the gateway requires | Put a `python3` built with OpenSSL first on `PATH` (Step 1) |
 | MCP tools time out or are not listed | Right after a new session the gateway can take more than 30 s to list its tools | Wait a minute and run the check again |
 | Codex on macOS: `error sending request` | Codex's default TLS library stops at TLS 1.2 | Set `CODEX_CA_CERTIFICATE` (Default codex (Codex)); `codex-kubetee` sets it |
