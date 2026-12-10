@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.0.3
+version: 2.0.4
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -180,7 +180,9 @@ The user is asked three times; everything else runs without questions.
 1. **Prepare, no questions:** Step 0 (use the current copy of this skill),
    Step 1 (tools and the on-chain service), then the read-only **Before the
    form** block below.
-2. **Pause 1, the form:** every question at once, in one message (below),
+2. **Pause 1, the form:** at most four question cards with selectable
+   answers (wallet, credit, agents, model); everything else is a stated
+   default the user can change,
    the model included: the public model list needs no key and no credit.
 3. **No questions:** Step 2 creates or assigns the wallet; Step 3 prices the
    credit and checks the funds.
@@ -286,7 +288,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.0.3"
+THIS_COPY = "2.0.4"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -319,7 +321,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.0.3"
+THIS_COPY = "2.0.4"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -500,8 +502,7 @@ KubeTEE agent.
 Each agent gets its own bearer key, named after it: `hermes`, `claude-code`,
 `codex`, `opencode` or `kimi-code`. All keys spend from the hotkey's one
 balance, and one key per agent lets the user cap, block or delete each one
-alone (Step 5). Set `CAP` from the form (empty for no cap, `100`, or the
-amount). A setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03
+alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03
 (Claude Code) or 0.07 (OpenCode), depending on the model chosen, and every
 update runs it again. On an update, skip this part unless the user wants a new
 key. The key is returned once. This block writes it to a private directory and
@@ -616,6 +617,16 @@ if not chat:
 windows = {r["id"]: r.get("max_input_tokens") for r in rows if isinstance(r, dict) and r.get("id")}
 size = lambda n: "%d" % n if isinstance(n, (int, float)) and n > 0 else "?"
 print("chat models (%s list):" % source, " ".join("%s (%s tokens)" % (i, size(windows.get(i))) for i in chat))
+# Prices as the model list publishes them, in USD per 1M tokens. No price prints "?".
+prices = {}
+for r in rows:
+    if isinstance(r, dict) and r.get("id") and isinstance(r.get("input_cost_per_token"), (int, float)):
+        prices[r["id"]] = (r["input_cost_per_token"] * 1e6, (r.get("output_cost_per_token") or 0) * 1e6)
+usd = lambda v: ("%.3f" % v).rstrip("0").rstrip(".")
+print("model options (one per line: id | context | USD per 1M tokens in / out):")
+for i in chat:
+    cost = "$%s / $%s" % (usd(prices[i][0]), usd(prices[i][1])) if i in prices else "? / ?"
+    print("  %s | %s tokens | %s" % (i, size(windows.get(i)), cost))
 if not pairs:
     print("KubeTEE agents (Strict): only the ids ending in -tee. Agents you already use (Default): every id above.")
     for agent, ids in sorted(NOT_ACTIVE_YET.items()):

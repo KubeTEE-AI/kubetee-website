@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.4 (2026-12-10)
+
+The first-time form is at most four question cards with selectable answers: wallet (a new one is created at once), credit ($5, $10, $25 or another amount), agents, and model with context size and price per 1M tokens. Everything else is a stated default. No setup part changed.
+
 ## 2.0.3 (2026-12-10)
 
 A new wallet is created without a second question: Step 2 picks a free name when kubetee-agent is taken. New Fund the wallet message: the address, and how to send TAO or SN90 alpha or where TAO can be bought. No setup part changed.

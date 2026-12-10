@@ -184,11 +184,11 @@ class OnboardingSkillTest(unittest.TestCase):
                 self.assertNotIn("--daily-spend-cap-gamma", block)
         preview = self.block('wallet, hotkey, pay, tao, alpha, origin, cap, service, usd, d = sys.argv[1:11]')
         self.assertIn('if cap and new:\n        mint += ["--daily-spend-cap-gamma", cap]', preview)
-        self.assertIn("Daily spend cap:\n   none, or how many USD per day", self.doc)
-        self.assertIn("most users set none", self.doc)
+        self.assertIn("| Daily spend cap on the deposit | none | `DAILY_CAP` empty |", self.doc)
 
     def test_asks_for_credit_in_usd_not_tao(self):
-        self.assertIn("How much credit, in USD (at least\n   0.1)?", self.doc)
+        self.assertIn("How much KubeTEE\n   credit do you want to buy now?", self.doc)
+        self.assertIn("**$5**, **$10**, **$25**", self.doc)
         self.assertIn("Never ask the user for a TAO or alpha amount", self.doc)
         self.assertNotRegex(self.doc, r"(?i)how much TAO")
         self.assertNotIn("<TAO>", self.doc)
@@ -449,9 +449,9 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertEqual(errors.count("moonshotai/kimi-k3.1-pro-tee"), 1)  # the old-name troubleshooting row
         self.assertNotIn("z-ai/glm-5.3-flash-tee", errors)
         normalized = " ".join(self.doc.split())
-        self.assertIn("Which model for all your agents? Choose one id from this live list.", normalized)
-        self.assertIn("Effort for all agents: low, medium, high or max?", normalized)
-        self.assertIn("Do you want a different fast/small model", normalized)
+        self.assertIn("Which model for your KubeTEE agents?", normalized)
+        self.assertIn("Never ask for a model as an open question, and never leave the prices out.", normalized)
+        self.assertIn("| Effort | `medium`;", normalized)
         self.assertIn("Keep these, or tell me the replacement(s)?", normalized)
         self.assertIn("cannot run a setup block until the user has answered", normalized)
         for block in self.blocks:
@@ -2754,19 +2754,12 @@ class SimpleFlowTest(unittest.TestCase):
     SHELLS = ("/bin/bash", "/bin/zsh")
     FORM = (
         "Create a new\n   dedicated wallet without a password, or use an existing wallet (which\n   one)?",
-        "How much credit, in USD (at least\n   0.1)?",
-        "Pay with TAO, or with SN90\n   alpha stake on validator `<validator hotkey>`?",
-        "Daily spend cap:\n   none, or how many USD per day (at least 0.1)?",
-        "A new profile `kubetee-tee` only, `kubetee-tee` and\n     your profile `<default, or the profile you name>`, or Skip?",
-        "A new\n     command `claude-kubetee` only, `claude-kubetee` and your plain `claude`",
-        "A new\n     command `claude-kubetee` (plain `claude` keeps your subscription), or\n     Skip?",
-        "A new command `codex-kubetee` only, `codex-kubetee` and your\n     plain `codex`",
-        "A new command `opencode-kubetee` only, `opencode-kubetee`\n     and your plain `opencode`",
-        "A new command `kimi-kubetee` only, `kimi-kubetee` and your\n     plain `kimi`",
-        "keep it once as\n     `<name>.before-kubetee` and replace it, or skip that agent?",
-        "Effort for\n   all agents: low, medium, high or max?",
-        "Cap per key: no cap, $100,\n   or another amount?",
-        "Daily update job: yes or no?",
+        "How much KubeTEE\n   credit do you want to buy now?",
+        "Which agents do you want a KubeTEE agent for?",
+        "Which model for your KubeTEE agents?",
+        "Pay with TAO, or by burning SN90 alpha stake on validator\n  `<validator hotkey>`?",
+        "keep it once as `<name>.before-kubetee` and replace it, or skip that\n  agent?",
+        "Tell me if you want any of\nthese changed.",
     )
 
     @classmethod
@@ -2788,9 +2781,9 @@ class SimpleFlowTest(unittest.TestCase):
     def test_the_kubetee_agent_is_always_strict_and_the_users_agent_gets_a_notice(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
         flat = " ".join(form.split())
-        self.assertIn("KubeTEE creates a new, separate KubeTEE agent under the Strict Confidential Computing (TEE) policy",
+        self.assertIn("gets a new, separate KubeTEE agent under the Strict Confidential Computing (TEE) policy",
                       flat)
-        self.assertIn("but the Strict policy is not applied there", flat)
+        self.assertIn("the Strict policy is not applied there", flat)
         self.assertIn("Never offer the agent the user already uses on its own", flat)
         self.assertNotIn("Default: add KubeTEE", form)
         pause3 = " ".join(self.doc.split("### Pause 3", 1)[1].split("## Rules", 1)[0].split())
@@ -2865,8 +2858,8 @@ class SimpleFlowTest(unittest.TestCase):
             result, _ = self.install_cli("cursor")
             self.assertNotEqual(result.returncode, 0)
         form = " ".join(self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0].split())
-        self.assertIn("with their KubeTEE agents (`<their -kubetee commands>`): all, which ones, or none?", form)
-        self.assertIn("only with their KubeTEE agent (Strict)", form)
+        self.assertIn("| CLIs that are not installed | not installed | |", form)
+        self.assertIn("installing a missing CLI with npm with its KubeTEE agent", form)
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
@@ -2886,8 +2879,8 @@ class SimpleFlowTest(unittest.TestCase):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
         for question in self.FORM:
             self.assertIn(question, form)
-        for item in ("1. **Wallet.**", "2. **Credit.**", "3. **Payment**", "4. **Daily spend cap**", "5. **Agents**",
-                     "6. **Model and effort.**", "7. **Key cap.**", "8. **Daily update.**"):
+        for item in ("1. **Wallet.**", "2. **Credit.**", "3. **Agents.**", "4. **Model.**",
+                     "**Asked only when it applies**", "**Defaults, not asked.**"):
             self.assertIn(item, form)
         # Every item is explained in one sentence before it is asked.
         for item in re.findall(r"(?m)^\d\. \*\*[^*]+\*\*(.*?)Ask", form, flags=re.DOTALL):
@@ -2915,7 +2908,7 @@ class SimpleFlowTest(unittest.TestCase):
 
     def test_claude_subscription_users_get_only_strict(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
-        self.assertIn("When Before the form\n     printed `claude uses a Claude subscription`, offer only:", form)
+        self.assertIn("for Claude Code with a Claude subscription\nonly the new command is offered", form)
         before = self.block('print("claude uses a Claude subscription: offer only Strict claude-kubetee')
         self.assertIn('if how in ("claude.ai", "oauth_token"):', before)
         claude = self.doc.split("### Claude Code\n", 1)[1].split("#### claude-kubetee launcher", 1)[0]
@@ -3206,13 +3199,14 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertNotEqual(bad.returncode, 0)
         self.assertIn("set CATALOG to public or hotkey", bad.stderr)
         form_text = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
-        self.assertIn("Which model for all your agents?", form_text)
+        self.assertIn("Which model for your KubeTEE agents?", form_text)
+        self.assertIn("  vendor/a-tee | 1000 tokens | ? / ?", form.stdout)
         self.assertNotIn("right after the credit is confirmed", self.doc.split("## Rules", 1)[0])
 
     def test_one_model_and_effort_for_every_agent_and_no_hardcoded_model(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
-        self.assertIn("One model and one effort level for every agent you\n   chose", form)
-        self.assertIn("use the same model for their quick\n   background calls unless you name another", form)
+        self.assertIn("*One model for every agent you chose.*", form)
+        self.assertIn("| Fast/small model | the same model | `FAST` empty |", form)
         cli = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
         self.assertIn("fast = (fast or stored_fast or model) if cli in NEEDS_FAST else fast", cli)
         before_errors = self.doc.split("## Errors", 1)[0]
