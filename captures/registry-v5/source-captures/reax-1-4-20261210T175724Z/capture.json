@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-10T17:57:24Z",
+ "gateway": "https://llm.kubetee.ai",
+ "path": "/v1/systemone",
+ "model": "decisionmodels/reax-1.4-tee",
+ "nonce": "fcef4efe93e228509cab6e3b578bd180ccda1931e8c1e467e12c5656a48abb38",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}

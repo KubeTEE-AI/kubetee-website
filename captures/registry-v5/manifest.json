@@ -1,0 +1,111 @@
+{
+  "previous": {
+    "version": 4,
+    "transition_hash": "45aec84e41a25a873867cf1b7a7b8f01c5365969d9cc57c1f084de104d4181c5"
+  },
+  "retired_on": "2026-12-10",
+  "retire_models": [
+    "xiaomi/mimo-v2.6-pro"
+  ],
+  "retire": [
+    {
+      "id": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac",
+      "reason": "MiMo V2.6 Pro was retired on 2026-12-10; no backend runs it."
+    },
+    {
+      "id": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-lub30040",
+      "reason": "MiMo V2.6 Pro was retired on 2026-12-10; no backend runs it."
+    },
+    {
+      "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-e76d27ac",
+      "reason": "MiMo V2.6 Pro was retired on 2026-12-10; no backend runs it."
+    },
+    {
+      "id": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d",
+      "reason": "Both Kimi K3.1 Pro backends (lu-b300-39, lu-b300-40) run the InitData of record kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2, observed in their quotes on 2026-12-10; no backend runs this MRCONFIGID."
+    }
+  ],
+  "observe": [
+    {
+      "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
+      "initdata_policy": "kimi-k3-1-pro",
+      "serving_manifests": [
+        "kimi-k3-1-pro-sglang-b300-cc.yaml",
+        "kimi-k3-1-pro39-sglang-b300-cc.yaml"
+      ],
+      "require_nodes": [
+        "lu-b300-39",
+        "lu-b300-40"
+      ],
+      "capture_note": "Observed. Derived in revision 4 from the quote named in provenance.registers_observed; after the restart, quotes from both backends (provenance.observed_after_restart) show all six registers, MRCONFIGID included, exactly as declared here.",
+      "captures": [
+        {
+          "dir": "source-captures/kimi-k3-1-pro-lu-b300-39-20261210T175827Z",
+          "node": "lu-b300-39",
+          "accept_zero_padding": 307
+        },
+        {
+          "dir": "source-captures/kimi-k3-1-pro-lu-b300-40-20261210T180433Z",
+          "node": "lu-b300-40",
+          "accept_zero_padding": 307
+        }
+      ]
+    }
+  ],
+  "add": [
+    {
+      "id": "reax-1.4-reax14-e032d409053a-r48508093542-1-initdata-9d3de4f4",
+      "model": "decisionmodels/reax-1.4",
+      "gateway_model": "decisionmodels/reax-1.4-tee",
+      "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+      "image_ref": "ghcr.io/kubetee-ai/reax-engine:reax14-e032d409053a-r48508093542-1@sha256:1d53073ab2c8d4954da25bc321bcd335da8e7061030088b8aee44c1881c6a7b6",
+      "serving_manifest": "reax-1-4-b200-dallas-cc.yaml",
+      "initdata_policy": "reax-1-4-dallas",
+      "mrconfigid": "9d3de4f4db7b0da53e15959f850712582f284504dcb5c3f6be81b1505a36ab5aa84d98614d4ae475892238478799965b",
+      "kbs_url": "https://kbs.kubetee.ai",
+      "captures": [
+        {
+          "dir": "source-captures/reax-1-4-20261210T175724Z",
+          "node": "tx-b200-16",
+          "accept_zero_padding": 307
+        }
+      ]
+    },
+    {
+      "id": "minimax-h3-image-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-0ea758e8",
+      "model": "minimaxai/minimax-h3-image",
+      "gateway_model": "minimaxai/minimax-h3-image-tee",
+      "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+      "image_ref": "ghcr.io/kubetee-ai/vllm-omni:v0.34.0-kubetee-14d4fb9b76a5-202612100740@sha256:36de68e4fcb28e40d4ba3cbd995f81c4144381e587070b5322460910998b0184",
+      "serving_manifest": "minimax-h3-image-vllm-omni-b200-dallas-cc.yaml",
+      "initdata_policy": "minimax-h3-image-dallas",
+      "mrconfigid": "0ea758e8a14e4be5b192fea02f1d29629863e58e92dffee22566a3994a8821cb78bface1dda3e07ebc097024b105f972",
+      "kbs_url": "https://kbs.kubetee.ai",
+      "captures": [
+        {
+          "dir": "source-captures/minimax-h3-image-20261210T175747Z",
+          "node": "tx-b200-16",
+          "accept_zero_padding": 307
+        }
+      ]
+    },
+    {
+      "id": "minimax-h3-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-46cd3059",
+      "model": "minimaxai/minimax-h3",
+      "gateway_model": "minimaxai/minimax-h3-tee",
+      "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+      "image_ref": "ghcr.io/kubetee-ai/vllm-omni:v0.34.0-kubetee-14d4fb9b76a5-202612100740@sha256:36de68e4fcb28e40d4ba3cbd995f81c4144381e587070b5322460910998b0184",
+      "serving_manifest": "minimax-h3-vllm-omni-b200-dallas-cc.yaml",
+      "initdata_policy": "minimax-h3-dallas",
+      "mrconfigid": "46cd305957baf63e8718ff9041701add46cc96054278137b3a262a805761fb7daa37b4fc53a983ba74f9b8ba0135816a",
+      "kbs_url": "https://kbs.kubetee.ai",
+      "captures": [
+        {
+          "dir": "source-captures/minimax-h3-20261210T180112Z",
+          "node": "tx-b200-16",
+          "accept_zero_padding": 307
+        }
+      ]
+    }
+  ]
+}

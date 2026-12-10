@@ -17,7 +17,7 @@
     "text": "not published; MRCONFIGID is its SHA-384"
   },
   "measurements": {
-    "_capture": "Derived. MRTD and RTMR0-3 observed in the quote named in provenance; MRCONFIGID is the SHA-384 of the backend's new InitData, not yet observed.",
+    "_capture": "Observed. Derived in revision 4 from the quote named in provenance.registers_observed; after the restart, quotes from both backends (provenance.observed_after_restart) show all six registers, MRCONFIGID included, exactly as declared here.",
     "mrconfigid": "hex:ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399",
     "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
     "rtmr0": "hex:14f01287aefb3ac196451163aa8cf68cc1635083b24eb317256288815a5b48bbe7cdf2e2395ebf0474b3e528d2004014",
@@ -27,7 +27,7 @@
   },
   "provenance": {
     "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
-    "mrconfigid_observed": false,
+    "mrconfigid_observed": true,
     "derived_from": "kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d",
     "registers_observed": {
       "captured_at": "2026-12-08T17:00:16Z",
@@ -38,6 +38,28 @@
       "tdx_module_status": "UpToDate",
       "evidence": "KubeTEE-AI/kubetee-website#42 at 662abfbfc6b596aa9c9f3b6fd3162da4402db144, captures/registry-v4/kimi-k3-1-pro-20261208T170016Z/"
     },
-    "derivation": "At this restart the backend changes only its InitData: same image, runtime class, kernel parameters and VM size. A capture after the restart replaces this record."
+    "derivation": "At this restart the backend changes only its InitData: same image, runtime class, kernel parameters and VM size. A capture after the restart replaces this record.",
+    "observed_after_restart": [
+      {
+        "captured_at": "2026-12-10T17:58:27Z",
+        "node": "lu-b300-39",
+        "quote_sha256": "sha256:56382a8f0bdc4a729e766af597ae636ecb668ce9b06a1dffaeb628858e9745bb",
+        "canonical_quote_sha256": "sha256:5886ce32d7e4c581c0346ed540632d7dbca35c7d043a0ef7784df57b6a7f55a3",
+        "tdx_tcb_status": "UpToDate",
+        "qe_tcb_status": "UpToDate",
+        "tdx_module_status": "UpToDate",
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v5/source-captures/kimi-k3-1-pro-lu-b300-39-20261210T175827Z/"
+      },
+      {
+        "captured_at": "2026-12-10T18:04:33Z",
+        "node": "lu-b300-40",
+        "quote_sha256": "sha256:45e17e61d2620f9f74fc1f5d6f6ae5f38405e56818f951238d135c316d296f33",
+        "canonical_quote_sha256": "sha256:2d935f90f50994e4ea772cffd2ef73830d061349e2ef71a7e455cf97fcd32d1a",
+        "tdx_tcb_status": "UpToDate",
+        "qe_tcb_status": "UpToDate",
+        "tdx_module_status": "UpToDate",
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v5/source-captures/kimi-k3-1-pro-lu-b300-40-20261210T180433Z/"
+      }
+    ]
   }
 }

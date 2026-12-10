@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-10T17:57:47Z",
+ "gateway": "https://llm.kubetee.ai",
+ "path": "/v1/images/generations",
+ "model": "minimaxai/minimax-h3-image-tee",
+ "nonce": "deef416de617cb6c828d3db58c51812a53d2c555293b7a862d538a723eda4276",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}
