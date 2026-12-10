@@ -1,5 +1,12 @@
 [
   {
+    "version": "2.0.2",
+    "date": "2026-12-10",
+    "summary": "Ask, then run it yourself: the agent asks with its question card, shows the exact command and runs it on a yes, instead of handing the user a command. Step 0 installs an OpenSSL python3 this way when python3 has no TLS 1.3. No setup part changed.",
+    "apply": {},
+    "new_services": []
+  },
+  {
     "version": "2.0.1",
     "date": "2026-12-10",
     "summary": "Step 0 now checks python3 for TLS 1.3 before anything else and says how to fix it (a Mac's own /usr/bin/python3 has none). The parts download and Quick check name the same fix when they stop. No setup part changed.",
