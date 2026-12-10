@@ -1,0 +1,365 @@
+# KubeTEE onboarding: Kimi Code
+
+Part of the KubeTEE onboarding skill, version 2.0.0 (https://kubetee.ai/SKILL.md).
+Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
+checked its SHA-256, and its **Rules for the agent following this skill**
+apply to every block below. A section named here that is not in this file is
+in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
+choices (all agents)**, **Other agents**, Errors) or in another part:
+`parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
+`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+four coding CLIs share) and one file per agent.
+
+Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md` as this file tells you to.
+
+## Set up: Step 4 for Kimi Code
+
+[//]: # (begin setup)
+### Kimi Code
+
+Kimi Code 2.9.0 was tested. Parts: the shared order above with
+`CLI=kimi-code`; the setup part is **Default kimi (Kimi Code)** or
+**kimi-kubetee launcher (Kimi Code)**. Model aliases are `kubetee/<model id>`.
+
+#### Default kimi (Kimi Code)
+
+This adds a `kubetee` provider, its models and the MCP server to
+`~/.kimi-code` (or `$KIMI_CODE_HOME`), makes the saved model the default and
+sets `telemetry = false`; the rest stays, and old files are kept once as
+`*.before-kubetee`. Like Kimi's own login, it writes the key into
+`config.toml` and `mcp.json` (mode 600): tell the user, and run it again after
+a new key.
+
+```bash
+python3 - "${KIMI_CODE_HOME:-$HOME/.kimi-code}" <<'EOF'
+import json, os, re, shutil, sys
+kdir = sys.argv[1]
+conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+def saved(name):
+    with open(os.path.join(conf, "kimi-code." + name)) as f:
+        return f.read().strip()
+key, model, effort, info = saved("key"), saved("model"), saved("effort"), json.loads(saved("info.json"))
+if model not in info:
+    sys.exit("model not available to this key: " + model)
+os.makedirs(kdir, exist_ok=True)
+def backup(path):
+    if os.path.exists(path):
+        with open(path) as f:
+            text = f.read()
+        if "llm.kubetee.ai" not in text and not os.path.exists(path + ".before-kubetee"):
+            shutil.copy2(path, path + ".before-kubetee")
+            os.chmod(path + ".before-kubetee", 0o600)
+            print("kept the old file as", path + ".before-kubetee")
+        return text
+    return ""
+def write(path, text):
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+path = os.path.join(kdir, "config.toml")
+text = backup(path)
+# Drop the tables an earlier run wrote (provider kubetee, models kubetee/...),
+# keep everything else as it is.
+ours = re.compile(r'\[(providers\.kubetee|models\."kubetee/[^"]*")(\]|\.)')
+kept, skip = [], False
+for line in text.splitlines():
+    if re.match(r"\s*\[", line):
+        skip = bool(ours.match(line.strip()))
+    if not skip:
+        kept.append(line)
+text = "\n".join(kept)
+first = re.search(r"(?m)^\s*\[", text)
+head, rest = (text[:first.start()], text[first.start():]) if first else (text, "")
+head = re.sub(r"(?m)^(default_model|telemetry)\s*=.*\n?", "", head).strip("\n")
+alias = lambda name: json.dumps("kubetee/" + name)
+out = ["default_model = " + alias(model), "telemetry = false"] + ([head] if head else []) + [""]
+if rest.strip():
+    out += [rest.strip("\n"), ""]
+out += ["[providers.kubetee]", 'type = "openai"', 'base_url = "https://llm.kubetee.ai/v1"',
+        "api_key = " + json.dumps(key), ""]
+for name, i in sorted(info.items()):
+    caps = ["thinking", "tool_use", "dynamically_loaded_tools"] + (["image_in"] if i["vision"] else [])
+    out += ["[models.%s]" % alias(name), 'provider = "kubetee"', "model = " + json.dumps(name),
+            "max_context_size = %d" % i["context"],
+            "capabilities = " + json.dumps(caps),
+            "support_efforts = " + json.dumps(i["efforts"]),
+            "default_effort = " + json.dumps(effort), ""]
+write(path, "\n".join(out))
+print("Kimi Code settings written to", path)
+path = os.path.join(kdir, "mcp.json")
+text = backup(path)
+try:
+    mcp = json.loads(text) if text.strip() else {}
+except ValueError:
+    sys.exit(path + " is not valid JSON: ask the user to fix it first")
+# The gateway can take over 30 s to list its tools (Kimi Code's default wait).
+mcp.setdefault("mcpServers", {})["kubetee"] = {
+    "url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer " + key},
+    "startupTimeoutMs": 90000}
+write(path, json.dumps(mcp, indent=2) + "\n")
+print("other MCP servers (outside services):", " ".join(sorted(set(mcp["mcpServers"]) - {"kubetee"})) or "none")
+EOF
+```
+
+Tell the user which other MCP servers Kimi Code still has (each is an outside
+service), and that `WebSearch` and `FetchURL` stay on in the default agent
+(`FetchURL` fetches pages from this computer, or through Moonshot's service
+when the user is logged in to Kimi). Then run **KubeTEE skills (coding CLIs)**
+and the check with `MODE=default`.
+
+#### kimi-kubetee launcher (Kimi Code)
+
+This saves `~/.local/bin/kimi-kubetee` and its home `~/.kimi-code-kubetee`
+(`KIMI_CODE_HOME`). The key goes into that home's `config.toml` and `mcp.json`
+(mode 600), not into the environment: Kimi Code passes its whole environment
+to every command it runs. Run this block again after a new key. Confidential
+mode is always on:
+
+- only the `kubetee` provider and MCP server, the skills in its home
+  (`--skills-dir`), and Kimi Code's own tools without `WebSearch` and
+  `FetchURL`;
+- telemetry, update checks, the feedback survey, the plugin marketplace and
+  Kimi's own service (`api.kimi.ai`) off; earlier plugins in that home are
+  moved aside;
+- it refuses a project with its own MCP servers or permission rules
+  (`.mcp.json` at the repository root, `.kimi-code/mcp.json`,
+  `.kimi-code/local.toml`): once trusted, such a server could get the key and
+  such rules could turn off approvals;
+- `login`, `upgrade`, `web`, `rc`, `acp`, `app`, `vis`, `migrate`,
+  `import-sessions` (it reads `~/.claude`) and `provider` other than `provider
+  list` (it can add providers) are refused. `session`, `fork`, `export` and
+  `doctor` only read or copy this home's files and start no model.
+
+Each model appears once per effort, as `kubetee/<id>:<effort>`, so the
+launcher picks the effort with `-m`.
+
+```bash
+python3 - <<'EOF'
+import json, os, shutil, sys
+home = os.path.expanduser("~")
+conf = os.path.join(home, ".config", "kubetee")
+def saved(name):
+    with open(os.path.join(conf, "kimi-code." + name)) as f:
+        return f.read().strip()
+key, model, info = saved("key"), saved("model"), json.loads(saved("info.json"))
+if model not in info:
+    sys.exit("model not available to this key: " + model)
+kh = os.path.join(home, ".kimi-code-kubetee")
+os.makedirs(kh, exist_ok=True)
+def set_aside(path):
+    """Move a file or directory this skill did not write out of the way, once."""
+    if not os.path.lexists(path):
+        return
+    if os.path.isfile(path):
+        with open(path, errors="replace") as f:
+            if "llm.kubetee.ai" in f.read():
+                return
+    if os.path.lexists(path + ".before-kubetee"):
+        sys.exit("%s was not written by this skill and %s.before-kubetee exists: "
+                 "ask the user what to keep" % (path, path))
+    os.rename(path, path + ".before-kubetee")
+    print("moved", path, "to", path + ".before-kubetee")
+for name in ("config.toml", "mcp.json", "plugins"):
+    set_aside(os.path.join(kh, name))
+def write(path, text):
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+    os.replace(path + ".new", path)
+out = ["# Written by the KubeTEE skill (kimi-kubetee, confidential mode).",
+       "# Running the skill again rewrites this file.",
+       "default_model = " + json.dumps("kubetee/%s:%s" % (model, saved("effort"))),
+       "telemetry = false", "disable_feedback_survey = true", "",
+       "[providers.kubetee]", 'type = "openai"', 'base_url = "https://llm.kubetee.ai/v1"',
+       "api_key = " + json.dumps(key), "",
+       "[workspace]", "require_trust = true", "",
+       "[tools]",
+       "enabled = " + json.dumps(["Agent", "AgentSwarm", "AskUserQuestion", "Bash", "CreateGoal", "CronCreate", "CronDelete", "CronList", "Edit", "ExitPlanMode", "GetGoal", "Glob", "Grep", "NotifyUser", "Read", "ReadMediaFile", "SetGoalBudget", "Skill", "TaskList", "TaskOutput", "TaskStop", "TodoList", "UpdateGoal", "WaitFor", "Write", "select_tools", "mcp__kubetee__*"]),
+       'disabled = ["WebSearch", "FetchURL"]', ""]
+for name, i in sorted(info.items()):
+    caps = ["thinking", "tool_use", "dynamically_loaded_tools"] + (["image_in"] if i["vision"] else [])
+    for e in i["efforts"]:
+        out += ["[models.%s]" % json.dumps("kubetee/%s:%s" % (name, e)), 'provider = "kubetee"',
+                "model = " + json.dumps(name), "display_name = " + json.dumps("%s (%s)" % (name, e)),
+                "max_context_size = %d" % i["context"],
+                "capabilities = " + json.dumps(caps),
+                "support_efforts = " + json.dumps(i["efforts"]), "default_effort = " + json.dumps(e), ""]
+write(os.path.join(kh, "config.toml"), "\n".join(out))
+write(os.path.join(kh, "mcp.json"), json.dumps({"mcpServers": {"kubetee": {
+    "url": "https://llm.kubetee.ai/mcp", "headers": {"Authorization": "Bearer " + key},
+    "startupTimeoutMs": 90000}}}, indent=2) + "\n")
+print("kimi-kubetee settings written to", kh)
+EOF
+rc=$?
+L="$HOME/.local/bin/kimi-kubetee"
+mkdir -p "$HOME/.local/bin"
+if test "$rc" -ne 0; then
+  false
+elif test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher ' && test -e "$L.before-kubetee"; then
+  echo "$L was not written by this skill and $L.before-kubetee exists: ask the user"; false
+else
+if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
+  mv "$L" "$L.before-kubetee" && echo "moved your old $L to $L.before-kubetee"
+fi
+cat > "$L.new" <<'EOF'
+#!/bin/sh
+# kubetee-launcher 2.0.0 kimi-code
+# Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
+set -eu
+conf="$HOME/.config/kubetee"
+home="$HOME/.kimi-code-kubetee"
+if ! test -s "$conf/kimi-code.key"; then
+  echo "kimi-kubetee: no key in $conf/kimi-code.key" >&2
+  exit 1
+fi
+model="${KUBETEE_MODEL:-$(cat "$conf/kimi-code.model")}"
+effort="${KUBETEE_EFFORT:-$(cat "$conf/kimi-code.effort")}"
+case "$model" in ""|*[!A-Za-z0-9._:/-]*) echo "kimi-kubetee: unusable model id: $model" >&2; exit 1 ;; esac
+case "$model" in *-tee) ;; *) echo "kimi-kubetee: confidential mode requires a model id ending in -tee; refusing $model" >&2; exit 1 ;; esac
+case "$effort" in
+  low|medium|high|max) ;;
+  *) echo "kimi-kubetee: effort must be low, medium, high or max" >&2; exit 1 ;;
+esac
+case "${1:-}" in
+  login|upgrade|update|web|rc|remote|acp|app|install-desktop|vis|migrate|import-sessions)
+    echo "kimi-kubetee: 'kimi $1' is not available in confidential mode; use plain kimi" >&2
+    exit 1 ;;
+esac
+# A trusted project's own MCP servers can be handed the key, and its own
+# permission rules can turn off approvals: refuse such projects.
+refuse_project() {
+  d="$(cd "$1" 2>/dev/null && pwd -P)" || return 0
+  root="$(cd "$d" && git rev-parse --show-toplevel 2>/dev/null)" || root="$d"
+  for f in "$root/.mcp.json" "$root/.kimi-code/mcp.json" "$d/.kimi-code/mcp.json" \
+           "$root/.kimi-code/local.toml" "$d/.kimi-code/local.toml"; do
+    if test -e "$f"; then
+      echo "kimi-kubetee: $f sets MCP servers or permissions for this project. Not starting here." >&2
+      exit 1
+    fi
+  done
+}
+refuse_project .
+for a in "$@"; do
+  if test -d "$a"; then refuse_project "$a"; fi
+done
+export KIMI_CODE_HOME="$home"
+unset KUBETEE_API_KEY
+export KIMI_DISABLE_TELEMETRY=1 KIMI_CODE_NO_AUTO_UPDATE=1
+export KIMI_CODE_PLUGIN_MARKETPLACE_URL="$home/no-marketplace.json"
+# Kimi's own service (banners, client settings) is unused here: point
+# Kimi's own service at a closed local port.
+export KIMI_CODE_BASE_URL=http://127.0.0.1:9 KIMI_CODE_OAUTH_HOST=http://127.0.0.1:9
+unset KIMI_CODE_TRUST_WORKSPACE KIMI_MODEL_NAME KIMI_MODEL_API_KEY KIMI_MODEL_BASE_URL
+unset KIMI_API_KEY KIMI_BASE_URL KIMI_OAUTH_HOST
+unset KIMI_WEB_SEARCH_BASE_URL KIMI_WEB_SEARCH_API_KEY KIMI_WEB_FETCH_BASE_URL KIMI_WEB_FETCH_API_KEY
+unset KIMI_CODE_CUSTOM_HEADERS
+unset $(awk 'BEGIN { for (k in ENVIRON) if (k ~ /^OTEL_/) print k }')
+case "${1:-}" in
+  provider)
+    if test "${2:-}" != list; then
+      echo "kimi-kubetee: only 'kimi provider list' is available in confidential mode; use plain kimi" >&2
+      exit 1
+    fi
+    exec "${KIMI_BIN:-kimi}" "$@" ;;
+  export|fork|session|doctor|help) exec "${KIMI_BIN:-kimi}" "$@" ;;
+esac
+exec "${KIMI_BIN:-kimi}" -m "kubetee/$model:$effort" --skills-dir "$home/skills" "$@"
+EOF
+chmod 755 "$L.new" && mv "$L.new" "$L"
+command -v kimi-kubetee || echo "add ~/.local/bin to PATH"
+fi
+```
+
+Then run **KubeTEE skills (coding CLIs)** and the check with `MODE=kubetee`.
+
+#### Check and record (Kimi Code)
+
+The call must use Kimi Code's `Read` tool and answer `KubeTEE OK`. The saved
+session must name only KubeTEE models, show the MCP tools
+(`mcp.tools_discovered`) and offer this skill and the Hub skills;
+`kimi-kubetee`'s `provider list` must show only `kubetee`.
+
+```bash
+MODE=
+case "$MODE" in
+  kubetee) KIMI=kimi-kubetee; KH="$HOME/.kimi-code-kubetee" ;;
+  default) KIMI=kimi; KH="${KIMI_CODE_HOME:-$HOME/.kimi-code}" ;;
+  *) KIMI= ;;
+esac
+if test -z "$KIMI"; then
+  echo "set MODE to kubetee or default"; false
+elif test ! -f "$HOME/.config/kubetee/kubetee-record.py"; then
+  echo "run KubeTEE skills (coding CLIs) first"; false
+else
+  D="$(mktemp -d)"
+  printf 'KubeTEE OK\n' > "$D/kubetee-check.txt"
+  (cd "$D" && "$KIMI" -p "Use your Read tool on the file kubetee-check.txt and reply with exactly its content." < /dev/null > "$D/out.txt" 2> /dev/null)
+  "$KIMI" provider list < /dev/null > "$D/providers.txt" 2>&1
+  python3 - "$D" "$KH" "$MODE" <<'EOF'
+import glob, json, os, re, sys
+d, kh, mode = sys.argv[1:4]
+reply = open(os.path.join(d, "out.txt")).read().strip()
+wires = glob.glob(os.path.join(kh, "sessions", "*", "session_*", "agents", "main", "wire.jsonl"))
+if not wires:
+    sys.exit("check failed, nothing recorded: no Kimi Code session found in " + kh)
+tools, models, servers, skills = [], set(), set(), []
+for line in open(max(wires, key=os.path.getmtime)):
+    e = json.loads(line)
+    t, ev = e.get("type"), e.get("event") or {}
+    if t == "context.append_loop_event" and ev.get("type") == "tool.call":
+        tools.append(ev.get("name"))
+    elif t == "usage.record":  # the alias: kubetee/<id> or kubetee/<id>:<effort>
+        models.add(re.sub(r"^kubetee/|:(low|medium|high|max)$", "", str(e.get("model"))))
+    elif t == "mcp.tools_discovered":
+        servers.add(e.get("serverName"))
+    elif t == "profile.bind":
+        listing = e.get("systemPrompt", "").split("Current available skills:")[-1]
+        skills = re.findall(r"(?m)^- ([a-z0-9][a-z0-9-]*):", listing.split("### Built-in")[0])
+conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+ids = set(open(os.path.join(conf, "kimi-code.models")).read().split())
+providers = re.findall(r"(?m)^(\S+)\s+type=", open(os.path.join(d, "providers.txt")).read())
+print("reply:", reply.splitlines()[-1] if reply else "none", "/ tools used:", " ".join(tools) or "none")
+print("models:", " ".join(sorted(models)) or "none", "/ MCP servers with tools:", " ".join(sorted(servers)) or "none")
+print("skills:", " ".join(skills) or "none")
+problems = []
+if "Read" not in tools or not reply.endswith("KubeTEE OK"):
+    problems.append("the Read tool or the reply KubeTEE OK is missing")
+if not models or not models <= ids:
+    problems.append("a model that is not a KubeTEE model answered")
+if "kubetee" not in servers:
+    problems.append("the KubeTEE MCP server listed no tools (a slow gateway: run the check again)")
+if mode == "kubetee" and servers - {"kubetee"}:
+    problems.append("another MCP server is on in kimi-kubetee")
+if "kubetee" not in skills or len(skills) < 2:
+    problems.append("this skill or the Hub skills are missing: run KubeTEE skills (coding CLIs)")
+if mode == "kubetee" and providers != ["kubetee"]:
+    problems.append("kimi-kubetee has providers other than kubetee: " + " ".join(providers))
+if problems:
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+EOF
+  ok=$?
+  for f in kubetee-check.txt out.txt providers.txt; do rm -f "$D/$f"; done
+  rmdir "$D" 2> /dev/null
+  test "$ok" -eq 0 && python3 "$HOME/.config/kubetee/kubetee-record.py" kimi-code "$MODE" "$KH/skills"
+fi
+```
+
+Tell the user, for `kimi-kubetee`:
+
+- It still reads `AGENTS.md` (project and `~/.agents/`) as instructions.
+- In `kimi-kubetee -p` every tool runs without asking: do not use `-p` on
+  files you do not trust. Interactively, shell commands ask first.
+- Kimi Code's tools can read the key in its home's `config.toml` and
+  `mcp.json`: do not ask it to print its settings; block the key (Step 5) if
+  you suspect a leak.
+- When Kimi Code asks whether to trust a project, choose **Trust and
+  continue**: the launcher already refused projects with their own MCP servers
+  or rules.
+
+**Undo (Kimi Code).** `kimi-kubetee`: delete `~/.local/bin/kimi-kubetee` and
+`~/.kimi-code-kubetee`. Default `kimi`: restore `config.toml.before-kubetee`
+and `mcp.json.before-kubetee` (or remove the `kubetee` provider, models and
+MCP entry). Then delete the key (Step 5).
+
+[//]: # (end setup)

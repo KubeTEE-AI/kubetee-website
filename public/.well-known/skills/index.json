@@ -4,10 +4,29 @@
       "name": "kubetee",
       "description": "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs.",
       "files": [
-        "SKILL.md"
+        "SKILL.md",
+        "parts/claude-code.md",
+        "parts/codex.md",
+        "parts/coding-clis.md",
+        "parts/first-time.md",
+        "parts/hermes.md",
+        "parts/hub-skills.md",
+        "parts/kimi-code.md",
+        "parts/opencode.md"
       ],
-      "version": "1.7.0",
-      "sha256": "1092ca0a01aeea83bd8bfd59695e75b5a2a7edaee70c78c62714143bb71bc5c0",
+      "version": "2.0.0",
+      "sha256": "45d582d68189f08bbf934d3ab95dd7198dc4892bae5030ad88df36ff6f833f48",
+      "file_sha256": {
+        "SKILL.md": "45d582d68189f08bbf934d3ab95dd7198dc4892bae5030ad88df36ff6f833f48",
+        "parts/claude-code.md": "353289c7955276fdd977117ce46b6103e47c9a9e985ec7c2251d24b31a9fc43c",
+        "parts/codex.md": "3686d8fb74e186d4b43086b68eabd453e7ea86cb6eeec1b7a28ab6f7668a622b",
+        "parts/coding-clis.md": "135770243c09817fce25ebd65fc4393809fd158e817ee985b8dd389f4c416c0c",
+        "parts/first-time.md": "a2b33de83b2ce174b6c9881d675bc6afabba586084f0055c28c83917c1837d25",
+        "parts/hermes.md": "a44574037f62a6123d26374de658b10b984a2fd5199555046c890d99558d34d4",
+        "parts/hub-skills.md": "7b1885cb85f5bf7774ffa6cdbd1d8b17af53c75e67784bf55097a63b9eb916c0",
+        "parts/kimi-code.md": "c3d6e1f0e2f97382e28515a83a4856119ff7cfbc40770bee7a36b3f4c7e2b43a",
+        "parts/opencode.md": "cd95f13613933c69781c0d76b2c96d83f4513730cf47adb5108f8507ff9496f1"
+      },
       "canonical_url": "https://kubetee.ai/SKILL.md"
     }
   ]

@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Publish public/SKILL.md through the Agent Skills well-known index.
+"""Publish public/SKILL.md and its part files through the Agent Skills well-known index.
+
+The skill is a short core, public/SKILL.md, plus the part files in
+public/.well-known/skills/kubetee/parts/ (see scripts/skill_parts.py). The index lists every file
+with its SHA-256: the core's Step 0 downloads the parts and checks them against it.
 
 Stamps the frontmatter version into Step 0's THIS_COPY and into every
 version-carrying line of the blocks (record `VERSION = "..."` lines and the
@@ -22,6 +26,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import skill_parts
+
 PUBLIC = Path(__file__).resolve().parents[1] / "public"
 SKILL = PUBLIC / "SKILL.md"
 COPY = PUBLIC / ".well-known" / "skills" / "kubetee" / "SKILL.md"
@@ -36,6 +42,7 @@ STAMPS = (
     rb'(?m)^(VERSION = ")' + VERSION_RE.encode() + rb'(")$',
     rb"(kubetee-(?:launcher|managed|helper) )" + VERSION_RE.encode() + rb"()",
     rb"(managed by https://kubetee\.ai/SKILL\.md )" + VERSION_RE.encode() + rb"()",
+    rb"(Part of the KubeTEE onboarding skill, version )" + VERSION_RE.encode() + rb"()",
 )
 
 
@@ -47,21 +54,36 @@ def frontmatter_field(text: str, field: str) -> str:
     return found.group(1)
 
 
-def published(ref: str) -> bytes | None:
-    result = subprocess.run(["git", "show", f"{ref}:public/SKILL.md"], capture_output=True, cwd=PUBLIC.parent)
+def published(ref: str, path: str = "public/SKILL.md") -> bytes | None:
+    result = subprocess.run(["git", "show", f"{ref}:{path}"], capture_output=True, cwd=PUBLIC.parent)
     return result.stdout if result.returncode == 0 else None
+
+
+def parts_changed(ref: str) -> bool:
+    """A part file was added, removed or changed since `ref`."""
+    listed = subprocess.run(["git", "ls-tree", "-r", "--name-only", ref, "--", "public/.well-known/skills/kubetee/parts"],
+                            capture_output=True, text=True, cwd=PUBLIC.parent)
+    if listed.returncode != 0:
+        return False
+    then = {name: published(ref, name) for name in listed.stdout.split()}
+    now = {str(p.relative_to(PUBLIC.parent)): p.read_bytes() for p in skill_parts.part_files()}
+    return then != now
 
 
 def expected_index(data: bytes) -> dict:
     text = data.decode("utf-8")
+    sums = {"SKILL.md": hashlib.sha256(data).hexdigest()}
+    sums.update({"parts/" + p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in skill_parts.part_files()})
     return {
         "skills": [
             {
                 "name": frontmatter_field(text, "name"),
                 "description": frontmatter_field(text, "description"),
-                "files": ["SKILL.md"],
+                "files": list(sums),
                 "version": frontmatter_field(text, "version"),
-                "sha256": hashlib.sha256(data).hexdigest(),
+                # sha256 is the core's: copies installed before the split check SKILL.md against it.
+                "sha256": sums["SKILL.md"],
+                "file_sha256": sums,
                 "canonical_url": "https://kubetee.ai/SKILL.md",
             }
         ]
@@ -178,12 +200,24 @@ def main() -> int:
                      "frontmatter version: run scripts/sync-skill-index.py")
         SKILL.write_bytes(stamped)
         data = stamped
+    for part in skill_parts.part_files():
+        raw = part.read_bytes()
+        if stamp(raw, version) != raw:
+            if args.check:
+                sys.exit(f"a version line of parts/{part.name} differs from the frontmatter version: "
+                         "run scripts/sync-skill-index.py")
+            part.write_bytes(stamp(raw, version))
+    problems = skill_parts.problems()
+    for problem in problems:
+        print(problem, file=sys.stderr)
+    if problems:
+        return 1
     base = published(args.base)
-    if base is not None and base != data:
+    if base is not None and (base != data or parts_changed(args.base)):
         old_v = frontmatter_field(base.decode("utf-8"), "version")
         new_v = frontmatter_field(data.decode("utf-8"), "version")
         if old_v == new_v:
-            sys.exit(f"SKILL.md changed since {args.base} but its version did not: bump it")
+            sys.exit(f"SKILL.md or a part changed since {args.base} but the version did not: bump it")
         if re.fullmatch(VERSION_RE, old_v or "") and re.fullmatch(VERSION_RE, new_v or "") \
                 and version_key(new_v) < version_key(old_v):
             sys.exit(f"SKILL.md version {new_v} is lower than {old_v} at {args.base}")
@@ -192,7 +226,7 @@ def main() -> int:
         log = json.loads(CHANGELOG.read_text(encoding="utf-8"))
     except (OSError, ValueError) as e:
         sys.exit(f"cannot read {CHANGELOG.relative_to(PUBLIC.parent)}: {e}")
-    problems = changelog_problems(log, data.decode("utf-8"), version)
+    problems = changelog_problems(log, skill_parts.assemble(), version)
     for problem in problems:
         print(problem, file=sys.stderr)
     if problems:

@@ -55,6 +55,18 @@ code/content/security review and verification. Do not upload secrets to the
 website or turn the llms.txt guide into an unattended transaction or deployment
 instruction. Publishing to GitHub Pages is a separate approved operation.
 
+## Onboarding skill: a core and its parts
+
+`public/SKILL.md` is the short core an agent downloads first. The rest of the
+procedure is in `public/.well-known/skills/kubetee/parts/*.md` (one file per
+agent, the first onboarding, the Hub sync script). The core names each part
+section with a `[//]: # (part parts/<file>.md <section>)` line; its Step 0
+downloads the parts and checks each SHA-256 against
+`public/.well-known/skills/index.json`. After any edit to the core or a part:
+bump `version` in the core's frontmatter, add a `CHANGELOG.json` entry, run
+`python3 scripts/sync-skill-index.py`, then the tests (they read the core and
+parts assembled by `scripts/skill_parts.py`).
+
 ## Brand assets
 
 `public/brand/` contains the official logos and icons (SVG, PNG, PDF, high-res JPG) plus the brand guidelines PDF. Usage do's and don'ts: `public/brand/README.md`.
