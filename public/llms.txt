@@ -22,7 +22,7 @@
 
 To onboard, tell your agent: "Download https://kubetee.ai/SKILL.md and follow it."
 Agents: download the file and read it from disk, never a summary of the page
-(it is long and its blocks must run exactly as written):
+(its blocks must run as written; with an `sk-` key, start at its Quick check):
 `curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md`, then check its
 SHA-256 against `sha256` in the skill index below.
 Hermes Agent can also install it as a skill:
@@ -33,7 +33,7 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.6.0, 2026-12-10) sets up Hermes Agent, Claude Code,
+The skill (version 1.7.0, 2026-12-10) sets up Hermes Agent, Claude Code,
 Codex, OpenCode and Kimi Code. For each agent it creates a separate
 confidential KubeTEE agent (Strict policy) and, on the user's choice, also
 adds KubeTEE to the agent they already use (Default, without the Strict

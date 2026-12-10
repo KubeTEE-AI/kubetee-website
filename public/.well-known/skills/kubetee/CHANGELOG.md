@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 1.7.0 (2026-12-10)
+
+Start here: a table by what the user already has, and a Quick check block (models, one completion, MCP tool list, one tool call) with its expected output. Other agents: the MCP endpoint and where each server sends a query. Errors: real replies for an old model id, /mcp and Hub downloads.
+
 ## 1.6.0 (2026-12-10)
 
 Every chosen agent gets a new KubeTEE agent under the Strict TEE policy (-tee models only). Adding KubeTEE to the user's existing agent is optional, never alone, with a notice that the Strict policy is not applied there. Missing coding CLIs can be installed with their KubeTEE agent.

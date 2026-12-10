@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 1.6.0
+version: 1.7.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -38,6 +38,135 @@ SEV-SNP gateway, Intel TDX + NVIDIA confidential GPUs) on Bittensor subnet 90.
 You pay with **gamma**: the wallet owner turns TAO (or subnet 90 stake) into
 gamma and spends it at the KubeTEE service, and that hotkey gets the same
 amount of USD credit (1 gamma = 1 USD). There is no account, email or card.
+
+## Start here
+
+Pick the row that matches what the user already has. The full flow below is
+long; do only the parts your row names.
+
+| The user has | Do |
+|---|---|
+| A KubeTEE `sk-` key (from an earlier onboarding, or one they hand you in a file) | **Quick check** below, then wire your agent: its own section in Step 4, or **Other agents** |
+| A Bittensor hotkey that already has KubeTEE credit | Step 1, then **Agent key (all agents)** in Step 4, then **Quick check** |
+| Neither | The full flow: Step 1 to Step 4. It has three pauses for the user, and only the user can fund the wallet |
+
+### Quick check
+
+One block: it lists the models of the key, runs one chat completion, lists the
+MCP tools and calls one read-only tool. It costs a cent or two (prices:
+`https://llm.kubetee.ai/gamma/pricing.json`). The key comes from the shell
+variable `KUBETEE_API_KEY`, or from `KEY_FILE` when you set it: a file that
+holds the key alone or as a `KUBETEE_API_KEY=` line (a coding CLI set up by
+this skill keeps it in `~/.config/kubetee/<cli>.key`). The block never prints
+the key and never puts it on a command line. Leave `MODEL` empty
+to test the first chat model on the key's list (a connection test, not the
+user's model choice for an agent), or set it to an id the user chose. `TOOL`
+is a read-only tool that takes no arguments; if the gateway no longer lists
+it, the block says so: set it to another one from `tools/list`:
+
+```bash
+MODEL=
+TOOL=taostats-getNetwork
+KEY_FILE=
+python3 - "$MODEL" "$TOOL" "$KEY_FILE" 3< <(printf '%s' "${KUBETEE_API_KEY:-}") <<'EOF'
+import json, os, re, ssl, sys, urllib.error, urllib.request
+BASE = "https://llm.kubetee.ai"
+TOOL, key_file = sys.argv[2:4]
+try:
+    # The key arrives on descriptor 3, or from KEY_FILE; never as an argument.
+    with (open(os.path.expanduser(key_file)) if key_file else os.fdopen(3)) as f:
+        text = f.read()
+except OSError as e:
+    sys.exit("FAILED: cannot read the key: %s" % e)
+key = next((l.split("=", 1)[1].strip().strip('"') for l in text.splitlines()
+            if l.startswith("KUBETEE_API_KEY=")), text.strip())
+if not key.startswith("sk-"):
+    sys.exit("FAILED: no key. Set KUBETEE_API_KEY in this shell, or KEY_FILE to the file that holds the key")
+if not getattr(ssl, "HAS_TLSv1_3", False):
+    sys.exit("FAILED: this python3 (%s) has no TLS 1.3, which llm.kubetee.ai requires (Step 1)" % ssl.OPENSSL_VERSION)
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+def call(path, body=None, auth=True, accept="application/json"):
+    headers = {"Accept": accept}
+    if auth:
+        headers["Authorization"] = "Bearer " + key
+    data = None
+    if body is not None:
+        data, headers["Content-Type"] = json.dumps(body).encode(), "application/json"
+    try:
+        with urllib.request.urlopen(urllib.request.Request(BASE + path, data=data, headers=headers),
+                                    timeout=180, context=ctx) as r:
+            return r.read().decode("utf-8", "replace")
+    except urllib.error.HTTPError as e:
+        detail = re.sub(r"sk-[A-Za-z0-9_-]+", "sk-...", e.read().decode("utf-8", "replace"))
+        sys.exit("FAILED %s: HTTP %s %s" % (path, e.code, " ".join(detail.split())[:300]))
+    except (OSError, ValueError) as e:
+        sys.exit("FAILED %s: %s" % (path, e))
+def mcp(method, params=None):
+    body = {"jsonrpc": "2.0", "id": 1, "method": method}
+    if params is not None:
+        body["params"] = params
+    # The MCP gateway answers 406 unless both types are accepted; the reply is JSON or one SSE "data:" line.
+    text = call("/mcp", body, accept="application/json, text/event-stream")
+    data = [l[5:].strip() for l in text.splitlines() if l.startswith("data:")] or [text]
+    try:
+        reply = json.loads(data[-1])
+    except ValueError:
+        sys.exit("FAILED mcp %s: unreadable reply" % method)
+    if not isinstance(reply.get("result"), dict):
+        sys.exit("FAILED mcp %s: %s" % (method, json.dumps(reply.get("error"))[:300]))
+    return reply["result"]
+try:
+    ids = [m["id"] for m in json.loads(call("/v1/models"))["data"]]
+except (ValueError, KeyError, TypeError):
+    sys.exit("FAILED /v1/models: unreadable reply")
+print("models: %d listed for this key" % len(ids))
+model = sys.argv[1]
+if not model:
+    try:
+        hub = json.loads(call("/public/model_hub", auth=False))
+    except ValueError:
+        hub = []
+    chat = [r.get("model_group") for r in hub if isinstance(r, dict) and r.get("mode") == "chat"]
+    model = next((i for i in chat if i in ids and i.endswith("-tee")), "")
+if model not in ids:
+    sys.exit("FAILED: set MODEL to a chat id of this key: " + " ".join(ids))
+reply = json.loads(call("/v1/chat/completions", {
+    "model": model, "max_tokens": 1000,
+    "messages": [{"role": "user", "content": "Reply with exactly: KubeTEE OK"}]}))
+try:
+    answer = reply["choices"][0]["message"].get("content") or ""
+except (KeyError, IndexError, TypeError, AttributeError):
+    answer = ""
+if "KubeTEE OK" not in answer:
+    sys.exit("FAILED completion with %s: unexpected reply %r" % (model, answer[:80]))
+print("completion: KubeTEE OK (model %s)" % model)
+tools = [t.get("name", "") for t in mcp("tools/list").get("tools", [])]
+print("mcp: %d tools from %s" % (len(tools), ", ".join(sorted({t.split("-", 1)[0] for t in tools})) or "no server"))
+if TOOL not in tools:
+    sys.exit("FAILED mcp: %s is not listed for this key; set TOOL to one of: %s" % (TOOL, " ".join(tools)[:600]))
+result = mcp("tools/call", {"name": TOOL, "arguments": {}})
+if result.get("isError") or not result.get("content"):
+    sys.exit("FAILED mcp call %s: the tool returned an error" % TOOL)
+print("mcp call %s: ok" % TOOL)
+print("KubeTEE quick check passed")
+EOF
+```
+
+Success is exit 0 and these five lines (the numbers and names vary):
+
+```text
+models: 11 listed for this key
+completion: KubeTEE OK (model <a chat id ending in -tee>)
+mcp: 41 tools from <the MCP servers of this key>
+mcp call <TOOL>: ok
+KubeTEE quick check passed
+```
+
+Any `FAILED` line: stop and look it up in **Errors**. A pass shows that the
+key, the model route and the MCP gateway work. It is not evidence of
+confidential computing: for that, run **Verify the confidential computing
+claim**, which checks the gateway your connection ends in.
 
 ## The flow at a glance
 
@@ -269,8 +398,10 @@ Strict policy."** For a default Hermes profile, list the privacy check's
 `FINDING` lines under it as information, without asking; apply a fix only
 when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
-before allowing it; some KubeTEE MCP tools pass the query on to the service
-they are named after (web search, X, Hugging Face, Bittensor data); anything
+before allowing it; every KubeTEE MCP tool sends its query to the service it
+is named after, outside the model's confidential path (web search and pages,
+public X and social posts, Hugging Face, Bittensor data), so keep
+confidential content out of tool queries; anything
 added later (a plugin, an MCP server, a provider) can send content outside
 KubeTEE. For Strict Hermes, add: the main profile's logins stay readable by
 `kubetee-tee` under its rule (`hermes auth logout <provider>` in the default
@@ -321,7 +452,7 @@ published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.6.0"
+THIS_COPY = "1.7.0"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -1690,9 +1821,9 @@ transfer yourself. The privacy check repeats this as a `NOTE`.
 
 #### MCP tools (Hermes)
 
-The same key reaches KubeTEE's MCP gateway (web search and scraping,
-documentation, Bittensor data and more; `mcp test` lists today's tools, and
-some are charged). Hermes resolves `${KUBETEE_API_KEY}` from `.env`, so the
+The same key reaches KubeTEE's MCP gateway (web search and scraping, public
+X and social posts, documentation, Bittensor data and more; `mcp test` lists
+today's tools, and some are charged). Hermes resolves `${KUBETEE_API_KEY}` from `.env`, so the
 config holds no key. This replaces an earlier KubeTEE entry and leaves other
 servers alone:
 
@@ -2378,7 +2509,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -2714,7 +2845,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -2891,7 +3022,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.6.0 claude-code
+# kubetee-launcher 1.7.0 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3254,7 +3385,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 1.6.0 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 1.7.0 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -3276,7 +3407,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -3411,7 +3542,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 1.6.0 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 1.7.0 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -3433,7 +3564,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.6.0 codex
+# kubetee-launcher 1.7.0 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3851,7 +3982,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 1.6.0 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 1.7.0 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -3906,7 +4037,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.6.0 opencode
+# kubetee-launcher 1.7.0 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -4269,7 +4400,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.6.0 kimi-code
+# kubetee-launcher 1.7.0 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -4503,6 +4634,27 @@ EOF
   -H @- -H "Content-Type: application/json" -d "$BODY"
 ```
 
+It must answer HTTP 200 with `KubeTEE OK` in `choices[0].message.content`
+(a reasoning model also returns `reasoning_content`). **Quick check** (Start
+here) runs the same test and the MCP test below in one block.
+
+**MCP tools.** One endpoint, the same key: `https://llm.kubetee.ai/mcp`
+(streamable HTTP, header `Authorization: Bearer $KUBETEE_API_KEY`). Add it to
+your agent as a remote MCP server, keeping the key in the agent's secret
+store. A client that builds the requests itself must send `Accept:
+application/json, text/event-stream`, or the gateway answers `406`. The tools
+are named `<server>-<tool>`, and `tools/list` is the current list. The
+servers change, so read them live: `mcp_servers` in
+`https://llm.kubetee.ai/gamma/pricing.json` says for each server what it
+does, what a call costs, and when it is not a confidential path.
+
+Every tool sends its query to the service its server is named after (a web
+search and scraping service, a social data service, a chain data service and
+others). That is outside the model's confidential path, so keep confidential
+content out of tool queries. For web search and web pages, use the web
+scraping server's tools; the social data server reads public X and social
+posts only.
+
 ### Without a key (hotkey-signed)
 
 btcli can call every operation signed by the hotkey itself (`btauth/1`), with
@@ -4618,7 +4770,11 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | `401` `Key is blocked` | The `sk-` key was blocked | `unblock-key`, or use another key (Step 5) |
 | `401` on a signed request | Wrong receiver, stale or reused nonce, or changed body | Use btcli; do not hand-build signatures |
 | `400`/`403` on a model | Model id shortened or not offered | Use an id from `list-models` |
-| `403` on an old id such as `moonshotai/kimi-k3.1-pro` | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use `moonshotai/kimi-k3.1-pro-tee`, or another exact id from the current `/v1/models` reply |
+| `400` `Invalid model name` (or `403`) on an old id such as `moonshotai/kimi-k3.1-pro` | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use `moonshotai/kimi-k3.1-pro-tee`, or another exact id from the current `/v1/models` reply |
+| `400` `Invalid model name` on an id the public model list shows | The public list can show a model this key or hotkey is not offered | Use an id from the key's own `/v1/models` reply (or `list-models` for a hotkey) |
+| `401` `authentication_required` from `/mcp` | The request carried no key | Send `Authorization: Bearer <key>` |
+| `406` `Not Acceptable` from `/mcp` | The client did not accept both reply types | Send `Accept: application/json, text/event-stream` |
+| `401` on a Skills Hub archive download | Downloads need a key; only the catalog is public | Use the sync script, which sends the agent's key with each download |
 | Spend fails `ServiceDoesNotExist` | The on-chain service record changed | Stop; re-run Step 1 |
 | `400` `Unexpected message role` with `qwen/qwen3.8-27b-tee` in Claude Code or Codex | The model is not active yet for Claude Code and Codex: it is listed, but it does not accept Claude Code's system prompt or Codex's `developer` messages | Use another model: the key, model and effort block refuses it as their main or fast/small model; it stays in the catalog |
 | `TLSV1_ALERT_PROTOCOL_VERSION`, or `no TLS 1.3`, from `python3` | This `python3` cannot do TLS 1.3, which the gateway requires | Put a `python3` built with OpenSSL first on `PATH` (Step 1) |
@@ -4632,8 +4788,11 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 
 ## Verify the confidential computing claim
 
-The gateway proves it runs in an AMD SEV-SNP guest and that the TLS key of
-your connection was generated inside it. Fetch the evidence with a fresh nonce
+This check is about the gateway your connection ends in: it proves the
+gateway runs in an AMD SEV-SNP guest and that the TLS key of your connection
+was generated inside it. It is a check you run, not a property of every
+request: nothing in a normal API reply is proof. It takes about a minute
+(most of it the verifier build). Fetch the evidence with a fresh nonce
 and keep the TLS certificate of the same connection (each replica has its own
 key, so a second connection can reach another one):
 

@@ -116,6 +116,40 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("set MODEL to the chat id the user chose", other)
         self.assertNotIn("<CHAT_MODEL>", other)
 
+    def test_quick_check_is_one_block_before_the_flow(self):
+        start = self.doc.split("## Start here", 1)[1].split("## The flow at a glance", 1)[0]
+        self.assertIn("### Quick check", start)
+        quick = self.block('python3 - "$MODEL" "$TOOL" "$KEY_FILE" 3< <(')
+        self.assertIn(quick, start)
+        # TLS 1.3, the key from the environment or a file, never printed, never on a command line.
+        self.assertIn("ssl.TLSVersion.TLSv1_3", quick)
+        self.assertIn("os.fdopen(3)", quick)
+        self.assertNotIn("environ", quick)
+        self.assertNotIn("print(key", quick)
+        self.assertNotIn("curl", quick)
+        self.assertIn('re.sub(r"sk-[A-Za-z0-9_-]+", "sk-..."', quick)
+        # The MCP gateway answers 406 unless both reply types are accepted.
+        self.assertIn('accept="application/json, text/event-stream"', quick)
+        self.assertEqual(quick.count("https://"), 1)  # one host
+        self.assertIn('BASE = "https://llm.kubetee.ai"', quick)
+        # No model id is built in: the block takes the user's, or the first chat id of the key's own list.
+        self.assertNotRegex(quick, r"[a-z-]+/[a-z0-9.-]+-tee")
+        # The tool is checked against the live list before it is called.
+        self.assertLess(quick.index("if TOOL not in tools:"), quick.index('mcp("tools/call"'))
+        for line in ("models: ", "completion: KubeTEE OK", "mcp: ", "mcp call <TOOL>: ok", "KubeTEE quick check passed"):
+            self.assertIn(line, start.split("```text", 1)[1])
+        self.assertIn("It is not evidence of confidential computing", " ".join(start.split()))
+
+    def test_mcp_tools_for_other_agents_are_read_live(self):
+        other = " ".join(self.section("### Other agents", "\n### Without a key").split())
+        self.assertIn("https://llm.kubetee.ai/mcp", other)
+        self.assertIn("Accept: application/json, text/event-stream", other)
+        self.assertIn("`mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json`", other)
+        self.assertIn("outside the model's confidential path", other)
+        # Tools the gateway no longer lists are not advertised.
+        for gone in ("ai-search", "search-api", "agent-start"):
+            self.assertNotIn(gone, self.doc)
+
     def test_code_fences_are_balanced(self):
         self.assertEqual(self.doc.count("```") % 2, 0)
 
@@ -499,7 +533,7 @@ class OnboardingSkillTest(unittest.TestCase):
         # One wording: "not active yet".
         for old in ("NOT_YET", "known gateway bug", "known exception"):
             self.assertNotIn(old, self.doc)
-        self.assertIn("`403` on an old id such as `moonshotai/kimi-k3.1-pro`", errors)
+        self.assertIn("`400` `Invalid model name` (or `403`) on an old id such as `moonshotai/kimi-k3.1-pro`", errors)
         self.assertIn("TLSV1_ALERT_PROTOCOL_VERSION", errors)
 
     def test_no_handling_of_setups_before_the_first_release(self):
