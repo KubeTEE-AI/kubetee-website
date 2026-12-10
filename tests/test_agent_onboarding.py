@@ -15,6 +15,16 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1] / "public"
+sys.path.insert(0, str(ROOT.parent / "scripts"))
+import skill_parts  # noqa: E402
+
+
+def full_skill():
+    """The whole procedure as one text: the core, public/SKILL.md, with every part file's section in
+    place of the line that names it (scripts/skill_parts.py). The core alone is what an agent
+    downloads first; SkillSplitTest covers it and the part files as published."""
+    return skill_parts.assemble()
+
 SERVICE = "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE"
 SECRET_PATTERNS = (
     r"\bsk-[A-Za-z0-9_-]{12,}\b",
@@ -87,7 +97,7 @@ class LlmsTxtTest(unittest.TestCase):
 class OnboardingSkillTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
 
     def section(self, start, end="\n### "):
@@ -136,6 +146,10 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotRegex(quick, r"[a-z-]+/[a-z0-9.-]+-tee")
         # The tool is checked against the live list before it is called.
         self.assertLess(quick.index("if TOOL not in tools:"), quick.index('mcp("tools/call"'))
+        # With MODEL empty the block lists the chat models and stops before any completion.
+        self.assertIn('sys.exit("STOP: no MODEL.', quick)
+        self.assertLess(quick.index('sys.exit("STOP: no MODEL.'), quick.index('"/v1/chat/completions"'))
+        self.assertNotIn("model = next(", quick)
         for line in ("models: ", "completion: KubeTEE OK", "mcp: ", "mcp call <TOOL>: ok", "KubeTEE quick check passed"):
             self.assertIn(line, start.split("```text", 1)[1])
         self.assertIn("It is not evidence of confidential computing", " ".join(start.split()))
@@ -796,7 +810,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        doc = full_skill()
         cls.cli_block = next(b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.DOTALL)
                              if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
         cls.cli_script = heredoc(doc, 'python3 - "$CLI" "$KEYDIR" "$MODEL" "$EFFORT" "$MODE" "$FAST" <<\'EOF\'')
@@ -937,7 +951,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
         self.assertNotIn(hidden, (self.conf / "opencode.models").read_text())
 
     def test_hermes_provider_block_parses_under_bash_and_zsh(self):
-        block = next(b for b in re.findall(r"```bash\n(.*?)```", (ROOT / "SKILL.md").read_text(), flags=re.DOTALL)
+        block = next(b for b in re.findall(r"```bash\n(.*?)```", full_skill(), flags=re.DOTALL)
                      if 'env, old, old_effort, model, effort, profile' in b)
         for shell in ("/bin/bash", "/bin/zsh"):
             with self.subTest(shell=shell):
@@ -1016,7 +1030,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.cli_block = next(b for b in re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
                              if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
         match = re.search(r"python3 - .*?<<'EOF'\n(.*?)\nEOF\n", cls.cli_block, flags=re.DOTALL)
@@ -1243,7 +1257,7 @@ class HubSyncScriptTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        doc = full_skill()
         cls.script = heredoc(doc, 'cat > "$HOME/.config/kubetee/kubetee-hub-sync.py" <<\'EOF\'')
 
     def setUp(self):
@@ -1773,7 +1787,7 @@ class ChangelogTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.sync = load_sync_script()
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.log = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text(encoding="utf-8"))
         cls.version = re.search(r"(?m)^version: (.*)$", frontmatter(cls.doc)).group(1)
 
@@ -1847,7 +1861,7 @@ class Step0CodingCliTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.skill = (ROOT / "SKILL.md").read_bytes()
         cls.log = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text(encoding="utf-8"))
         blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
@@ -2015,7 +2029,7 @@ class HermesChangesTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.script = heredoc(cls.doc, 'cat > "$HOME_DIR/scripts/kubetee-changes.py" <<\'EOF\'')
         cls.log = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text(encoding="utf-8"))
 
@@ -2115,7 +2129,7 @@ class InstalledRecordTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        doc = full_skill()
         cls.snippet = heredoc(doc, "cat > \"$HOME/.config/kubetee/kubetee-record.py\" <<'EOF'")
         cls.version = re.search(r"(?m)^version: (.*)$", frontmatter(doc)).group(1)
 
@@ -2186,7 +2200,8 @@ class SkillIndexTest(unittest.TestCase):
         (entry,) = self.index["skills"]
         meta = frontmatter(self.skill.decode("utf-8"))
         self.assertEqual(entry["name"], "kubetee")
-        self.assertEqual(entry["files"], ["SKILL.md"])
+        self.assertEqual(entry["files"], ["SKILL.md"] + skill_parts.part_names())
+        self.assertEqual(entry["sha256"], entry["file_sha256"]["SKILL.md"])
         self.assertRegex(meta, r"(?m)^version: " + re.escape(entry["version"]) + "$")
         self.assertEqual(entry["sha256"], hashlib.sha256(self.skill).hexdigest())
 
@@ -2197,6 +2212,109 @@ class SkillIndexTest(unittest.TestCase):
         script = ROOT.parent / "scripts" / "sync-skill-index.py"
         result = subprocess.run([sys.executable, str(script), "--check"], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+class SkillSplitTest(unittest.TestCase):
+    """The skill is a short core plus part files that the core's Step 0 downloads and checks."""
+
+    BASE = "https://kubetee.ai/.well-known/skills/"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.core = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.index = json.loads((ROOT / ".well-known/skills/index.json").read_text(encoding="utf-8"))
+        blocks = re.findall(r"```bash\n(.*?)```", cls.core, flags=re.DOTALL)
+        (block,) = [b for b in blocks if 'entry["file_sha256"]' in b]
+        cls.script = block.split("<<'EOF'\n", 1)[1].rsplit("\nEOF\n", 1)[0] + "\n"
+
+    def setUp(self):
+        self.home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.home, True)
+        self.path = self.home / "parts.py"
+        self.path.write_text(self.script)
+        self.dest = self.home / ".config" / "kubetee" / "skill"
+
+    def routes(self, index=None):
+        routes = {self.BASE + "index.json": {"body": json.dumps(index or self.index).encode().hex()}}
+        for name in skill_parts.part_names():
+            routes[self.BASE + "kubetee/" + name] = {"body": (skill_parts.SKILL_DIR / name).read_bytes().hex()}
+        return routes
+
+    def test_the_core_is_short(self):
+        # One read for an agent: under 60 kB and 1,200 lines (a quarter of the skill before the split).
+        self.assertLess(len(self.core.encode("utf-8")), 60_000)
+        self.assertLess(len(self.core.splitlines()), 1200)
+
+    def test_every_part_is_named_once_and_the_split_loses_nothing(self):
+        self.assertEqual(skill_parts.problems(), [])
+        whole = full_skill()
+        self.assertNotIn("[//]: # (part ", whole)
+        for name in skill_parts.part_names():
+            for body in skill_parts.sections(name).values():
+                self.assertIn(body, whole)
+
+    def test_the_core_keeps_what_needs_no_part(self):
+        for heading in ("## Start here", "### Quick check", "## Rules for the agent following this skill",
+                        "## Step 0 ", "## Step 1 ", "#### Agent key (all agents)", "#### Model choices (all agents)",
+                        "### Other agents", "## Step 5 ", "## Errors", "## Verify the confidential computing claim"):
+            self.assertIn("\n" + heading, self.core)
+        # Wallet, credit and each agent's setup are in the parts, not in the core.
+        for moved in ("gamma mint", "kubetee-launcher", "hermes -p", "### Pause 1"):
+            self.assertNotIn(moved, self.core)
+
+    def test_each_part_says_it_is_a_part_and_carries_the_version(self):
+        version = self.index["skills"][0]["version"]
+        for name in skill_parts.part_names():
+            text = (skill_parts.SKILL_DIR / name).read_text(encoding="utf-8")
+            self.assertIn("Part of the KubeTEE onboarding skill, version %s (https://kubetee.ai/SKILL.md)." % version, text)
+            self.assertIn("Do not start here. Start at `SKILL.md`", text)
+            self.assertIn("`%s`" % name, self.core)
+
+    def test_index_lists_every_file_with_its_hash(self):
+        (entry,) = self.index["skills"]
+        self.assertEqual(sorted(entry["file_sha256"]), sorted(entry["files"]))
+        for name in skill_parts.part_names():
+            data = (skill_parts.SKILL_DIR / name).read_bytes()
+            self.assertEqual(entry["file_sha256"][name], hashlib.sha256(data).hexdigest())
+
+    def test_the_parts_block_downloads_checks_and_replaces(self):
+        (self.dest / "parts").mkdir(parents=True)
+        (self.dest / "parts" / "gone.md").write_text("a part of an older version\n")
+        (self.dest / "parts" / "notes.txt").write_text("not ours\n")
+        result, seen = run_with_gateway(self.path, self.routes(), home=self.home)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for name in skill_parts.part_names():
+            self.assertEqual((self.dest / name).read_bytes(), (skill_parts.SKILL_DIR / name).read_bytes())
+            self.assertIn("  " + name + "\n", result.stdout)
+        self.assertFalse((self.dest / "parts" / "gone.md").exists())
+        self.assertTrue((self.dest / "parts" / "notes.txt").exists())
+        self.assertEqual((self.dest / "version").read_text().strip(), self.index["skills"][0]["version"])
+        self.assertTrue(all(r["url"].startswith(self.BASE) for r in seen))
+
+    def test_the_parts_block_writes_nothing_when_a_check_fails(self):
+        (entry,) = self.index["skills"]
+        name = skill_parts.part_names()[0]
+        cases = {
+            "does not match its SHA-256": dict(entry, file_sha256=dict(entry["file_sha256"], **{name: "0" * 64})),
+            "get the published copy first": dict(entry, version="99.0.0"),
+            "unexpected file": dict(entry, file_sha256=dict(entry["file_sha256"], **{"parts/../x.md": "0" * 64})),
+            "could not get the parts": {k: v for k, v in entry.items() if k != "file_sha256"},
+        }
+        for message, changed in cases.items():
+            with self.subTest(message):
+                result, _ = run_with_gateway(self.path, self.routes({"skills": [changed]}), home=self.home)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.dest.exists())
+
+    def test_a_copy_installed_before_the_split_still_finds_the_core(self):
+        # The 1.7.0 update script checks SKILL.md against `sha256` of the index entry and replaces only
+        # that file; the new core's Step 0 then downloads the parts.
+        (entry,) = self.index["skills"]
+        self.assertEqual(entry["sha256"], hashlib.sha256((ROOT / "SKILL.md").read_bytes()).hexdigest())
+        step0 = self.core.split("## Step 0", 1)[1].split("## Step 1", 1)[0]
+        self.assertLess(step0.index('print("current: %s'), step0.index('entry["file_sha256"]'))
+        self.assertLess(step0.index('entry["file_sha256"]'), step0.index("[//]: # (part parts/hermes.md update)"))
 
 
 # A stand-in for the `hermes` command: answers from <HERMES_HOME>/fake.json, logs every call.
@@ -2235,7 +2353,7 @@ class HermesVersionsTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.hermes = cls.doc.split("### Hermes Agent\n", 1)[1].split("### Coding CLIs", 1)[0]
         cls.script = heredoc(cls.doc, 'cat > "$HOME_DIR/scripts/kubetee-privacy-check.py" <<\'EOF\'')
         cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
@@ -2467,7 +2585,7 @@ class ReviewFixtureTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
 
     def block(self, needle):
@@ -2620,7 +2738,7 @@ def catalog(ids):
 
 
 def run_model_choices(home, ids, setups, model):
-    doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+    doc = full_skill()
     script = heredoc(doc, MODEL_CHOICES)
     env = fake_tools(home, {"list-models": catalog(ids)})
     return subprocess.run([sys.executable, "-I", "-c", script, "w", "h", setups, model, "", "hotkey"],
@@ -2653,7 +2771,7 @@ class SimpleFlowTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.doc = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        cls.doc = full_skill()
         cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
 
     def block(self, needle):

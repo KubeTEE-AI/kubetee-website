@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.0 (2026-12-10)
+
+The skill is now a short core (SKILL.md) plus part files: one per agent, the first onboarding (form, wallet, credit) and the Hub sync script. Step 0 downloads the parts and checks each SHA-256 against the index. No setup part changed. Quick check no longer picks a model: it lists them and stops.
+
 ## 1.7.0 (2026-12-10)
 
 Start here: a table by what the user already has, and a Quick check block (models, one completion, MCP tool list, one tool call) with its expected output. Other agents: the MCP endpoint and where each server sends a query. Errors: real replies for an old model id, /mcp and Hub downloads.
