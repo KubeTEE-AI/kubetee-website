@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.3 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.4 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -97,81 +97,82 @@ the form offers.
 
 ### Pause 1: the form
 
-Send the user ONE message (or one form, such as a `clarify` call) with every
-item below that applies, in this order. Say the plain sentence before each
-question, and offer only the agents the block above found installed. Never
-pick an answer yourself; in an unattended test, the answers passed to the
+Ask every item below that applies, in this order, as question cards with
+answers the user can select (Hermes: `clarify`; Claude Code:
+`AskUserQuestion`; an agent with no cards: ONE message with numbered
+choices). Wherever this form or a block gives a list, the list is the set of
+answers: never turn it into an open question. Say the plain sentence before
+each question, and offer only the agents the block above found installed.
+Never pick an answer yourself; in an unattended test, the answers passed to the
 blocks are simulated answers, not defaults of this skill.
 
 1. **Wallet.** *KubeTEE bills a Bittensor hotkey, and the agent signs for it
    without prompts, so use a small wallet kept for this.* Ask: **"Create a new
    dedicated wallet without a password, or use an existing wallet (which
    one)? For an existing wallet: which hotkey, or a new hotkey in it?"**
-   A new wallet needs no name from the user and no second question: Step 2
-   picks a free name, creates it and shows its address and how to fund it.
-2. **Credit.** *Credit is in US dollars (1 gamma = 1 USD), bought once now and
-   shared by every agent's key.* Ask: **"How much credit, in USD (at least
-   0.1)? Say 0 to add none if this hotkey already has credit."**
-3. **Payment** (only if Before the form printed `SN90 stake` for that
-   wallet). *You can pay with free TAO, or by burning some of your SN90 alpha
-   stake, valued like a TAO purchase (the stake is destroyed, not moved; a
-   small TAO network fee still applies).* Ask: **"Pay with TAO, or with SN90
-   alpha stake on validator `<validator hotkey>`?"**
-4. **Daily spend cap** (a new deposit only). *A cap makes spends above that
-   amount in one day fail; most users set none.* Ask: **"Daily spend cap:
-   none, or how many USD per day (at least 0.1)?"**
-5. **Agents**, one line per installed agent. *KubeTEE creates a new,
-   separate KubeTEE agent under the Strict Confidential Computing (TEE)
-   policy: it uses only KubeTEE, `-tee` models and KubeTEE's tools. You can
-   also add KubeTEE to the agent you already use (its old settings are kept
-   once as `.before-kubetee`), but the Strict policy is not applied there:
-   its other providers, plugins, telemetry, memory and tools stay as they are
-   and can send content outside KubeTEE.* Ask for each:
-   - Hermes Agent: **"A new profile `kubetee-tee` only, `kubetee-tee` and
-     your profile `<default, or the profile you name>`, or Skip?"**
-   - Claude Code, when plain `claude` has no login or an API key: **"A new
-     command `claude-kubetee` only, `claude-kubetee` and your plain `claude`
-     (it stops using any Anthropic login), or Skip?"** When Before the form
-     printed `claude uses a Claude subscription`, offer only: **"A new
-     command `claude-kubetee` (plain `claude` keeps your subscription), or
-     Skip?"**
-   - Codex: **"A new command `codex-kubetee` only, `codex-kubetee` and your
-     plain `codex` (on macOS one line is added to your shell startup files),
-     or Skip?"**
-   - OpenCode: **"A new command `opencode-kubetee` only, `opencode-kubetee`
-     and your plain `opencode` (KubeTEE becomes its default model), or
-     Skip?"**
-   - Kimi Code: **"A new command `kimi-kubetee` only, `kimi-kubetee` and your
-     plain `kimi` (its config files hold the key, mode 600), or Skip?"**
-   - Claude Code, Codex, OpenCode and Kimi Code that Before the form printed
-     as `not installed`: *this skill can install them with npm, only with
-     their KubeTEE agent (Strict); the plain command it installs is left
-     unconfigured.* Ask once: **"Install `<missing CLIs>` with their KubeTEE
-     agents (`<their -kubetee commands>`): all, which ones, or none?"** If
-     Node.js or npm is missing or older than that CLI needs (Before the form
-     prints both), say so in the question: the user installs Node.js first
-     (https://nodejs.org or their package manager), or skips that CLI.
-   - For each launcher Before the form printed as `not written by this
-     skill`: **"`~/.local/bin/<name>` is yours: keep it once as
-     `<name>.before-kubetee` and replace it, or skip that agent?"**
-   Never offer the agent the user already uses on its own: it comes only
-   with the new KubeTEE agent.
-6. **Model and effort.** *One model and one effort level for every agent you
-   chose; Claude Code and OpenCode use the same model for their quick
-   background calls unless you name another. The KubeTEE agents take only
-   models whose id ends in `-tee`; an agent you already use may also take
-   KubeTEE models without that suffix, when the list has any.* Show the chat models **Model choices (all
-   agents)** printed, then ask: **"Which model for all your agents? Choose one
-   id from this live list. Effort for
-   all agents: low, medium, high or max? Do you want a different fast/small
-   model, or a different model for one agent?"**
-7. **Key cap.** *Each agent gets its own `sk-` key; a cap stops a key once it
-   has spent that much.* Ask once for all keys: **"Cap per key: no cap, $100,
-   or another amount?"**
-8. **Daily update.** *A daily job (no model, no credit) installs new versions
-   of this skill and the KubeTEE Hub skills, and says when a change needs the
-   agent.* Ask: **"Daily update job: yes or no?"** With Hermes it is a Hermes
-   job; without Hermes, a user crontab (Linux) or launchd agent (macOS).
+   Offer: **New dedicated wallet**, or each existing wallet by name. A new
+   wallet needs no name from the user and no second question: on that
+   answer run **Create a new wallet** and **Show the addresses** (Step 2)
+   right away, tell the user in one line the wallet's name and its
+   `coldkey_ss58` address, and go on with the form. The funding message
+   comes after the credit question, when the amount is known.
+2. **Credit.** *KubeTEE is prepaid: you buy credit in US dollars now, and
+   every agent's key spends from it as it uses models and tools. Nothing is
+   paid until you confirm the exact purchase later.* Ask: **"How much KubeTEE
+   credit do you want to buy now?"** Offer: **$5**, **$10**, **$25**,
+   **another amount** (at least 0.1), and, only when this hotkey already has
+   credit, **none for now**. Do not call it a transfer: the user sends TAO
+   (or SN90 alpha) to their own wallet, and the wallet buys the credit.
+3. **Agents.** *Each agent you choose gets a new, separate KubeTEE agent
+   under the Strict Confidential Computing (TEE) policy: it uses only
+   KubeTEE, `-tee` models and KubeTEE's tools. The agent you already use is
+   not changed.* Ask: **"Which agents do you want a KubeTEE agent for?"**
+   Offer one selectable answer per installed agent (several can be chosen):
+   Hermes Agent (profile `kubetee-tee`), Claude Code (`claude-kubetee`),
+   Codex (`codex-kubetee`), OpenCode (`opencode-kubetee`), Kimi Code
+   (`kimi-kubetee`). With one agent installed, do not ask: use it and say so.
+4. **Model.** *One model for every agent you chose.* Show the lines of
+   `model options` that **Model choices (all agents)** printed and ask:
+   **"Which model for your KubeTEE agents?"** Offer one answer per line that
+   ends in `-tee`, each with its context size and its price in USD per 1M
+   tokens (in / out) exactly as printed. Never ask for a model as an open
+   question, and never leave the prices out.
+
+**Asked only when it applies** (one extra card each, never otherwise):
+
+- **Payment**, only if Before the form printed `SN90 stake` for the chosen
+  wallet: **"Pay with TAO, or by burning SN90 alpha stake on validator
+  `<validator hotkey>`?"** (the stake is destroyed, not moved; a small TAO
+  network fee still applies). Without SN90 stake the payment is TAO.
+- **A file of the user's in the way**, for each launcher Before the form
+  printed as `not written by this skill`: **"`~/.local/bin/<name>` is yours:
+  keep it once as `<name>.before-kubetee` and replace it, or skip that
+  agent?"**
+
+**Defaults, not asked.** Use these, and show them to the user once, in the
+same message as **Fund the wallet**, ending with *"Tell me if you want any of
+these changed."* Change one only when the user says so:
+
+| Setting | Default | Variable |
+|---|---|---|
+| Daily spend cap on the deposit | none | `DAILY_CAP` empty |
+| Cap per `sk-` key | none (the prepaid credit is the limit) | `CAP` empty |
+| Effort | `medium`; if a block says the model does not support it, ask | `EFFORT=medium` |
+| Fast/small model | the same model | `FAST` empty |
+| Daily update job (no model, no credit) | on | |
+| The agent the user already uses | left as it is | `<agent>:strict` only |
+| CLIs that are not installed | not installed | |
+
+On request only (the user asks, or says "change"): adding KubeTEE to the
+agent they already use (`<agent>:default`; its old settings are kept once as
+`.before-kubetee`, and the Strict policy is not applied there: its other
+providers, plugins, telemetry, memory and tools stay as they are and can
+send content outside KubeTEE; for Claude Code with a Claude subscription
+only the new command is offered), installing a missing CLI with npm with its
+KubeTEE agent (needs Node.js and npm, as Before the form prints), a
+different model or effort for one agent, a cap, or no daily update job. Never
+offer the agent the user already uses on its own: it comes only with the new
+KubeTEE agent.
 
 The answers set the variables of the blocks: `WALLET`, `HOTKEY` (wallet),
 `USD` (credit), `PAY` (`tao`, `alpha` or `deposit`) and `ORIGIN` (the
