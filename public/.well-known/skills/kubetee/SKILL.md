@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.0.1
+version: 2.0.2
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -85,8 +85,8 @@ key = next((l.split("=", 1)[1].strip().strip('"') for l in text.splitlines()
 if not key.startswith("sk-"):
     sys.exit("FAILED: no key. Set KUBETEE_API_KEY in this shell, or KEY_FILE to the file that holds the key")
 if not getattr(ssl, "HAS_TLSv1_3", False):
-    sys.exit("FAILED: this python3 (%s, %s) has no TLS 1.3, which llm.kubetee.ai requires. Tell the user: "
-             "put a python3 built with OpenSSL first on PATH (Homebrew: brew install python; or: uv python install), open a new shell and start again" % (sys.executable, ssl.OPENSSL_VERSION))
+    sys.exit("FAILED: this python3 (%s, %s) has no TLS 1.3, which llm.kubetee.ai requires. "
+             "Ask the user whether you may install one (Step 0 has the question and the command), then start again" % (sys.executable, ssl.OPENSSL_VERSION))
 ctx = ssl.create_default_context()
 ctx.minimum_version = ssl.TLSVersion.TLSv1_3
 def call(path, body=None, auth=True, accept="application/json"):
@@ -217,6 +217,9 @@ confirmation, exceptions and the report) are in `parts/first-time.md`: follow it
 - **Use a dedicated wallet** with a small balance, never `--overwrite`, and
   never a wallet the user did not name for this.
 - **Fail closed.** If a check does not match exactly, stop and tell the user.
+- **Ask, then run it yourself.** Never hand the user a command to copy: ask
+  with your question card, show the exact command, and run it on a yes (the
+  full rule is in Step 0).
 - **Report what does not work** (a failed step, unexpected output, an unclear
   instruction, or a KubeTEE service error): offer a GitHub issue (see "Issues
   and suggestions").
@@ -250,9 +253,31 @@ the first `python3` on `PATH` before anything else:
 python3 -c 'import ssl, sys; print("python3 ok" if getattr(ssl, "HAS_TLSv1_3", False) else "python3 has NO TLS 1.3", sys.executable, ssl.OPENSSL_VERSION)'
 ```
 
-If it does not print `python3 ok`, stop here and tell the user to put a python3 built with OpenSSL first on `PATH` (Homebrew's `brew install python`, or `uv python install`), open a new shell and start again.
-macOS's own `/usr/bin/python3` (LibreSSL) has no TLS 1.3, so a Mac without
-another Python stops at this line.
+If it does not print `python3 ok`, ask the user (see **Ask, then run it
+yourself** below) whether you may install a `python3` built with OpenSSL, and
+on a yes run:
+
+```bash
+if command -v uv >/dev/null; then uv python install --default
+elif command -v brew >/dev/null; then brew install python
+else echo "neither uv nor Homebrew is installed: ask the user which one to install first"; false
+fi && hash -r && command -v python3
+```
+
+Then run the check again. If it still does not print `python3 ok`, another
+`python3` comes first on `PATH`: show the user the output of
+`type -a python3` and ask which order they want; change their shell files only
+on a yes. macOS's own `/usr/bin/python3` (LibreSSL) has no TLS 1.3, so a Mac
+without another Python stops at this line.
+
+**Ask, then run it yourself.** This holds for the whole skill. Never hand the
+user a command to copy and run. When a step says to ask the user, or a block
+stops with something to fix, ask with your agent's question card (Hermes:
+`clarify`; Claude Code: `AskUserQuestion`; any other agent: its own form, or
+one plain yes/no question), put the exact command in the question, and on a
+yes run it yourself. A no stops that step; say what is left undone. Only the
+user does these: sending funds to the wallet, typing a wallet password or seed
+phrase, and anything that prompts for their system password.
 
 This skill changes when KubeTEE adds features, and an installed copy does not
 update itself. Every time you use it, compare this copy with the published
@@ -261,7 +286,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.0.1"
+THIS_COPY = "2.0.2"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -294,11 +319,11 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.0.1"
+THIS_COPY = "2.0.2"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
-    sys.exit("this python3 (%s, %s) has no TLS 1.3. Tell the user: put a python3 built with OpenSSL first on PATH (Homebrew: brew install python; or: uv python install), open a new shell and start again"
+    sys.exit("this python3 (%s, %s) has no TLS 1.3. Ask the user whether you may install one (Step 0 has the question and the command), then start again"
              % (sys.executable, ssl.OPENSSL_VERSION))
 ctx = ssl.create_default_context()
 ctx.minimum_version = ssl.TLSVersion.TLSv1_3

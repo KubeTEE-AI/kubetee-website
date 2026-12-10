@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.2 (2026-12-10)
+
+Ask, then run it yourself: the agent asks with its question card, shows the exact command and runs it on a yes, instead of handing the user a command. Step 0 installs an OpenSSL python3 this way when python3 has no TLS 1.3. No setup part changed.
+
 ## 2.0.1 (2026-12-10)
 
 Step 0 now checks python3 for TLS 1.3 before anything else and says how to fix it (a Mac's own /usr/bin/python3 has none). The parts download and Quick check name the same fix when they stop. No setup part changed.
