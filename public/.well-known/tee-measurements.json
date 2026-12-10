@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 111,
+  "version": 112,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -167,6 +167,27 @@
     {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.18@sha256:0ce471c2d8e7476597c9716dcec46fb6f0d106a16e22d875df5ed137493f9bf1",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
+      "host_data": "b5bc5ac26acc82d0d75a93cac11a8de7de9f7d823968c4eb2b8c9b7b742ad8be",
+      "measured_at": "2026-12-10T19:11:28Z",
+      "pods": [
+        "litellm-6f9dc5dd45-6jgqg",
+        "litellm-6f9dc5dd45-bpf5v",
+        "litellm-6f9dc5dd45-fqqv9"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "2560cfc7a0f2f93fc4fe2c4ca08bcad6f85bfd5955a656c2b66edb3e529bb144",
+        "staging_measured_at": "2026-12-10T19:11:28Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "403f6b9eb9db81d0ca22eb145e777df82c09f7aa",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 48633514563,
+        "derived_at": "2026-12-10T19:54:21Z"
+      }
+    },
+    {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.18@sha256:0ce471c2d8e7476597c9716dcec46fb6f0d106a16e22d875df5ed137493f9bf1",
+      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "b5fb45f0e044f8dd452689da4e5bbcc12c2243ec19c78fe777e33d497e1af7cb",
       "measured_at": "2026-12-10T18:14:20Z",
       "pods": [
@@ -233,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "JOiVaXh0hdIOABPZ-8hZ2ph9IbAkIZqO2QQnbjjKwQEkOYr6JY11cRpvYvSRYvcI_JPbCdOk9M8nuag0Q4ZXCQ"
+    "sig": "uZiQ-FDC3M7bdxh74sEs8MnZg60fKra-7yx6zK0FJP8Ka4TNUZOetCQsfEP33--phBEEH4vRRX7vEB_DuUkxDw"
   }
 }
