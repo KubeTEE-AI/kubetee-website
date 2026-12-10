@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.2 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.3 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -107,6 +107,8 @@ blocks are simulated answers, not defaults of this skill.
    without prompts, so use a small wallet kept for this.* Ask: **"Create a new
    dedicated wallet without a password, or use an existing wallet (which
    one)? For an existing wallet: which hotkey, or a new hotkey in it?"**
+   A new wallet needs no name from the user and no second question: Step 2
+   picks a free name, creates it and shows its address and how to fund it.
 2. **Credit.** *Credit is in US dollars (1 gamma = 1 USD), bought once now and
    shared by every agent's key.* Ask: **"How much credit, in USD (at least
    0.1)? Say 0 to add none if this hotkey already has credit."**
@@ -193,8 +195,8 @@ daily cap. Ask exactly: **"Pay `<cost>` for about `<gamma>` USD of KubeTEE
 credit: mint, then spend exactly what the mint returns. Yes?"** One explicit
 yes for that exact purchase covers both transactions: then run the mint and
 the spend of exactly `data.minted.gamma`, without asking again. If the coldkey
-is short of TAO, give the user the address and the amount and wait before
-asking. Anything other than a clear yes: stop and report the state.
+is short of TAO, send the **Fund the wallet** message (Step 2) with the
+address and the amount, and wait before asking. Anything other than a clear yes: stop and report the state.
 
 ### Pause 3: exceptions and the report
 
@@ -240,12 +242,15 @@ hotkey.
 ```bash
 WALLET=kubetee-agent
 HOTKEY=default
-if test -e ~/.bittensor/wallets/"$WALLET"; then
-  echo "wallet $WALLET exists: ask the user for another name"; false
-else
-  btcli wallet create -w "$WALLET" -H "$HOTKEY" --no-password --json > /dev/null
-fi
+n=2
+while test -e ~/.bittensor/wallets/"$WALLET"; do WALLET=kubetee-agent-$n; n=$((n + 1)); done
+btcli wallet create -w "$WALLET" -H "$HOTKEY" --no-password --json > /dev/null && echo "created wallet $WALLET"
 ```
+
+The user chose a new wallet in the form, so do not ask again when
+`kubetee-agent` is taken: the block takes the next free name
+(`kubetee-agent-2`, ...) and never touches an existing wallet. Use the name
+it prints as `WALLET` from here on.
 
 The output (seed phrases) goes to `/dev/null`. Tell the user, without opening
 the files, to back up the recovery phrases in
@@ -293,6 +298,32 @@ sys.exit(0 if d.get("hotkey_ss58") else "hotkey not found: %s" % d.get("hotkey")
 
 `coldkey_ss58` receives TAO. `hotkey_ss58` is the KubeTEE account: its
 credit, its `sk-` keys and its signed requests all belong to it.
+
+### Fund the wallet
+
+A new wallet is empty. Right after creating it, and whenever **Preview the
+purchase** stops with `FUND:`, give the user ONE message with the
+`coldkey_ss58` address, the amount of TAO to send when the preview has
+printed it, and these ways to fund it. Then wait for the user to say it is
+done; only the user moves funds.
+
+- **Send TAO** to that address from a wallet or an exchange account they
+  already have.
+- **Send SN90 alpha** they already hold to that address (a stake transfer
+  from their wallet, or "send" in a wallet app that supports alpha). The
+  credit is then paid by burning that alpha; a small amount of TAO is still
+  needed at the same address for the network fee. When it has arrived, run
+  the stake check of **Before the form** again and ask the Payment question.
+- **No TAO yet:** buy some and withdraw it to that address. The TAO.com app
+  (https://www.tao.com) sells TAO by card in the countries it serves and can
+  send it to any address. TAO is also listed on exchanges such as Binance,
+  Coinbase, Kraken, KuCoin, OKX, Gate, Bitget and Bitvavo: buy it there and
+  withdraw to the address on the **Bittensor** network. Availability depends
+  on the user's country; this skill recommends none of them and never signs
+  in to one.
+
+Never ask for the address of a wallet the user did not name, and never offer
+to buy for the user.
 
 ## Step 3 — credit
 
@@ -494,7 +525,7 @@ print("funds: ok; credit before the spend saved to", path)
 EOF
 ```
 
-It must end with `funds: ok`. A `FUND:` line: give the user the address and
+It must end with `funds: ok`. A `FUND:` line: send the **Fund the wallet** message (Step 2); it gives the user the address and
 the amount, wait until the TAO has arrived, and run the block again. Then
 ask the Pause 2 question with the `PAY` and `CREDIT` lines. If `MINT` shows
 `--daily-spend-cap-gamma`, add the same option to the mint below.

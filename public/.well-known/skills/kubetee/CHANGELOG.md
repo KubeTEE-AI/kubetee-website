@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.3 (2026-12-10)
+
+A new wallet is created without a second question: Step 2 picks a free name when kubetee-agent is taken. New Fund the wallet message: the address, and how to send TAO or SN90 alpha or where TAO can be bought. No setup part changed.
+
 ## 2.0.2 (2026-12-10)
 
 Ask, then run it yourself: the agent asks with its question card, shows the exact command and runs it on a yes, instead of handing the user a command. Step 0 installs an OpenSSL python3 this way when python3 has no TLS 1.3. No setup part changed.
