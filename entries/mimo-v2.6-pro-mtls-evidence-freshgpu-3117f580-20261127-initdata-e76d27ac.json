@@ -5,7 +5,7 @@
   "subject": "sglang-strict-mtls-backend",
   "tee": "tdx",
   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
-  "status": "active",
+  "status": "retired",
   "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
   "captured_at": "2026-12-08T17:08:55Z",
   "initdata": {
@@ -39,5 +39,9 @@
       "evidence": "KubeTEE-AI/kubetee-website#42 at 662abfbfc6b596aa9c9f3b6fd3162da4402db144, captures/registry-v4/mimo-v2-6-pro-20261208T170855Z/"
     },
     "derivation": "At this restart the backend changes only its InitData: same image, runtime class, kernel parameters and VM size. A capture after the restart replaces this record."
+  },
+  "retired": {
+    "on": "2026-12-10",
+    "reason": "MiMo V2.6 Pro was retired on 2026-12-10; no backend runs it."
   }
 }

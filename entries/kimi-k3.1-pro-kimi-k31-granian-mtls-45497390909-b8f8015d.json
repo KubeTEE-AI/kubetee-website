@@ -79,7 +79,11 @@
   },
   "role": "nim-terminator",
   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
-  "status": "active",
+  "status": "retired",
   "subject": "sglang-strict-mtls-backend",
-  "tee": "tdx"
+  "tee": "tdx",
+  "retired": {
+    "on": "2026-12-10",
+    "reason": "Both Kimi K3.1 Pro backends (lu-b300-39, lu-b300-40) run the InitData of record kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2, observed in their quotes on 2026-12-10; no backend runs this MRCONFIGID."
+  }
 }

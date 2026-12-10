@@ -1,0 +1,21 @@
+{
+ "url": "https://certificates.trustedservices.intel.com/IntelSGXRootCA.der",
+ "fetched_at": "2026-12-10T17:57:36Z",
+ "headers": {
+  "content-type": "binary/octet-stream",
+  "content-length": "294",
+  "connection": "close",
+  "accept-ranges": "bytes",
+  "server": "AmazonS3",
+  "last-modified": "Wed, 30 Sep 2026 07:01:36 GMT",
+  "x-amz-version-id": "_idSmllT3i3tkT.ZPCaB1IQvyc1dpNZC",
+  "x-amz-server-side-encryption": "AES256",
+  "date": "Thu, 10 Dec 2026 17:57:37 GMT",
+  "etag": "\"a3d246a50122dbdb11caf9749a4fc40f\"",
+  "x-cache": "RefreshHit from cloudfront",
+  "via": "1.1 dbbf5d4480547af500d25e3ac21bc970.cloudfront.net (CloudFront)",
+  "x-amz-cf-pop": "ATH51-P2",
+  "x-amz-cf-id": "i2AFZ3X8J1FaHFEVfaVxaAKup_P9duhHE7zrm1Q0dsVX-IVm-o4pDA=="
+ },
+ "sha256": "c114be5d5ca7aab2d37817eca55aa8a2353853809904ff3695b31c26bcb7465b"
+}

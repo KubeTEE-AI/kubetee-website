@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-10T18:04:33Z",
+ "gateway": "https://staging-llm.kubetee.ai",
+ "path": "/v1/chat/completions",
+ "model": "moonshotai/kimi-k3.1-pro-tee",
+ "nonce": "9f58bd000bcc76654a2e12744fba1d153e5c5e9d48f17c84345420be852cc752",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}

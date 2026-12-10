@@ -1,0 +1,5 @@
+OK   tx-b200-16  reax-1-4-20261210T175724Z                      verdict=PASS quote=sha256:cf0964df3579c3ed27264a4ffc98697644cd1da185b63942115fcea73f449e34 tcb=UpToDate/UpToDate/UpToDate
+OK   tx-b200-16  minimax-h3-image-20261210T175747Z              verdict=PASS quote=sha256:a7a8030f29f639341be520ddf6829feb9f6187876538e24250c793c0438a0988 tcb=UpToDate/UpToDate/UpToDate
+OK   tx-b200-16  minimax-h3-20261210T180112Z                    verdict=PASS quote=sha256:febddd6ec599350dacdb32f8ac815f7bb53c4cd7294e548fa8f6fc5e55976006 tcb=UpToDate/UpToDate/UpToDate
+OK   lu-b300-39  kimi-k3-1-pro-lu-b300-39-20261210T175827Z      verdict=PASS quote=sha256:56382a8f0bdc4a729e766af597ae636ecb668ce9b06a1dffaeb628858e9745bb tcb=UpToDate/UpToDate/UpToDate
+OK   lu-b300-40  kimi-k3-1-pro-lu-b300-40-20261210T180433Z      verdict=PASS quote=sha256:45e17e61d2620f9f74fc1f5d6f6ae5f38405e56818f951238d135c316d296f33 tcb=UpToDate/UpToDate/UpToDate

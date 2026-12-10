@@ -1,0 +1,21 @@
+{
+ "url": "https://certificates.trustedservices.intel.com/Intel_SGX_Provisioning_Certification_RootCA.cer",
+ "fetched_at": "2026-12-10T17:57:36Z",
+ "headers": {
+  "content-type": "binary/octet-stream",
+  "content-length": "659",
+  "connection": "close",
+  "accept-ranges": "bytes",
+  "date": "Thu, 10 Dec 2026 17:57:35 GMT",
+  "server": "AmazonS3",
+  "last-modified": "Wed, 30 Sep 2026 07:01:36 GMT",
+  "etag": "\"b8d176251d19e758cee47102195ea479\"",
+  "x-amz-version-id": "sz7xF.vJ2p62NFNbIzZoPUe3A9yiZuvF",
+  "x-amz-server-side-encryption": "AES256",
+  "x-cache": "Miss from cloudfront",
+  "via": "1.1 8c580abdd29bb5d54c3206f51bd776bc.cloudfront.net (CloudFront)",
+  "x-amz-cf-pop": "ATH51-P2",
+  "x-amz-cf-id": "9fZaoxzGqD0LxcalWK49Sy9w7aCCufiHiEQzstEFlexZocvhwLc9Ng=="
+ },
+ "sha256": "44a0196b2b99f889b8e149e95b807a350e7424964399e885a7cbb8ccfab674d3"
+}
