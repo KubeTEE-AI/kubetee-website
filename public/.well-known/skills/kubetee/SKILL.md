@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 1.5.2
+version: 1.6.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -58,8 +58,9 @@ The user is asked three times; everything else runs without questions.
    hotkey's own catalog once the credit is on it (**Model choices (all
    agents)**); only a model that is no longer offered is asked again.
 6. **No questions:** Step 4 sets up each chosen agent: its own `sk-` key,
-   provider, MCP tools, Hub skills, launcher, checks and setup record. A
-   Strict agent gets its privacy fixes applied.
+   provider, MCP tools, Hub skills, launcher, checks and setup record. The
+   KubeTEE agent gets the Strict policy and its privacy fixes; a default
+   agent the user also chose gets KubeTEE without that policy.
 7. **Pause 3, exceptions and the report:** the few things that need a
    decision, then one report per agent with its Undo line.
 
@@ -92,6 +93,10 @@ def load(text):
 for name, cmd in (("Hermes Agent", "hermes"), ("Claude Code", "claude"), ("Codex", "codex"),
                   ("OpenCode", "opencode"), ("Kimi Code", "kimi")):
     print("%s: %s" % (name, shutil.which(cmd) or "not installed"))
+node = run(["node", "-v"], 60).strip() if shutil.which("node") else ""
+print("Node.js:", node or "not installed", "| npm:", "yes" if shutil.which("npm") else "no",
+      "(installing a missing coding CLI needs npm and Node.js 22.19 or newer for Kimi Code, 22 for Claude Code, "
+      "18 for Codex and OpenCode)")
 if shutil.which("hermes"):
     profiles = [l.strip() for l in run(["hermes", "profile", "list"], 60).splitlines() if l.strip()]
     print("Hermes profiles:", " | ".join(profiles) or "unreadable")
@@ -167,32 +172,47 @@ blocks are simulated answers, not defaults of this skill.
 4. **Daily spend cap** (a new deposit only). *A cap makes spends above that
    amount in one day fail; most users set none.* Ask: **"Daily spend cap:
    none, or how many USD per day (at least 0.1)?"**
-5. **Agents**, one line per installed agent. *Default adds KubeTEE to the
-   agent you already use (its old settings are kept once as
-   `.before-kubetee`). Strict creates a new, separate confidential agent that
-   uses only KubeTEE, `-tee` models and KubeTEE's tools.* Ask for each:
-   - Hermes Agent: **"Default: add KubeTEE to your profile `<default, or the
-     profile you name>`, Strict: a new profile `kubetee-tee`, or Skip?"**
-   - Claude Code, when plain `claude` has no login or an API key: **"Default:
-     plain `claude` uses KubeTEE (it stops using any Anthropic login), Strict:
-     a new command `claude-kubetee`, or Skip?"** When Before the form printed
-     `claude uses a Claude subscription`, offer only: **"Strict: a new
+5. **Agents**, one line per installed agent. *KubeTEE creates a new,
+   separate KubeTEE agent under the Strict Confidential Computing (TEE)
+   policy: it uses only KubeTEE, `-tee` models and KubeTEE's tools. You can
+   also add KubeTEE to the agent you already use (its old settings are kept
+   once as `.before-kubetee`), but the Strict policy is not applied there:
+   its other providers, plugins, telemetry, memory and tools stay as they are
+   and can send content outside KubeTEE.* Ask for each:
+   - Hermes Agent: **"A new profile `kubetee-tee` only, `kubetee-tee` and
+     your profile `<default, or the profile you name>`, or Skip?"**
+   - Claude Code, when plain `claude` has no login or an API key: **"A new
+     command `claude-kubetee` only, `claude-kubetee` and your plain `claude`
+     (it stops using any Anthropic login), or Skip?"** When Before the form
+     printed `claude uses a Claude subscription`, offer only: **"A new
      command `claude-kubetee` (plain `claude` keeps your subscription), or
      Skip?"**
-   - Codex: **"Default: plain `codex` uses KubeTEE (on macOS one line is
-     added to your shell startup files), Strict: a new command
-     `codex-kubetee`, or Skip?"**
-   - OpenCode: **"Default: plain `opencode` gets KubeTEE as its default
-     model, Strict: a new command `opencode-kubetee`, or Skip?"**
-   - Kimi Code: **"Default: plain `kimi` uses KubeTEE (its config files hold
-     the key, mode 600), Strict: a new command `kimi-kubetee`, or Skip?"**
+   - Codex: **"A new command `codex-kubetee` only, `codex-kubetee` and your
+     plain `codex` (on macOS one line is added to your shell startup files),
+     or Skip?"**
+   - OpenCode: **"A new command `opencode-kubetee` only, `opencode-kubetee`
+     and your plain `opencode` (KubeTEE becomes its default model), or
+     Skip?"**
+   - Kimi Code: **"A new command `kimi-kubetee` only, `kimi-kubetee` and your
+     plain `kimi` (its config files hold the key, mode 600), or Skip?"**
+   - Claude Code, Codex, OpenCode and Kimi Code that Before the form printed
+     as `not installed`: *this skill can install them with npm, only with
+     their KubeTEE agent (Strict); the plain command it installs is left
+     unconfigured.* Ask once: **"Install `<missing CLIs>` with their KubeTEE
+     agents (`<their -kubetee commands>`): all, which ones, or none?"** If
+     Node.js or npm is missing or older than that CLI needs (Before the form
+     prints both), say so in the question: the user installs Node.js first
+     (https://nodejs.org or their package manager), or skips that CLI.
    - For each launcher Before the form printed as `not written by this
      skill`: **"`~/.local/bin/<name>` is yours: keep it once as
      `<name>.before-kubetee` and replace it, or skip that agent?"**
+   Never offer the agent the user already uses on its own: it comes only
+   with the new KubeTEE agent.
 6. **Model and effort.** *One model and one effort level for every agent you
    chose; Claude Code and OpenCode use the same model for their quick
-   background calls unless you name another. Strict agents take only models
-   whose id ends in `-tee`.* Show the chat models **Model choices (all
+   background calls unless you name another. The KubeTEE agents take only
+   models whose id ends in `-tee`; an agent you already use may also take
+   KubeTEE models without that suffix, when the list has any.* Show the chat models **Model choices (all
    agents)** printed, then ask: **"Which model for all your agents? Choose one
    id from this live list. Effort for
    all agents: low, medium, high or max? Do you want a different fast/small
@@ -208,7 +228,9 @@ blocks are simulated answers, not defaults of this skill.
 The answers set the variables of the blocks: `WALLET`, `HOTKEY` (wallet),
 `USD` (credit), `PAY` (`tao`, `alpha` or `deposit`) and `ORIGIN` (the
 validator, for alpha), `DAILY_CAP` (empty for none), `SETUPS` and `PROFILE`
-(agents: `<agent>:default` or `<agent>:strict` per chosen agent), `MODEL`,
+(agents: `<agent>:strict` for each new KubeTEE agent, plus `<agent>:default`
+when the user also chose the agent they already use; a CLI to install gets
+`<agent>:strict` only), `MODEL`,
 `EFFORT` and `FAST` (model and effort; `FAST` empty means the same model), `CAP`
 (empty for no cap, `100`, or the amount) and the daily job.
 
@@ -232,17 +254,20 @@ asking. Anything other than a clear yes: stop and report the state.
 
 Ask only about what needs a decision, in one message:
 
-- **Relaxed privacy findings** (Default Hermes profiles): list every
-  `FINDING` of the privacy check with its fix; ask **"Apply all, or which
-  ones?"** and run only the approved fix lines. Strict agents need no answer:
-  their fixes were applied.
 - **Anything that could not be done safely**: a file this skill did not write
   where it would write, a check that failed, a `.env.bak-<date>` key copy
   left by a Hermes update (ask before deleting it).
 
 Then the report, per agent: what was set up (command, model, effort, key
 name and cap, MCP tools, Hub skills, daily job), its **Undo** line, and where
-the wallet's recovery phrases are (the files, never their content). Tell
+the wallet's recovery phrases are (the files, never their content). For each
+agent the user already used (Default), add this notice: **"On your
+`<agent>`, the Strict Confidential Computing (TEE) policy is not applied: its
+other providers, plugins, telemetry, memory and tools stay as they are and can
+send content outside KubeTEE. Use `<KubeTEE agent>` for work that needs the
+Strict policy."** For a default Hermes profile, list the privacy check's
+`FINDING` lines under it as information, without asking; apply a fix only
+when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
 before allowing it; some KubeTEE MCP tools pass the query on to the service
 they are named after (web search, X, Hugging Face, Bittensor data); anything
@@ -296,7 +321,7 @@ published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "1.5.2"
+THIS_COPY = "1.6.0"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -504,8 +529,9 @@ fi
 ```
 
 If it prints a `FINDING`, run the privacy check block of Step 4 for this
-`PROFILE`: in `kubetee-tee` it applies the fixes itself; elsewhere, ask the
-user per finding.
+`PROFILE`: in `kubetee-tee` it applies the fixes itself; elsewhere, tell
+the user the new findings with the notice of Pause 3 (the Strict policy is not
+applied in that profile) and apply a fix only when they ask for it.
 
 After every Hermes update (`hermes update`, or Hermes Desktop updating
 itself), run this privacy check again: a new Hermes can turn on new plugins
@@ -1107,33 +1133,37 @@ in the order. Report anything that needs a decision in Pause 3.
 
 ### The two setups
 
-| Agent | Default: KubeTEE in the agent the user already uses | Strict: a new confidential KubeTEE agent |
+| Agent | KubeTEE agent (Strict policy), always created | The agent the user already uses (Default), optional |
 |---|---|---|
-| Hermes Agent | the default profile, or another existing profile they name | a new profile named `kubetee-tee` |
-| Claude Code | KubeTEE in the plain `claude` (API-key users and users with no Claude login only) | `claude-kubetee`, with its own home `~/.claude-kubetee` |
-| Codex | KubeTEE in the plain `codex` | `codex-kubetee`, with its own home `~/.codex-kubetee` |
-| OpenCode | KubeTEE in the plain `opencode` | `opencode-kubetee`, with its own home `~/.config/opencode-kubetee` |
-| Kimi Code | KubeTEE in the plain `kimi` | `kimi-kubetee`, with its own home `~/.kimi-code-kubetee` |
+| Hermes Agent | a new profile named `kubetee-tee` | the default profile, or another existing profile they name |
+| Claude Code | `claude-kubetee`, with its own home `~/.claude-kubetee` | KubeTEE in the plain `claude` (API-key users and users with no Claude login only) |
+| Codex | `codex-kubetee`, with its own home `~/.codex-kubetee` | KubeTEE in the plain `codex` |
+| OpenCode | `opencode-kubetee`, with its own home `~/.config/opencode-kubetee` | KubeTEE in the plain `opencode` |
+| Kimi Code | `kimi-kubetee`, with its own home `~/.kimi-code-kubetee` | KubeTEE in the plain `kimi` |
 
-- **Default** (policy relaxed) merges KubeTEE into the user's normal agent,
-  for every use. A settings file this skill did not write is kept once as
-  `<file>.before-kubetee`; a re-run updates only the KubeTEE part. Relaxed
-  agents may use every chat model of the catalog.
-- **Strict** (policy strict) adds a separate agent that uses only KubeTEE's
-  provider, `-tee` models, MCP server and skills, with telemetry, update
-  checks and tools that send content elsewhere off where the agent allows it.
-  Its privacy fixes are applied without asking. Where a path cannot be
-  closed, the agent's part says so and sets a rule.
+- **Strict: a new confidential KubeTEE agent** (policy strict), created for
+  every agent the user chose. It uses only KubeTEE's provider, models whose
+  id ends in `-tee` (a hard rule: every block refuses any other id), and
+  KubeTEE's MCP server and skills, with telemetry, update checks and tools
+  that send content elsewhere off where the agent allows it. Its privacy
+  fixes are applied without asking. Where a path cannot be closed, the
+  agent's part says so and sets a rule.
+- **Default: KubeTEE in the agent the user already uses**, only together with
+  the KubeTEE agent, never on its own. It merges KubeTEE into the user's
+  normal agent for every use; the Strict policy is not applied there, and
+  the report says so (Pause 3). A settings file this skill did not write is
+  kept once as `<file>.before-kubetee`; a re-run updates only the KubeTEE
+  part. It may use every KubeTEE chat model, `-tee` or not.
 - **Claude Code with a Claude subscription** (Before the form printed `claude
-  uses a Claude subscription`): only Strict `claude-kubetee` is offered.
-  Default would take plain `claude` off the subscription, and its block
-  refuses to run.
-- A user may choose both setups for one agent; each is set up and recorded
-  on its own.
+  uses a Claude subscription`): only `claude-kubetee` is offered. Adding
+  KubeTEE to plain `claude` would take it off the subscription, and that
+  block refuses to run.
+- Each setup is set up and recorded on its own.
 
-In the blocks, Default is `MODE=default` and Strict is `MODE=kubetee`. Offer
-to install Codex, OpenCode or Kimi Code only if the user asks for one that is
-missing, following that tool's own instructions.
+In the blocks, the KubeTEE agent is `MODE=kubetee` and the agent the user
+already uses is `MODE=default`. A coding CLI that is not installed is
+installed with **Install a missing CLI (coding CLIs)**, then gets only its
+KubeTEE agent.
 
 #### Agent key (all agents)
 
@@ -1209,8 +1239,9 @@ models; it needs no `sk-` key. It runs twice:
   needs credit on the hotkey) and checks the answer still holds. Only an
   agent it prints `NOT eligible` for is asked again, in one short message.
 
-Strict lists every and only the chat ids ending in `-tee`; Default lists every
-chat id; embedding rows never appear. Set `SETUPS` from the form
+Strict (the KubeTEE agents) lists every and only the chat ids ending in
+`-tee`; Default (the agents the user already uses) lists every chat id;
+embedding rows never appear. Set `SETUPS` from the form
 (`hermes:strict`, `claude-code:default`, …; empty before the form), `PROFILE`
 for Hermes, and `MODEL` once the user has answered. On a re-run it also
 prints the stored choices:
@@ -1256,7 +1287,7 @@ windows = {r["id"]: r.get("max_input_tokens") for r in rows if isinstance(r, dic
 size = lambda n: "%d" % n if isinstance(n, (int, float)) and n > 0 else "?"
 print("chat models (%s list):" % source, " ".join("%s (%s tokens)" % (i, size(windows.get(i))) for i in chat))
 if not pairs:
-    print("Strict agents: only the ids ending in -tee. Default agents: every id above.")
+    print("KubeTEE agents (Strict): only the ids ending in -tee. Agents you already use (Default): every id above.")
     for agent, ids in sorted(NOT_ACTIVE_YET.items()):
         for i in sorted(ids & set(chat)):
             print("  %s: not active yet for %s" % (i, "Claude Code" if agent == "claude-code" else "Codex"))
@@ -1303,7 +1334,7 @@ EOF
 ```
 
 In the form, show the list it printed and say which agents cannot use an id
-(a Strict agent needs a `-tee` id; a model `not active yet` for Claude Code or
+(a KubeTEE agent needs a `-tee` id; a model `not active yet` for Claude Code or
 Codex cannot be the main or fast/small model of those two). After the credit
 is confirmed, run it again with `CATALOG=hotkey`, `SETUPS` and `MODEL`: for
 every agent it prints `NOT eligible`, ask for that agent's model in one
@@ -1322,12 +1353,12 @@ choice.
 
 ### Hermes Agent
 
-Hermes Agent 0.23.6 and 1.0.0 were tested. Relaxed: KubeTEE becomes the main
-model of the default or another named profile, which keeps its other
-providers, tools and MCP servers; the user decides on the privacy findings
-in Pause 3.
-Strict: a profile `kubetee-tee` that uses only KubeTEE, with every privacy fix
-applied. The same parts update an existing setup in place.
+Hermes Agent 0.23.6 and 1.0.0 were tested. Strict: a profile `kubetee-tee`
+that uses only KubeTEE, with every privacy fix applied. Default (only
+together with `kubetee-tee`): KubeTEE becomes the main model of the default
+or another named profile, which keeps its other providers, tools and MCP
+servers; the Strict policy is not applied there, and the report lists the
+privacy findings as information. The same parts update an existing setup in place.
 
 Most steps are the same for every Hermes version. Where they differ, a line
 starts with `Hermes 1.0.0 and later:` or `Before Hermes 1.0.0:`; follow only
@@ -1464,7 +1495,7 @@ replacing or deleting a key (Step 5).
 #### Provider (Hermes)
 
 This adds the provider with every chat model the key can use and makes the
-user's answer the main model; other providers stay in the picker. Relaxed
+user's answer the main model; other providers stay in the picker. Default
 profiles list every chat id from `/v1/models`. Strict `kubetee-tee` lists every
 and only the chat ids ending in `-tee`. Strict refuses a requested or stored
 model without that suffix. It never silently replaces a model. Embedding and
@@ -2269,12 +2300,12 @@ A finding with an `ask the user, then run:` line (the `.env.bak-<date>` key
 copies) is never fixed by `--apply`. Ask the user, in any profile; on a yes,
 run that line exactly as printed and run the block again.
 
-In any other profile the block changes nothing. Keep its `FINDING` lines for
-Pause 3: explain each `FINDING` and `NOTE` plainly, ask once **"Apply all of
-these fixes, or which ones?"** (recommend all), and run only the ones the
-user approves, exactly as printed (a `tools disable`
-line may be cut to the tools they want off). Run the block again and say what
-is left. Later runs raise only new findings. A `NOTE` needs no action.
+In any other profile the block changes nothing: the Strict policy is not
+applied there. Keep its `FINDING` and `NOTE` lines for the report (Pause 3)
+and list them, explained plainly, under the notice, without asking. Apply a
+fix only when the user asks for it, exactly as printed (a `tools disable`
+line may be cut to the tools they want off), then run the block again and say
+what is left. Later runs raise only new findings. A `NOTE` needs no action.
 
 #### Daily update (Hermes, optional)
 
@@ -2347,7 +2378,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "1.5.2"
+VERSION = "1.6.0"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -2394,7 +2425,8 @@ kubetee`.
 
 ### Coding CLIs: key, model and skills
 
-The shared order for each coding CLI: **Agent key (all agents)** with the CLI's
+The shared order for each coding CLI: **Install a missing CLI (coding CLIs)**
+(only for a CLI the user chose to install), **Agent key (all agents)** with the CLI's
 name as key name,
 **Key, model and effort (coding CLIs)**, the CLI's setup part, the Hub sync
 script (if not saved yet), **KubeTEE skills (coding CLIs)**, then the CLI's
@@ -2410,10 +2442,73 @@ prints the key, and takes `KUBETEE_MODEL=<id>` and `KUBETEE_EFFORT=<level>`
 for one run. Each check records the setup in `installed.json` only if its real
 call replied `KubeTEE OK` and every condition holds.
 
+#### Install a missing CLI (coding CLIs)
+
+Only for a CLI Before the form printed as `not installed` and the user chose
+to install. It installs the version this skill was tested with from the npm
+registry into npm's global directory, as the user (never as root), and checks
+that the command is on `PATH`. The plain command it installs is not set up
+for KubeTEE and has no login; the user runs the `*-kubetee` command. Set `CLI`:
+
+```bash
+CLI=
+python3 - "$CLI" <<'EOF'
+import os, re, shutil, subprocess, sys
+cli = sys.argv[1]
+# command, npm package at the tested version, oldest Node.js it runs on
+PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code@2.1.332", (22, 0)),
+       "codex": ("codex", "@openai/codex@0.174.0", (18, 0)),
+       "opencode": ("opencode", "opencode-ai@1.19.6", (18, 0)),
+       "kimi-code": ("kimi", "@moonshot-ai/kimi-code@2.9.0", (22, 19))}
+if cli not in PKG:
+    sys.exit("set CLI to claude-code, codex, opencode or kimi-code")
+cmd, pkg, need = PKG[cli]
+if shutil.which(cmd):
+    print("%s is already installed: %s" % (cmd, shutil.which(cmd)))
+    raise SystemExit(0)
+npm, node = shutil.which("npm"), shutil.which("node")
+want = "Node.js %d.%d or newer with npm" % need
+if not npm or not node:
+    sys.exit("%s is needed to install %s: install it from https://nodejs.org or the system's package manager, "
+             "then run this block again" % (want, cmd))
+out = subprocess.run([node, "--version"], stdout=subprocess.PIPE, text=True).stdout.strip()
+m = re.match(r"v(\d+)\.(\d+)", out)
+if not m or (int(m.group(1)), int(m.group(2))) < need:
+    sys.exit("Node.js %s is too old for %s: %s is needed" % (out or "?", cmd, want))
+# npm 12 and later run a package's install script (which fetches the native binary of Claude Code
+# and OpenCode) only when allowed; older npm ignores the option.
+name = pkg.rsplit("@", 1)[0]
+r = subprocess.run([npm, "install", "--global", "--no-fund", "--no-audit", "--allow-scripts=" + name, pkg],
+                   stdin=subprocess.DEVNULL)
+if r.returncode:
+    sys.exit("npm could not install %s (see its error above). If it says EACCES, npm's global directory "
+             "belongs to another user: tell the user; never run npm as root" % pkg)
+prefix = subprocess.run([npm, "prefix", "--global"], stdout=subprocess.PIPE, text=True).stdout.strip()
+found = shutil.which(cmd)
+if not found:
+    sys.exit("%s was installed in %s, which is not on PATH: ask the user to add that directory to PATH, "
+             "then run this block again" % (cmd, os.path.join(prefix, "bin")))
+try:
+    ver = subprocess.run([found, "--version"], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, text=True, timeout=120).stdout.strip().splitlines()
+except (OSError, subprocess.TimeoutExpired) as e:
+    sys.exit("%s was installed but does not run (%s): its install script did not finish; tell the user "
+             "and run npm uninstall --global %s" % (found, e, name))
+if not ver:
+    sys.exit("%s was installed but prints no version: tell the user" % found)
+print("installed %s: %s (%s)" % (pkg, found, ver[0] if ver else "version unreadable"))
+EOF
+```
+
+It must end with `installed <package>: <path> (<version>)` or `already
+installed`. **Undo:** `npm uninstall --global <package without the version>`
+(for example `npm uninstall --global @openai/codex`), after the CLI's own
+Undo.
+
 #### Key, model and effort (coding CLIs)
 
 Set `CLI` and `MODE`. The block moves the key from `$KEYDIR/key` to
-`~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one. Relaxed
+`~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one. Default
 setups list every chat id returned by the gateway. Strict setups list every
 and only the chat ids ending in `-tee`. Strict refuses a requested or stored
 non-`-tee` main or fast/small model. A model that is not active yet for Claude
@@ -2619,7 +2714,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "1.5.2"
+VERSION = "1.6.0"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -2796,7 +2891,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.2 claude-code
+# kubetee-launcher 1.6.0 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3129,7 +3224,7 @@ kubetee`. Then delete the key (Step 5).
 ### Codex
 
 Codex (0.174 tested) uses the gateway's Responses route
-(`https://llm.kubetee.ai/v1/responses`). Relaxed adds a `kubetee` provider and
+(`https://llm.kubetee.ai/v1/responses`). Default adds a `kubetee` provider and
 the MCP server to `~/.codex/config.toml` (or `$CODEX_HOME`) and keeps the
 rest, telemetry included. Strict installs `codex-kubetee` with its own home
 `~/.codex-kubetee`. Both read `~/.config/kubetee/codex.key` only when needed;
@@ -3159,7 +3254,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 1.5.2 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 1.6.0 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -3181,7 +3276,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "1.5.2"
+VERSION = "1.6.0"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -3316,7 +3411,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 1.5.2 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 1.6.0 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -3338,7 +3433,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.2 codex
+# kubetee-launcher 1.6.0 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -3756,7 +3851,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 1.5.2 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 1.6.0 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -3811,7 +3906,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.2 opencode
+# kubetee-launcher 1.6.0 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -4174,7 +4269,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 1.5.2 kimi-code
+# kubetee-launcher 1.6.0 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"

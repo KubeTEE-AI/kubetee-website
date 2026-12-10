@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 1.6.0 (2026-12-10)
+
+Every chosen agent gets a new KubeTEE agent under the Strict TEE policy (-tee models only). Adding KubeTEE to the user's existing agent is optional, never alone, with a notice that the Strict policy is not applied there. Missing coding CLIs can be installed with their KubeTEE agent.
+
 ## 1.5.2 (2026-12-10)
 
 Coding CLIs: the saved record script now records the version of the skill copy the CLI actually has, so a later check no longer writes back an older version after an update.

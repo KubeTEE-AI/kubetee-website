@@ -15,10 +15,10 @@
   dedicated wallet, creates an `sk-` key per agent, and configures Hermes
   Agent, Claude Code, Codex, OpenCode or Kimi Code (provider, MCP tools and
   KubeTEE skills) or any OpenAI- or Anthropic-compatible agent. Each agent
-  gets KubeTEE in the agent the user already uses (Default) or a separate
-  confidential KubeTEE agent (Strict: `kubetee-tee`, `claude-kubetee`,
-  `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`). It also manages keys
-  and credit.
+  gets a confidential KubeTEE agent with the Strict policy (`kubetee-tee`,
+  `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`) and,
+  optionally, KubeTEE in the agent they already use (no Strict policy there).
+  It installs a missing coding CLI on request and manages keys and credit.
 
 To onboard, tell your agent: "Download https://kubetee.ai/SKILL.md and follow it."
 Agents: download the file and read it from disk, never a summary of the page
@@ -33,10 +33,11 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.5.2, 2026-12-10) sets up Hermes Agent, Claude Code,
-Codex, OpenCode and Kimi Code. For each agent the user picks one of two
-setups: Default (KubeTEE in the agent they already use, relaxed) or Strict (a
-separate confidential KubeTEE agent). Each installed agent records its
+The skill (version 1.6.0, 2026-12-10) sets up Hermes Agent, Claude Code,
+Codex, OpenCode and Kimi Code. For each agent it creates a separate
+confidential KubeTEE agent (Strict policy) and, on the user's choice, also
+adds KubeTEE to the agent they already use (Default, without the Strict
+policy). Each installed agent records its
 version and applies later changes from the changelog above; an optional daily
 job keeps the installed copies current.
 
@@ -75,8 +76,8 @@ skill are documentation, not a trust root.
 - Never print or store a seed phrase, private key or `sk-` value in chat,
   logs, prompts or committed files.
 - Ask the user to choose model ids from the live service catalog; setup has no
-  built-in model default. Strict setups list every `-tee` chat id and relaxed
-  setups every chat id. Pre-rename ids have no alias.
+  built-in model default. KubeTEE agents (Strict) take only `-tee` chat ids;
+  agents the user already uses (Default) may take every chat id. Pre-rename ids have no alias.
 - Reach models only through the gateway above.
 - Report technical issues (onboarding or the service) and constructive
   suggestions, with the user's approval and no secrets, at
