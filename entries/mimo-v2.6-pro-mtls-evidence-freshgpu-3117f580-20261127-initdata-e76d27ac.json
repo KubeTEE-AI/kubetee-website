@@ -1,0 +1,43 @@
+{
+  "id": "mimo-v2.6-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-e76d27ac",
+  "model": "xiaomi/mimo-v2.6-pro",
+  "role": "nim-terminator",
+  "subject": "sglang-strict-mtls-backend",
+  "tee": "tdx",
+  "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "status": "active",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "captured_at": "2026-12-08T17:08:55Z",
+  "initdata": {
+    "algorithm": "sha384",
+    "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
+    "role": "image-gen",
+    "kbs_url": "https://kbs.kubetee.ai",
+    "sha384": "e76d27ac08cc7059d6bbd698851ee16a3e7de37ece1242787f7fe9ad143363184b802f654a220035430a92f7f91fe63e",
+    "text": "not published; MRCONFIGID is its SHA-384"
+  },
+  "measurements": {
+    "_capture": "Derived. MRTD and RTMR0-3 observed in the quote named in provenance; MRCONFIGID is the SHA-384 of the backend's new InitData, not yet observed.",
+    "mrconfigid": "hex:e76d27ac08cc7059d6bbd698851ee16a3e7de37ece1242787f7fe9ad143363184b802f654a220035430a92f7f91fe63e",
+    "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+    "rtmr0": "hex:e5f1d7d291f34258fec25a5ba409a9b3a7a17d7057756fa556b22fad5e8d76d47f50be3d294d210e85039bacc57b1e19",
+    "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
+    "rtmr2": "hex:77903a48ffcc66809d3f01a9853186ac08bc0081d06e4d05a0e0307450188e08d9f21b9c77e6747df0a90e65d7e3bff9",
+    "rtmr3": "hex:000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "provenance": {
+    "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+    "mrconfigid_observed": false,
+    "derived_from": "mimo-v2.6-pro-mtls-evidence-3117f580-20261125-d12bfac",
+    "registers_observed": {
+      "captured_at": "2026-12-08T17:08:55Z",
+      "quote_sha256": "sha256:9b166d71ec11eb0c5a4227ab6800e848e33618a5189affe9ec8d343a3465f6b3",
+      "canonical_quote_sha256": "sha256:5601b3b0c653be17a6a90c21f40cb23aafd46e30ce29d042348c28215c7f90ee",
+      "tdx_tcb_status": "UpToDate",
+      "qe_tcb_status": "UpToDate",
+      "tdx_module_status": "UpToDate",
+      "evidence": "KubeTEE-AI/kubetee-website#42 at 662abfbfc6b596aa9c9f3b6fd3162da4402db144, captures/registry-v4/mimo-v2-6-pro-20261208T170855Z/"
+    },
+    "derivation": "At this restart the backend changes only its InitData: same image, runtime class, kernel parameters and VM size. A capture after the restart replaces this record."
+  }
+}
