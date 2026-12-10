@@ -11,7 +11,12 @@ and runs, per backend envelope, the gateway's own functions in its order:
 An envelope is NAME=PATH=API_BASE[=NEW_MRCONFIGID]. With NEW_MRCONFIGID the
 quote's MRCONFIGID bytes are replaced in memory: the quote signature no longer
 verifies, which these functions do not check; such a row tests the registry
-match and the MRCONFIGID gate only, for a backend after its restart.
+match and the MRCONFIGID gate only.
+
+Same cell as captures/registry-g2/tools/compat_g2.py. tools/run_compat_v5.sh is
+the invocation of results/compat-v5.*: the three backends added in revision 5
+get placeholder `api_base` hosts (`*.backend.invalid`), and the map cell keys
+them the same way, which exercises the per-backend lookup as a real host would.
 
   compat_v5.py <out.json> --code NAME=DIR ... --registry NAME=PATH=PUBKEY ... \
       --map NAME=JSON|- ... --floor N --envelope ...
