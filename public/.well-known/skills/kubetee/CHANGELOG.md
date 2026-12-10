@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.1 (2026-12-10)
+
+Step 0 now checks python3 for TLS 1.3 before anything else and says how to fix it (a Mac's own /usr/bin/python3 has none). The parts download and Quick check name the same fix when they stop. No setup part changed.
+
 ## 2.0.0 (2026-12-10)
 
 The skill is now a short core (SKILL.md) plus part files: one per agent, the first onboarding (form, wallet, credit) and the Hub sync script. Step 0 downloads the parts and checks each SHA-256 against the index. No setup part changed. Quick check no longer picks a model: it lists them and stops.
