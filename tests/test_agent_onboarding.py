@@ -249,7 +249,7 @@ class OnboardingSkillTest(unittest.TestCase):
         for needle in ("Default: KubeTEE in the agent the user already uses", "Strict: a new confidential KubeTEE agent",
                        "`kubetee-tee`", "`claude-kubetee`", "`codex-kubetee`", "`opencode-kubetee`",
                        "`kimi-kubetee`", "Claude Code with a Claude subscription", "<file>.before-kubetee",
-                       "only if the user asks"):
+                       "**Install a missing CLI (coding CLIs)**"):
             self.assertIn(needle, choose)
         self.assertIn("offer only the agents the block above found installed", self.doc)
         detect = self.block('("Codex", "codex")')
@@ -339,7 +339,7 @@ class OnboardingSkillTest(unittest.TestCase):
     def test_privacy_check_reports_and_asks(self):
         section = self.section("#### Privacy check (Hermes)")
         self.assertIn("changes nothing", section)
-        self.assertIn("run only the ones", section)
+        self.assertIn("Apply a\nfix only when the user asks for it", section)
         # Other MCP servers and plugins are switched off, not removed.
         self.assertIn('if name != "kubetee" and not off:', section)
         self.assertIn('"mcp_servers.%s.enabled" % name, "false"', section)
@@ -2605,12 +2605,12 @@ class SimpleFlowTest(unittest.TestCase):
         "How much credit, in USD (at least\n   0.1)?",
         "Pay with TAO, or with SN90\n   alpha stake on validator `<validator hotkey>`?",
         "Daily spend cap:\n   none, or how many USD per day (at least 0.1)?",
-        "Default: add KubeTEE to your profile",
-        "Strict: a new profile `kubetee-tee`, or Skip?",
-        "Strict: a new\n     command `claude-kubetee` (plain `claude` keeps your subscription), or\n     Skip?",
-        "Strict: a new command\n     `codex-kubetee`, or Skip?",
-        "Strict: a new command `opencode-kubetee`, or Skip?",
-        "Strict: a new command `kimi-kubetee`, or Skip?",
+        "A new profile `kubetee-tee` only, `kubetee-tee` and\n     your profile `<default, or the profile you name>`, or Skip?",
+        "A new\n     command `claude-kubetee` only, `claude-kubetee` and your plain `claude`",
+        "A new\n     command `claude-kubetee` (plain `claude` keeps your subscription), or\n     Skip?",
+        "A new command `codex-kubetee` only, `codex-kubetee` and your\n     plain `codex`",
+        "A new command `opencode-kubetee` only, `opencode-kubetee`\n     and your plain `opencode`",
+        "A new command `kimi-kubetee` only, `kimi-kubetee` and your\n     plain `kimi`",
         "keep it once as\n     `<name>.before-kubetee` and replace it, or skip that agent?",
         "Effort for\n   all agents: low, medium, high or max?",
         "Cap per key: no cap, $100,\n   or another amount?",
@@ -2632,6 +2632,89 @@ class SimpleFlowTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, home, True)
         (home / ".config" / "kubetee").mkdir(parents=True)
         return home
+
+    def test_the_kubetee_agent_is_always_strict_and_the_users_agent_gets_a_notice(self):
+        form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
+        flat = " ".join(form.split())
+        self.assertIn("KubeTEE creates a new, separate KubeTEE agent under the Strict Confidential Computing (TEE) policy",
+                      flat)
+        self.assertIn("but the Strict policy is not applied there", flat)
+        self.assertIn("Never offer the agent the user already uses on its own", flat)
+        self.assertNotIn("Default: add KubeTEE", form)
+        pause3 = " ".join(self.doc.split("### Pause 3", 1)[1].split("## Rules", 1)[0].split())
+        self.assertIn("the Strict Confidential Computing (TEE) policy is not applied", pause3)
+        self.assertIn("list the privacy check's `FINDING` lines under it as information, without asking", pause3)
+        self.assertNotIn("Apply all", self.doc)
+        self.assertNotIn("which ones?", self.doc)
+        setups = " ".join(self.doc.split("### The two setups", 1)[1].split("#### Agent key", 1)[0].split())
+        self.assertIn("a hard rule: every block refuses any other id", setups)
+        self.assertIn("only together with the KubeTEE agent, never on its own", setups)
+        self.assertIn("It may use every KubeTEE chat model, `-tee` or not.", setups)
+        # User-facing text no longer names a "relaxed" policy (the record keeps the value).
+        prose = re.sub(r"```.*?```", "", self.doc, flags=re.DOTALL)
+        self.assertNotRegex(prose, r"(?i)\brelaxed\b")
+
+    def install_cli(self, cli, node="v22.22.3", npm_fails=False, on_path=True, have_npm=True, binary=None):
+        """Run Install a missing CLI with fake node and npm: npm 'installs' by writing the command."""
+        home = self.home()
+        bin_dir, prefix = home / "bin", home / "npm-global"
+        bin_dir.mkdir()
+        (prefix / "bin").mkdir(parents=True)
+        cmd = {"claude-code": "claude", "codex": "codex", "opencode": "opencode", "kimi-code": "kimi"}.get(cli, "x")
+        (bin_dir / "node").write_text("#!/bin/sh\necho %s\n" % node)
+        target = (bin_dir if on_path else prefix / "bin") / cmd
+        if have_npm:
+            (bin_dir / "npm").write_text(
+                "#!/bin/sh\necho \"$@\" >> %s/npm-calls\n"
+                "case \"$1\" in prefix) echo %s;; install) %s;; esac\n"
+                % (home, prefix, "exit 1" if npm_fails else
+                   "printf '%s' > %s; chmod +x %s" % (binary or "#!/bin/sh\\necho 1.2.3\\n", target, target)))
+        for f in bin_dir.iterdir():
+            f.chmod(0o755)
+        script = heredoc(self.doc, 'python3 - "$CLI" <<\'EOF\'')
+        env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % bin_dir}
+        result = subprocess.run([sys.executable, "-I", "-c", script, cli], capture_output=True, text=True, env=env)
+        calls = (home / "npm-calls").read_text() if (home / "npm-calls").exists() else ""
+        return result, calls
+
+    def test_a_missing_cli_is_installed_with_npm_at_the_tested_version(self):
+        for cli, pkg in (("claude-code", "@anthropic-ai/claude-code@2.1.332"), ("codex", "@openai/codex@0.174.0"),
+                         ("opencode", "opencode-ai@1.19.6"), ("kimi-code", "@moonshot-ai/kimi-code@2.9.0")):
+            with self.subTest(cli=cli):
+                result, calls = self.install_cli(cli)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("install --global --no-fund --no-audit --allow-scripts=%s %s" % (pkg.rsplit("@", 1)[0], pkg),
+                              calls)
+                self.assertIn("installed %s:" % pkg, result.stdout)
+                self.assertIn("(1.2.3)", result.stdout)
+                self.assertIn(pkg.rsplit("@", 1)[1], self.doc.split("tested_with:", 1)[1].split("\n", 1)[0])
+        with self.subTest(case="kimi needs Node.js 22.19"):
+            result, calls = self.install_cli("kimi-code", node="v22.18.0")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Node.js v22.18.0 is too old for kimi: Node.js 22.19 or newer with npm is needed", result.stderr)
+            self.assertNotIn("install", calls)
+        with self.subTest(case="no npm"):
+            result, _ = self.install_cli("codex", have_npm=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("install it from https://nodejs.org", result.stderr)
+        with self.subTest(case="npm fails"):
+            result, _ = self.install_cli("opencode", npm_fails=True)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("never run npm as root", result.stderr)
+        with self.subTest(case="not on PATH"):
+            result, _ = self.install_cli("codex", on_path=False)
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("which is not on PATH", result.stderr)
+        with self.subTest(case="installed but no binary"):
+            result, _ = self.install_cli("claude-code", binary="not a program\n")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("does not run", result.stderr)
+        with self.subTest(case="bad CLI"):
+            result, _ = self.install_cli("cursor")
+            self.assertNotEqual(result.returncode, 0)
+        form = " ".join(self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0].split())
+        self.assertIn("with their KubeTEE agents (`<their -kubetee commands>`): all, which ones, or none?", form)
+        self.assertIn("only with their KubeTEE agent (Strict)", form)
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
@@ -2680,7 +2763,7 @@ class SimpleFlowTest(unittest.TestCase):
 
     def test_claude_subscription_users_get_only_strict(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
-        self.assertIn("When Before the form printed\n     `claude uses a Claude subscription`, offer only:", form)
+        self.assertIn("When Before the form\n     printed `claude uses a Claude subscription`, offer only:", form)
         before = self.block('print("claude uses a Claude subscription: offer only Strict claude-kubetee')
         self.assertIn('if how in ("claude.ai", "oauth_token"):', before)
         claude = self.doc.split("### Claude Code\n", 1)[1].split("#### claude-kubetee launcher", 1)[0]
@@ -2958,7 +3041,7 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertEqual(form.returncode, 0, form.stderr)
         self.assertIn("chat models (public list): vendor/a-tee (1000 tokens) vendor/b (? tokens) "
                       "qwen/qwen3.8-27b-tee (? tokens)", form.stdout)
-        self.assertIn("Strict agents: only the ids ending in -tee.", form.stdout)
+        self.assertIn("KubeTEE agents (Strict): only the ids ending in -tee.", form.stdout)
         self.assertIn("qwen/qwen3.8-27b-tee: not active yet for Claude Code", form.stdout)
         self.assertNotIn("minilm", form.stdout)
         self.assertFalse((home / "btcli-calls").exists())
