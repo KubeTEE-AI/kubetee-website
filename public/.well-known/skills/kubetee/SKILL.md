@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.0.4
+version: 2.0.5
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -195,7 +195,7 @@ The user is asked three times; everything else runs without questions.
    agents)**); only a model that is no longer offered is asked again.
 6. **No questions:** Step 4 sets up each chosen agent: its own `sk-` key,
    provider, MCP tools, Hub skills, launcher, checks and setup record. The
-   KubeTEE agent gets the Strict policy and its privacy fixes; a default
+   KubeTEE agent gets the Confidential profile and its privacy fixes; a default
    agent the user also chose gets KubeTEE without that policy.
 7. **Pause 3, exceptions and the report:** the few things that need a
    decision, then one report per agent with its Undo line.
@@ -288,7 +288,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.0.4"
+THIS_COPY = "2.0.5"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -321,7 +321,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.0.4"
+THIS_COPY = "2.0.5"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -465,7 +465,7 @@ in the order. Report anything that needs a decision in Pause 3.
 
 ### The two setups
 
-| Agent | KubeTEE agent (Strict policy), always created | The agent the user already uses (Default), optional |
+| Agent | KubeTEE agent (Confidential profile), always created | The agent the user already uses (Default), optional |
 |---|---|---|
 | Hermes Agent | a new profile named `kubetee-tee` | the default profile, or another existing profile they name |
 | Claude Code | `claude-kubetee`, with its own home `~/.claude-kubetee` | KubeTEE in the plain `claude` (API-key users and users with no Claude login only) |
@@ -473,7 +473,7 @@ in the order. Report anything that needs a decision in Pause 3.
 | OpenCode | `opencode-kubetee`, with its own home `~/.config/opencode-kubetee` | KubeTEE in the plain `opencode` |
 | Kimi Code | `kimi-kubetee`, with its own home `~/.kimi-code-kubetee` | KubeTEE in the plain `kimi` |
 
-- **Strict: a new confidential KubeTEE agent** (policy strict), created for
+- **Confidential profile: a new confidential KubeTEE agent** (stored as policy `strict`), created for
   every agent the user chose. It uses only KubeTEE's provider, models whose
   id ends in `-tee` (a hard rule: every block refuses any other id), and
   KubeTEE's MCP server and skills, with telemetry, update checks and tools
@@ -482,7 +482,7 @@ in the order. Report anything that needs a decision in Pause 3.
   agent's part says so and sets a rule.
 - **Default: KubeTEE in the agent the user already uses**, only together with
   the KubeTEE agent, never on its own. It merges KubeTEE into the user's
-  normal agent for every use; the Strict policy is not applied there, and
+  normal agent for every use; the Confidential profile is not applied there, and
   the report says so (Pause 3). A settings file this skill did not write is
   kept once as `<file>.before-kubetee`; a re-run updates only the KubeTEE
   part. It may use every KubeTEE chat model, `-tee` or not.
@@ -570,7 +570,7 @@ models; it needs no `sk-` key. It runs twice:
   needs credit on the hotkey) and checks the answer still holds. Only an
   agent it prints `NOT eligible` for is asked again, in one short message.
 
-Strict (the KubeTEE agents) lists every and only the chat ids ending in
+Confidential (the KubeTEE agents) lists every and only the chat ids ending in
 `-tee`; Default (the agents the user already uses) lists every chat id;
 embedding rows never appear. Set `SETUPS` from the form
 (`hermes:strict`, `claude-code:default`, …; empty before the form), `PROFILE`
@@ -628,7 +628,7 @@ for i in chat:
     cost = "$%s / $%s" % (usd(prices[i][0]), usd(prices[i][1])) if i in prices else "? / ?"
     print("  %s | %s tokens | %s" % (i, size(windows.get(i)), cost))
 if not pairs:
-    print("KubeTEE agents (Strict): only the ids ending in -tee. Agents you already use (Default): every id above.")
+    print("KubeTEE agents (Confidential): only the ids ending in -tee. Agents you already use (Default): every id above.")
     for agent, ids in sorted(NOT_ACTIVE_YET.items()):
         for i in sorted(ids & set(chat)):
             print("  %s: not active yet for %s" % (i, "Claude Code" if agent == "claude-code" else "Codex"))

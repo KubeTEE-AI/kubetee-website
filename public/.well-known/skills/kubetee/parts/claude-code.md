@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.0.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -17,7 +17,7 @@ Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md
 [//]: # (begin setup)
 ### Claude Code
 
-**Strict** installs `claude-kubetee`, a separate command with its own
+**Confidential profile** installs `claude-kubetee`, a separate command with its own
 settings in `~/.claude-kubetee`; plain `claude` keeps its subscription or API
 key. **Default** puts KubeTEE in the plain `claude` (`~/.claude/settings.json`)
 and is only for users who sign in with a Claude Console API key, or not at
@@ -39,7 +39,7 @@ how = d.get("authMethod", "unknown")
 print("claude signs in with:", how, "/ key from:", d.get("apiKeySource", "-"),
       "/ provider:", d.get("apiProvider", "-"), "/ plan:", d.get("subscriptionType", "-"))
 if how in ("claude.ai", "oauth_token"):
-    print("uses a Claude subscription: only Strict claude-kubetee; Default is not offered")'
+    print("uses a Claude subscription: only Confidential claude-kubetee; Default is not offered")'
 grep -q llm.kubetee.ai "$CLAUDE_CFG/settings.json" 2> /dev/null && echo "the default claude already uses KubeTEE"
 head -2 "$HOME/.local/bin/claude-kubetee" 2> /dev/null | grep kubetee-launcher || true
 ```
@@ -49,7 +49,7 @@ kubetee-launcher <version> claude-code` line means an earlier run installed
 `claude-kubetee`.
 
 Parts: the shared order above with `CLI=claude-code`; the setup part is
-**claude-kubetee launcher (Claude Code)** for Strict or **Default claude
+**claude-kubetee launcher (Claude Code)** for Confidential or **Default claude
 (Claude Code)** for Default.
 
 #### claude-kubetee launcher (Claude Code)
@@ -106,7 +106,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.0.4 claude-code
+# kubetee-launcher 2.0.5 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -251,7 +251,7 @@ except (ValueError, AttributeError):
     how = None
 if how in ("claude.ai", "oauth_token"):
     sys.exit("plain claude signs in with a Claude subscription (%s): KubeTEE in the default claude would "
-             "replace it. Nothing was changed; set up Strict claude-kubetee instead" % how)
+             "replace it. Nothing was changed; set up Confidential claude-kubetee instead" % how)
 def read(name):
     with open(os.path.join(conf, name)) as f:
         return f.read().strip()

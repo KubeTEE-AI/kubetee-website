@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.0.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -193,7 +193,7 @@ fi
 
 If it prints a `FINDING`, run the privacy check block of Step 4 for this
 `PROFILE`: in `kubetee-tee` it applies the fixes itself; elsewhere, tell
-the user the new findings with the notice of Pause 3 (the Strict policy is not
+the user the new findings with the notice of Pause 3 (the Confidential profile is not
 applied in that profile) and apply a fix only when they ask for it.
 
 After every Hermes update (`hermes update`, or Hermes Desktop updating
@@ -213,11 +213,11 @@ The check lists them as a `FINDING`; ask the user to delete them.
 [//]: # (begin setup)
 ### Hermes Agent
 
-Hermes Agent 0.23.6 and 1.0.0 were tested. Strict: a profile `kubetee-tee`
+Hermes Agent 0.23.6 and 1.0.0 were tested. Confidential: a profile `kubetee-tee`
 that uses only KubeTEE, with every privacy fix applied. Default (only
 together with `kubetee-tee`): KubeTEE becomes the main model of the default
 or another named profile, which keeps its other providers, tools and MCP
-servers; the Strict policy is not applied there, and the report lists the
+servers; the Confidential profile is not applied there, and the report lists the
 privacy findings as information. The same parts update an existing setup in place.
 
 Most steps are the same for every Hermes version. Where they differ, a line
@@ -246,7 +246,7 @@ that profile. The setup is complete only when each part's check passes. Every He
 
 #### Profile (Hermes)
 
-Set `MODE=kubetee` and `PROFILE=kubetee-tee` for Strict, or `MODE=default` and
+Set `MODE=kubetee` and `PROFILE=kubetee-tee` for Confidential, or `MODE=default` and
 `PROFILE` to `default` or the existing profile the user named for Default.
 For Default, the block keeps the profile's settings file once as
 `<file>.before-kubetee` (`.env` is kept by the key part):
@@ -356,8 +356,8 @@ replacing or deleting a key (Step 5).
 
 This adds the provider with every chat model the key can use and makes the
 user's answer the main model; other providers stay in the picker. Default
-profiles list every chat id from `/v1/models`. Strict `kubetee-tee` lists every
-and only the chat ids ending in `-tee`. Strict refuses a requested or stored
+profiles list every chat id from `/v1/models`. Confidential `kubetee-tee` lists every
+and only the chat ids ending in `-tee`. Confidential refuses a requested or stored
 model without that suffix. It never silently replaces a model. Embedding and
 other non-chat rows are left out by both `/v1/models` and `/v1/model/info`.
 Set `MODEL` and `EFFORT` to the user's answers from **Model choices (all
@@ -703,7 +703,7 @@ except (OSError, ValueError):
     record = {}
 strict = "--strict" in args or (isinstance(record, dict) and record.get("policy") == "strict")
 # Providers whose login or credentials a named profile can read (from the default profile or the
-# user's home), with the other names Hermes accepts for them. Strict mode disables each name; a
+# user's home), with the other names Hermes accepts for them. Confidential mode disables each name; a
 # name a Hermes version does not know is harmless.
 LOGINS = ["nous", "nous-portal", "nousresearch", "xai-oauth", "x-ai-oauth", "grok-oauth",
           "xai-grok-oauth", "anthropic", "claude", "claude-code", "claude-oauth", "openai-codex",
@@ -936,7 +936,7 @@ A finding with an `ask the user, then run:` line (the `.env.bak-<date>` key
 copies) is never fixed by `--apply`. Ask the user, in any profile; on a yes,
 run that line exactly as printed and run the block again.
 
-In any other profile the block changes nothing: the Strict policy is not
+In any other profile the block changes nothing: the Confidential profile is not
 applied there. Keep its `FINDING` and `NOTE` lines for the report (Pause 3)
 and list them, explained plainly, under the notice, without asking. Apply a
 fix only when the user asks for it, exactly as printed (a `tools disable`
@@ -1014,7 +1014,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.0.4"
+VERSION = "2.0.5"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
