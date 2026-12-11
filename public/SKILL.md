@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.3
+version: 2.2.4
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -25,6 +25,9 @@ Step 0 downloads the part files it names (`parts/<name>.md`) and checks each
 against the same index. The index comes from the same host, so the check
 rests on HTTPS to `kubetee.ai`:
 
+**Say it first**, before running the block: *"I will download the KubeTEE
+skill file and check its hash. Nothing is installed yet."*
+
 ```bash
 curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md && python3 - <<'EOF'
 import hashlib, json, urllib.request
@@ -40,7 +43,7 @@ KubeTEE runs AI inference inside hardware trusted execution environments (AMD
 SEV-SNP gateway, Intel TDX + NVIDIA confidential GPUs) on Bittensor subnet 90.
 You pay with **gamma**: the wallet owner turns TAO (or subnet 90 stake) into
 gamma and spends it at the KubeTEE service, and that hotkey gets the same
-amount of USD credit (1 gamma = 1 USD). There is no account, email or card.
+amount of USD credit (1 gamma = 1 USD). No account, email or card.
 
 ## Start here
 
@@ -190,8 +193,7 @@ The user is asked three times; everything else runs without questions.
    hotkey's own catalog once the credit is on it (**Model choices (all
    agents)**); only a model that is no longer offered is asked again.
 6. **No questions:** Step 4 sets up each chosen agent: its own `sk-` key,
-   provider, MCP tools, Hub skills, written instructions for the agent,
-   launcher, checks and setup record. The
+   provider, MCP tools, Hub skills, written instructions, launcher, checks and setup record. The
    KubeTEE agent gets the Confidential profile and its privacy fixes; a default
    agent the user also chose gets KubeTEE without that policy.
 7. **No questions:** **After setup** (Step 4) lists what the Skills Hub
@@ -199,11 +201,11 @@ The user is asked three times; everything else runs without questions.
 8. **Pause 3, exceptions and the report:** the few things that need a
    decision, then one report per agent with its Undo line.
 
-Later: Step 0 on every use (the daily update job runs it for you, if
-chosen); Step 5 to manage keys and credit.
+Later: Step 0 on every use (the daily update job, if chosen, runs it);
+Step 5 to manage keys and credit.
 
-**First onboarding only.** The read-only **Before the form** block and the three pauses (the form, the money
-confirmation, exceptions and the report) are in `parts/first-time.md`: follow it after Step 1.
+**First onboarding only.** The read-only **Before the form** block and the three pauses
+are in `parts/first-time.md`: follow it after Step 1.
 
 [//]: # (part parts/first-time.md form)
 ## Rules for the agent following this skill
@@ -217,7 +219,9 @@ confirmation, exceptions and the report) are in `parts/first-time.md`: follow it
   to mode-600 files.
 - **Use a dedicated wallet** with a small balance, never `--overwrite`, and
   never a wallet the user did not name for this.
-- **Fail closed.** If a check does not match exactly, stop and tell the user.
+- **Fail closed.** If a check does not match exactly, stop and say so.
+- **Say it first.** Before any command, tell the user in one plain sentence
+  what it does and changes: an approval prompt is never the first news.
 - **Ask, then run it yourself.** Never hand the user a command to copy: ask
   with your question card, show the exact command, and run it on a yes (the
   full rule is in Step 0).
@@ -234,9 +238,8 @@ confirmation, exceptions and the report) are in `parts/first-time.md`: follow it
   `SETUPS`, `KEY_NAME`, `CAP`, `PROFILE`, `MODE`, `CLI`, `MODEL`, `EFFORT`,
   `PARTS`, `FAST`, `KEY_SOURCE`, `TOKEN`, `NEW_NAME`, `HERMES_VERSION`.
   `KEYDIR` is always `$HOME/.config/kubetee-onboarding`.
-- **Slow MCP tool lists.** Right after a new session the MCP gateway can take
-  over 30 seconds to list its tools. The checks wait and ask twice; if one
-  still fails on MCP, wait a minute and run it again.
+- **Slow MCP tool lists.** A new session's MCP tool list can take over
+  30 seconds. The checks ask twice; if MCP still fails, rerun in a minute.
 
 Fixed values used below:
 
@@ -271,7 +274,7 @@ Then run the check again. If it still does not print `python3 ok`, another
 on a yes. macOS's own `/usr/bin/python3` (LibreSSL) has no TLS 1.3, so a Mac
 without another Python stops at this line.
 
-**Ask, then run it yourself.** This holds for the whole skill. Never hand the
+**Ask, then run it yourself.** Never hand the
 user a command to copy and run. When a step says to ask the user, or a block
 stops with something to fix, ask with your agent's question card (Hermes:
 `clarify`; Claude Code: `AskUserQuestion`; any other agent: its own form, or
@@ -280,14 +283,13 @@ yes run it yourself. A no stops that step; say what is left undone. Only the
 user does these: sending funds to the wallet, typing a wallet password or seed
 phrase, and anything that prompts for their system password.
 
-This skill changes when KubeTEE adds features, and an installed copy does not
-update itself. Every time you use it, compare this copy with the published
-one:
+An installed copy does not update itself. Every time you use it, compare
+it with the published one:
 
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.3"
+THIS_COPY = "2.2.4"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -320,7 +322,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.3"
+THIS_COPY = "2.2.4"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
