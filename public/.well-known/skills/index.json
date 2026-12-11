@@ -14,18 +14,18 @@
         "parts/kimi-code.md",
         "parts/opencode.md"
       ],
-      "version": "2.2.1",
-      "sha256": "fba00d55a5ad93800e72a41a72c0671960684fcc3174849323b67b8e96b6b54a",
+      "version": "2.2.2",
+      "sha256": "9e2fd5eb53fdb51bd2f58ee40c44e8b6aebf2ebee7844d10145e462e4cf0b805",
       "file_sha256": {
-        "SKILL.md": "fba00d55a5ad93800e72a41a72c0671960684fcc3174849323b67b8e96b6b54a",
-        "parts/claude-code.md": "3e1868e1c01b6f506cc4449d2000d09ea2506e923b59ba500d0e6e407e08ef20",
-        "parts/codex.md": "5757e38b87fc3ca7956d1c87297f41d21387cb755de6e88e23ca8013da856f2d",
-        "parts/coding-clis.md": "662601269cc676edc0ffcfc807fe6257934984f5855fc17d85372bde1bf0829d",
-        "parts/first-time.md": "c109224ae4d56aa062a2bf9374a607bed858dec7b7bdd78c706edf5f26eefd43",
-        "parts/hermes.md": "52d3edc781cfb39467f0495f2a9d0f4d1394406686698e131bf3ab40b4cc9a68",
-        "parts/hub-skills.md": "fdea188a3ac38591844be7082b6a68d1f43d5391f0d6d5cb70fa2bcbf9062a19",
-        "parts/kimi-code.md": "45e7ea36e5f8ce785864a7bc7fe27f18d7114447661ce7b6ff478dd46ee05e5b",
-        "parts/opencode.md": "0c8287fc492508ca0442f3d006c86e472ccf676cae77a24dbe05886c55ffd375"
+        "SKILL.md": "9e2fd5eb53fdb51bd2f58ee40c44e8b6aebf2ebee7844d10145e462e4cf0b805",
+        "parts/claude-code.md": "701f6cf4ed3da19148776ce1a5911e6b175b89687a9b6945abef99e668e9451d",
+        "parts/codex.md": "08ab698f136b9222a39a32a52f3c01bd117962b441571f61c49f8e41c8bb1ccb",
+        "parts/coding-clis.md": "845240e78e7155517ea6bbabdad15ba12e1b0a6f7c8b77e6f51b83af68843e9a",
+        "parts/first-time.md": "a9c4427e64ff12c63bbf6d6b6f72198d50f704555fe5275806bff45e34655070",
+        "parts/hermes.md": "e55fc3a22769b42a7d191ca20253a21ad9f76decd9bdfc73869b3d427ba843ef",
+        "parts/hub-skills.md": "f881e01fb6d90563737acb37fd78fa6030cb8e58ca7832dfe86e4280ba15bcad",
+        "parts/kimi-code.md": "61b80a237c4ab59992dbf4eda6b5fd129992eb83b496a1acb2e667517622a248",
+        "parts/opencode.md": "a90dd858bcfe8ff15d4470141be5651d5f6750e87ebfb1e639b63cfdb410d15b"
       },
       "canonical_url": "https://kubetee.ai/SKILL.md"
     }

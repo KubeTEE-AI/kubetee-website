@@ -28,6 +28,12 @@ def confidential_rule(doc):
     return scope["RULE"]
 
 
+def changelog_entry(version):
+    """The CHANGELOG.json entry of one release: what a release changed stays true of that release."""
+    log = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())
+    return next(e for e in log if e["version"] == version)
+
+
 def full_skill():
     """The whole procedure as one text: the core, public/SKILL.md, with every part file's section in
     place of the line that names it (scripts/skill_parts.py). The core alone is what an agent
@@ -79,6 +85,21 @@ class LlmsTxtTest(unittest.TestCase):
             SERVICE,
         ):
             self.assertIn(needle, self.doc)
+
+    def test_the_sentence_the_user_says_is_install(self):
+        """2.2.2: "Download" sent one agent to a web tool that returns a shortened page; "Install" did not."""
+        self.assertIn('To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow it."', self.doc)
+        self.assertNotIn('"Download https://kubetee.ai/SKILL.md', self.doc)
+        # The instruction to the agent stays: the exact file, from disk.
+        self.assertIn("Agents: download the file and read it from disk, never a summary of the page", self.doc)
+        self.assertIn("curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md", self.doc)
+        core = (ROOT / "SKILL.md").read_text(encoding="utf-8")
+        top = " ".join(core.split("# KubeTEE onboarding", 1)[1].split("```bash", 1)[0].split())
+        self.assertIn("A web tool (fetch, extract, browse) returns this page shortened and without that line, even "
+                      "when it looks whole: never follow such a copy.", top)
+        self.assertLess(core.index("never follow such a copy"), 1600)  # inside the head any shortened copy keeps
+        for site in ((ROOT.parent / "README.md"), *(ROOT.parent / "src").rglob("*.astro")):
+            self.assertNotIn("Download https://kubetee.ai/SKILL.md", site.read_text(encoding="utf-8"))
 
     def test_points_to_the_skill_index(self):
         self.assertIn("https://kubetee.ai/.well-known/skills/index.json", self.doc)
@@ -2955,7 +2976,7 @@ class SimpleFlowTest(unittest.TestCase):
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
-        for needle in ("**Use the exact file, never a summary.**", "attached copy whose frontmatter has no `version:`",
+        for needle in ("**Use the exact file, never a summary.**", "a copy whose frontmatter has no `version:`",
                        "download it with the block below"):
             self.assertIn(needle, head)
         first = self.blocks[0]
@@ -3429,7 +3450,7 @@ class Onboarding220Test(unittest.TestCase):
         self.assertLess(order.index("**KubeTEE skills (coding CLIs)**"), order.index("instructions (coding CLIs)**"))
         self.assertIn("`~/.claude-kubetee/CLAUDE.md`, which tells the agent its model, that only the", self.doc)
         self.assertIn("this skill never edits the user's own instruction file", self.doc)
-        newest = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]
+        newest = changelog_entry("2.2.1")
         for cli in files:
             self.assertIn("KubeTEE instructions (coding CLIs)", newest["apply"][cli])
 
@@ -3524,9 +3545,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.1 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.1 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.1 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.2 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.2 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.2 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3555,7 +3576,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.1 codex")
+        launcher = self.block("kubetee-launcher 2.2.2 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3566,7 +3587,7 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("The launcher therefore does not start while the gateway cannot be reached", flat)
         codex = self.doc.split("#### Check and record (Codex)", 1)[1].split("**Undo (Codex).**", 1)[0]
         self.assertNotIn("the tools arrive next turn", codex)
-        newest = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]
+        newest = changelog_entry("2.2.1")
         self.assertNotIn("Default codex (Codex)", newest["apply"]["codex"])
         self.assertIn("codex-kubetee launcher (Codex)", newest["apply"]["codex"])
 
@@ -3590,7 +3611,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.1 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.2 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -3887,7 +3908,7 @@ elif "exec" in args:
         self.assertIn("alias codex / created None / spend 1.5", out.stdout)
         self.assertNotIn("sk-fake", out.stdout + out.stderr)
         # 3: the Codex exception is said where it matters, and Codex is not told to keep searching.
-        log0 = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]["summary"]
+        log0 = changelog_entry("2.2.1")["summary"]
         self.assertIn("in exec a tool call is refused because approval cannot be asked there", log0)
         self.assertIn("in `codex exec` they are listed but a call is refused", (ROOT / "llms.txt").read_text())
         for text in (log0, (ROOT / "llms.txt").read_text(), self.doc):
@@ -3900,12 +3921,12 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.1 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.2 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
         self.assertNotRegex(self.doc, r"0\.0\d \((Codex|Kimi Code|Claude Code|OpenCode)\)")
-        self.assertIn("A setup check costs a few cents at most", self.doc)
+        self.assertIn("A setup check costs a few cents at most", " ".join(self.doc.split()))
         self.assertIn("Codex 0.177.1", frontmatter(self.doc))
         text = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
         self.assertIn("Its `mcp_servers` entries are the services behind the\n  tools of your one `kubetee` server", text)

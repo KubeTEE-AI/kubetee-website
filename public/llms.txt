@@ -20,7 +20,7 @@
   7. Offers to set up, or install and set up, Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code, each as a separate KubeTEE agent (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`).
   8. Always ends by verifying KubeTEE's attestation evidence with the independent verifier, and reports the verdict.
 
-To onboard, tell your agent: "Download https://kubetee.ai/SKILL.md and follow it."
+To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow it."
 Agents: download the file and read it from disk, never a summary of the page
 (a short core; its Step 0 downloads and checks the part files it names):
 `curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md`, then check its
