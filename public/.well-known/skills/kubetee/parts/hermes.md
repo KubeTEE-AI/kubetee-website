@@ -237,12 +237,17 @@ if command -v hermes >/dev/null; then
 elif test "$(id -u)" = 0; then
   echo "do not install Hermes as root: run this as the user"; false
 else
-  curl --proto '=https' --tlsv1.2 -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive &&
+  F="$(mktemp)" &&
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://hermes-agent.nousresearch.com/install.sh &&
+  echo "installer: $(wc -c < "$F") bytes, sha256 $(shasum -a 256 "$F" | cut -c1-64)" &&
+  bash "$F" --non-interactive &&
   export PATH="$HOME/.local/bin:$PATH" && hash -r && hermes --version | head -n 1
+  rc=$?; rm -f "$F"; test "$rc" = 0
 fi
 ```
 
-It must end with a `Hermes Agent v<version>` line or `already installed`. If
+The installer is saved to a file first and its size and SHA-256 are printed
+(show that line to the user), then run. It must end with a `Hermes Agent v<version>` line or `already installed`. If
 `hermes` is still not found, `~/.local/bin` is not on `PATH`: ask the user
 whether to add it to their shell file, and add it only on a yes. A fresh
 install has no model in its default profile; this skill leaves that profile
