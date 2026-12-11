@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.0.5 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.6 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -550,6 +550,9 @@ transfer yourself. The privacy check repeats this as a `NOTE`.
 
 #### MCP tools (Hermes)
 
+Required in every profile this skill sets up, Confidential and Default:
+never skip it, and never report a profile as set up without it.
+
 The same key reaches KubeTEE's MCP gateway (web search and scraping, public
 X and social posts, documentation, Bittensor data and more; `mcp test` lists
 today's tools, and some are charged). Hermes resolves `${KUBETEE_API_KEY}` from `.env`, so the
@@ -562,6 +565,7 @@ hermes -p "$PROFILE" mcp test kubetee
 ```
 
 `mcp test` must connect and list the tools; if it times out, run it once more.
+Tell the user the number of tools it listed; the report (Pause 3) names it.
 
 [//]: # (end setup)
 
@@ -1014,7 +1018,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.0.5"
+VERSION = "2.0.6"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -1038,11 +1042,19 @@ with open(path + ".tmp", "w") as f:
     json.dump(record, f, indent=1)
 os.replace(path + ".tmp", path)
 print("recorded:", json.dumps(record))
+need = [p for p in ALL if p != "daily" and (p != "confidential" or policy == "strict")]
+missing = [p for p in need if p not in record["parts"]]
+if missing:
+    print("NOT DONE: this profile still needs: " + " ".join(missing))
 EOF
 else
   echo "cannot read Hermes profile $PROFILE"; false
 fi
 ```
+
+A `NOT DONE` line names parts that have not passed in this profile (`mcp` is
+**MCP tools (Hermes)**): go back and run each one, then record again. The
+profile is set up only when the block prints no `NOT DONE` line.
 
 Then run the Hermes block of Step 0 once for this profile: it saves the script
 the daily update uses and must print `no changes since <this version>` (or

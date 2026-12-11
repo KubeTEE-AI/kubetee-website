@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.6 (2026-12-11)
+
+Hermes: a card asks whether to set up KubeTEE in the new kubetee-tee profile only or in all profiles, default included. The record block prints NOT DONE with the parts a profile still needs, so MCP tools cannot be skipped unnoticed. No setup part changed.
+
 ## 2.0.5 (2026-12-11)
 
 The Strict policy is now called the Confidential profile (the stored value stays strict). The agents card also offers to install Codex, OpenCode, Kimi Code or Claude Code when missing, each with its KubeTEE agent. No setup part changed.
