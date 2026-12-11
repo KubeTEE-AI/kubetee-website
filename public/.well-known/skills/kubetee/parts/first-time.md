@@ -189,9 +189,9 @@ blocks are simulated answers, not defaults of this skill.
    yes/no card per `AGENT OPTION:` line instead. Always ask, even with one
    agent installed. Do not go on to Step 2 until the user has answered for
    every line. Every agent runs
-   the model of the next card; for Kimi Code say that the Kimi model on the
-   list (the id ending in `kimi-k3.1-pro-tee`, when listed) is its usual
-   choice, and offer it as a different model for that agent.
+   the model of the next card; for Kimi Code say that a Kimi model, when the
+   list of the next card has one, is its usual choice, and offer it as a
+   different model for that agent.
 4. **Model.** *One model for every agent you chose.* Show the lines of
    `model options` that **Model choices (all agents)** printed and ask:
    **"Which model for your KubeTEE agents?"** Offer one answer per line that
@@ -244,6 +244,11 @@ different model or effort for one agent, a cap, or no daily update job. Never
 offer the agent the user already uses on its own: it comes only with the new
 KubeTEE agent.
 
+Say this once when you offer the daily update job: the job keeps this skill
+and the Hub skills current. The model list each agent stores is a snapshot
+from its last setup: it is refreshed when the setup is run again, so a model
+the gateway removed disappears then, not with the daily job.
+
 The answers set the variables of the blocks: `WALLET`, `HOTKEY` (wallet),
 `USD` (credit), `PAY` (`tao`, `alpha` or `deposit`) and `ORIGIN` (the
 validator, for alpha), `DAILY_CAP` (empty for none), `SETUPS` and `PROFILE`
@@ -291,8 +296,7 @@ Confidential profile."** For a default Hermes profile, list the privacy check's
 when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
 before allowing it; every KubeTEE MCP tool sends its query to the service it
-is named after, outside the model's confidential path (web search and pages,
-public X and social posts, Hugging Face, Bittensor data), so keep
+is named after, outside the model's confidential path, so keep
 confidential content out of tool queries; anything
 added later (a plugin, an MCP server, a provider) can send content outside
 KubeTEE. For Confidential Hermes, add: the main profile's logins stay readable by

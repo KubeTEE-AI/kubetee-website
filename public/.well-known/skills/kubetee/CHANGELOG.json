@@ -1,213 +1,213 @@
 [
-  {
-    "version": "2.2.0",
-    "date": "2026-12-11",
-    "summary": "Each KubeTEE agent gets written instructions: its model, the MCP tools, which skill for what. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI is said clearly, the cargo check, prices after credit, Before the form starts no agent.",
-    "apply": {
-      "hermes": [
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (Hermes)"
-      ],
-      "claude-code": [
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE instructions (coding CLIs)",
-        "Check and record (Claude Code)"
-      ],
-      "codex": [
-        "KubeTEE Hub skills: the sync script",
-        "Default codex (Codex)",
-        "codex-kubetee launcher (Codex)",
-        "KubeTEE instructions (coding CLIs)",
-        "Check and record (Codex)"
-      ],
-      "opencode": [
-        "KubeTEE Hub skills: the sync script",
-        "opencode-kubetee launcher (OpenCode)",
-        "KubeTEE instructions (coding CLIs)",
-        "Check and record (OpenCode)"
-      ],
-      "kimi-code": [
-        "KubeTEE Hub skills: the sync script",
-        "kimi-kubetee launcher (Kimi Code)",
-        "KubeTEE instructions (coding CLIs)",
-        "Check and record (Kimi Code)"
-      ]
-    },
-    "new_services": []
+ {
+  "version": "2.2.0",
+  "date": "2026-12-11",
+  "summary": "Each KubeTEE agent gets written instructions: its model and where its tools, skills and models are listed. No model, tool or skill name is copied. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI, the cargo check, prices after credit.",
+  "apply": {
+   "hermes": [
+    "Confidential settings (Hermes, strict only)",
+    "KubeTEE Hub skills: the sync script",
+    "KubeTEE skills (Hermes)"
+   ],
+   "claude-code": [
+    "KubeTEE Hub skills: the sync script",
+    "KubeTEE instructions (coding CLIs)",
+    "Check and record (Claude Code)"
+   ],
+   "codex": [
+    "KubeTEE Hub skills: the sync script",
+    "codex-kubetee launcher (Codex)",
+    "KubeTEE instructions (coding CLIs)",
+    "Check and record (Codex)"
+   ],
+   "opencode": [
+    "KubeTEE Hub skills: the sync script",
+    "opencode-kubetee launcher (OpenCode)",
+    "KubeTEE instructions (coding CLIs)",
+    "Check and record (OpenCode)"
+   ],
+   "kimi-code": [
+    "KubeTEE Hub skills: the sync script",
+    "kimi-kubetee launcher (Kimi Code)",
+    "KubeTEE instructions (coding CLIs)",
+    "Check and record (Kimi Code)"
+   ]
   },
-  {
-    "version": "2.1.0",
-    "date": "2026-12-11",
-    "summary": "First card asks new or experienced; a new user gets wallet, TAO, alpha and gamma explained in plain words. Every onboarding now ends with After setup: the Skills Hub skills listed as what you can do now, and the attestation check always run. No setup part changed.",
-    "apply": {},
-    "new_services": []
+  "new_services": []
+ },
+ {
+  "version": "2.1.0",
+  "date": "2026-12-11",
+  "summary": "First card asks new or experienced; a new user gets wallet, TAO, alpha and gamma explained in plain words. Every onboarding now ends with After setup: the Skills Hub skills listed as what you can do now, and the attestation check always run. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.8",
+  "date": "2026-12-11",
+  "summary": "The agents card offers to install Hermes Agent when it is missing: the official installer runs without questions, and only the kubetee-tee profile is created. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.7",
+  "date": "2026-12-11",
+  "summary": "The agents card can no longer be skipped: Before the form prints one AGENT OPTION line per agent (create, or install and create), and the agent must ask every line, as one card or as one yes/no card per line. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.6",
+  "date": "2026-12-11",
+  "summary": "Hermes: a card asks whether to set up KubeTEE in the new kubetee-tee profile only or in all profiles, default included. The record block prints NOT DONE with the parts a profile still needs, so MCP tools cannot be skipped unnoticed. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.5",
+  "date": "2026-12-11",
+  "summary": "The Strict policy is now called the Confidential profile (the stored value stays strict). The agents card also offers to install Codex, OpenCode, Kimi Code or Claude Code when missing, each with its KubeTEE agent. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.4",
+  "date": "2026-12-10",
+  "summary": "The first-time form is at most four question cards with selectable answers: wallet (a new one is created at once), credit ($5, $10, $25 or another amount), agents, and model with context size and price per 1M tokens. Everything else is a stated default. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.3",
+  "date": "2026-12-10",
+  "summary": "A new wallet is created without a second question: Step 2 picks a free name when kubetee-agent is taken. New Fund the wallet message: the address, and how to send TAO or SN90 alpha or where TAO can be bought. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.2",
+  "date": "2026-12-10",
+  "summary": "Ask, then run it yourself: the agent asks with its question card, shows the exact command and runs it on a yes, instead of handing the user a command. Step 0 installs an OpenSSL python3 this way when python3 has no TLS 1.3. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.1",
+  "date": "2026-12-10",
+  "summary": "Step 0 now checks python3 for TLS 1.3 before anything else and says how to fix it (a Mac's own /usr/bin/python3 has none). The parts download and Quick check name the same fix when they stop. No setup part changed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "2.0.0",
+  "date": "2026-12-10",
+  "summary": "The skill is now a short core (SKILL.md) plus part files: one per agent, the first onboarding (form, wallet, credit) and the Hub sync script. Step 0 downloads the parts and checks each SHA-256 against the index. No setup part changed. Quick check no longer picks a model: it lists them and stops.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "1.7.0",
+  "date": "2026-12-10",
+  "summary": "Start here: a table by what the user already has, and a Quick check block (models, one completion, MCP tool list, one tool call) with its expected output. Other agents: the MCP endpoint and where each server sends a query. Errors: real replies for an old model id, /mcp and Hub downloads.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "1.6.0",
+  "date": "2026-12-10",
+  "summary": "Every chosen agent gets a new KubeTEE agent under the Strict TEE policy (-tee models only). Adding KubeTEE to the user's existing agent is optional, never alone, with a notice that the Strict policy is not applied there. Missing coding CLIs can be installed with their KubeTEE agent.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "1.5.2",
+  "date": "2026-12-10",
+  "summary": "Coding CLIs: the saved record script now records the version of the skill copy the CLI actually has, so a later check no longer writes back an older version after an update.",
+  "apply": {
+   "claude-code": [
+    "KubeTEE skills (coding CLIs)"
+   ],
+   "codex": [
+    "KubeTEE skills (coding CLIs)"
+   ],
+   "opencode": [
+    "KubeTEE skills (coding CLIs)"
+   ],
+   "kimi-code": [
+    "KubeTEE skills (coding CLIs)"
+   ]
   },
-  {
-    "version": "2.0.8",
-    "date": "2026-12-11",
-    "summary": "The agents card offers to install Hermes Agent when it is missing: the official installer runs without questions, and only the kubetee-tee profile is created. No setup part changed.",
-    "apply": {},
-    "new_services": []
+  "new_services": []
+ },
+ {
+  "version": "1.5.1",
+  "date": "2026-12-10",
+  "summary": "Issues and suggestions: technical issues (onboarding or the KubeTEE service) and constructive suggestions go to the kubetee-website repo as labelled GitHub issues, with the user's yes and no secrets. The MCP server and skill proposal section is removed.",
+  "apply": {},
+  "new_services": []
+ },
+ {
+  "version": "1.5.0",
+  "date": "2026-12-09",
+  "summary": "Simpler onboarding: one form up front (model from the public list), one money confirmation (TAO or SN90 alpha), then no questions; Default or Strict per agent, one model and effort for all agents, a key per agent, a daily update job; claude-kubetee is always confidential.",
+  "apply": {
+   "hermes": [
+    "Profile (Hermes)",
+    "Daily update (Hermes, optional)"
+   ],
+   "claude-code": [
+    "Key, model and effort (coding CLIs)",
+    "claude-kubetee launcher (Claude Code)",
+    "Default claude (Claude Code)",
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (Claude Code)"
+   ],
+   "codex": [
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (Codex)"
+   ],
+   "opencode": [
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (OpenCode)"
+   ],
+   "kimi-code": [
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (Kimi Code)"
+   ]
   },
-  {
-    "version": "2.0.7",
-    "date": "2026-12-11",
-    "summary": "The agents card can no longer be skipped: Before the form prints one AGENT OPTION line per agent (create, or install and create), and the agent must ask every line, as one card or as one yes/no card per line. No setup part changed.",
-    "apply": {},
-    "new_services": []
+  "new_services": [
+   "A daily update job for coding CLIs without Hermes (launchd on macOS, crontab on Linux): Daily update (coding CLIs, optional)"
+  ]
+ },
+ {
+  "version": "1.4.1",
+  "date": "2026-12-09",
+  "summary": "Fixes: qwen/qwen3.8-27b-tee is refused as main or fast model for Claude Code and Codex (not active yet); codex-kubetee needs a stored effort; the Hermes model list drops embedding rows; re-runs ask keep or change; the spend uses the minted gamma.",
+  "apply": {
+   "hermes": [
+    "Provider (Hermes)",
+    "KubeTEE Hub skills: the sync script",
+    "KubeTEE skills (Hermes)"
+   ],
+   "claude-code": [
+    "Key, model and effort (coding CLIs)",
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (Claude Code)"
+   ],
+   "codex": [
+    "Key, model and effort (coding CLIs)",
+    "codex-kubetee launcher (Codex)",
+    "KubeTEE skills (coding CLIs)",
+    "Check and record (Codex)"
+   ]
   },
-  {
-    "version": "2.0.6",
-    "date": "2026-12-11",
-    "summary": "Hermes: a card asks whether to set up KubeTEE in the new kubetee-tee profile only or in all profiles, default included. The record block prints NOT DONE with the parts a profile still needs, so MCP tools cannot be skipped unnoticed. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.5",
-    "date": "2026-12-11",
-    "summary": "The Strict policy is now called the Confidential profile (the stored value stays strict). The agents card also offers to install Codex, OpenCode, Kimi Code or Claude Code when missing, each with its KubeTEE agent. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.4",
-    "date": "2026-12-10",
-    "summary": "The first-time form is at most four question cards with selectable answers: wallet (a new one is created at once), credit ($5, $10, $25 or another amount), agents, and model with context size and price per 1M tokens. Everything else is a stated default. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.3",
-    "date": "2026-12-10",
-    "summary": "A new wallet is created without a second question: Step 2 picks a free name when kubetee-agent is taken. New Fund the wallet message: the address, and how to send TAO or SN90 alpha or where TAO can be bought. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.2",
-    "date": "2026-12-10",
-    "summary": "Ask, then run it yourself: the agent asks with its question card, shows the exact command and runs it on a yes, instead of handing the user a command. Step 0 installs an OpenSSL python3 this way when python3 has no TLS 1.3. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.1",
-    "date": "2026-12-10",
-    "summary": "Step 0 now checks python3 for TLS 1.3 before anything else and says how to fix it (a Mac's own /usr/bin/python3 has none). The parts download and Quick check name the same fix when they stop. No setup part changed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "2.0.0",
-    "date": "2026-12-10",
-    "summary": "The skill is now a short core (SKILL.md) plus part files: one per agent, the first onboarding (form, wallet, credit) and the Hub sync script. Step 0 downloads the parts and checks each SHA-256 against the index. No setup part changed. Quick check no longer picks a model: it lists them and stops.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "1.7.0",
-    "date": "2026-12-10",
-    "summary": "Start here: a table by what the user already has, and a Quick check block (models, one completion, MCP tool list, one tool call) with its expected output. Other agents: the MCP endpoint and where each server sends a query. Errors: real replies for an old model id, /mcp and Hub downloads.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "1.6.0",
-    "date": "2026-12-10",
-    "summary": "Every chosen agent gets a new KubeTEE agent under the Strict TEE policy (-tee models only). Adding KubeTEE to the user's existing agent is optional, never alone, with a notice that the Strict policy is not applied there. Missing coding CLIs can be installed with their KubeTEE agent.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "1.5.2",
-    "date": "2026-12-10",
-    "summary": "Coding CLIs: the saved record script now records the version of the skill copy the CLI actually has, so a later check no longer writes back an older version after an update.",
-    "apply": {
-      "claude-code": [
-        "KubeTEE skills (coding CLIs)"
-      ],
-      "codex": [
-        "KubeTEE skills (coding CLIs)"
-      ],
-      "opencode": [
-        "KubeTEE skills (coding CLIs)"
-      ],
-      "kimi-code": [
-        "KubeTEE skills (coding CLIs)"
-      ]
-    },
-    "new_services": []
-  },
-  {
-    "version": "1.5.1",
-    "date": "2026-12-10",
-    "summary": "Issues and suggestions: technical issues (onboarding or the KubeTEE service) and constructive suggestions go to the kubetee-website repo as labelled GitHub issues, with the user's yes and no secrets. The MCP server and skill proposal section is removed.",
-    "apply": {},
-    "new_services": []
-  },
-  {
-    "version": "1.5.0",
-    "date": "2026-12-09",
-    "summary": "Simpler onboarding: one form up front (model from the public list), one money confirmation (TAO or SN90 alpha), then no questions; Default or Strict per agent, one model and effort for all agents, a key per agent, a daily update job; claude-kubetee is always confidential.",
-    "apply": {
-      "hermes": [
-        "Profile (Hermes)",
-        "Daily update (Hermes, optional)"
-      ],
-      "claude-code": [
-        "Key, model and effort (coding CLIs)",
-        "claude-kubetee launcher (Claude Code)",
-        "Default claude (Claude Code)",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Claude Code)"
-      ],
-      "codex": [
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Codex)"
-      ],
-      "opencode": [
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (OpenCode)"
-      ],
-      "kimi-code": [
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Kimi Code)"
-      ]
-    },
-    "new_services": [
-      "A daily update job for coding CLIs without Hermes (launchd on macOS, crontab on Linux): Daily update (coding CLIs, optional)"
-    ]
-  },
-  {
-    "version": "1.4.1",
-    "date": "2026-12-09",
-    "summary": "Fixes: qwen/qwen3.8-27b-tee is refused as main or fast model for Claude Code and Codex (not active yet); codex-kubetee needs a stored effort; the Hermes model list drops embedding rows; re-runs ask keep or change; the spend uses the minted gamma.",
-    "apply": {
-      "hermes": [
-        "Provider (Hermes)",
-        "KubeTEE Hub skills: the sync script",
-        "KubeTEE skills (Hermes)"
-      ],
-      "claude-code": [
-        "Key, model and effort (coding CLIs)",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Claude Code)"
-      ],
-      "codex": [
-        "Key, model and effort (coding CLIs)",
-        "codex-kubetee launcher (Codex)",
-        "KubeTEE skills (coding CLIs)",
-        "Check and record (Codex)"
-      ]
-    },
-    "new_services": []
-  },
-  {
-    "version": "1.4.0",
-    "date": "2026-12-09",
-    "summary": "First release. Sets up Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code on KubeTEE: per agent, KubeTEE in the default agent (relaxed) or a separate confidential agent (strict), with the user's models from the live catalog, the MCP tools, Hub skills and a setup record.",
-    "apply": {},
-    "new_services": []
-  }
+  "new_services": []
+ },
+ {
+  "version": "1.4.0",
+  "date": "2026-12-09",
+  "summary": "First release. Sets up Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code on KubeTEE: per agent, KubeTEE in the default agent (relaxed) or a separate confidential agent (strict), with the user's models from the live catalog, the MCP tools, Hub skills and a setup record.",
+  "apply": {},
+  "new_services": []
+ }
 ]

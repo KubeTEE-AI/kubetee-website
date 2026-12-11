@@ -316,7 +316,7 @@ It must print `profile <PROFILE> exists` or the new profile's commands, and
 for `kubetee-tee` end with Hermes confirming `security.allow_lazy_installs`
 is `false`: Hermes then installs no plugins in this profile by itself.
 A new `kubetee-tee` has no bundled skills except Hermes's local
-`hermes-agent`, and a `~/.local/bin/kubetee-tee` command. The default
+`hermes-agent`, and a `kubetee-tee` command in `~/.local/bin`. The default
 profile's gateway serves it too (Hermes may set `gateway.multiplex_profiles:
 true` there; expected).
 
@@ -532,9 +532,11 @@ A rule is an instruction to the model, not a technical barrier:
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test "$PROFILE" = kubetee-tee; then
   python3 - "$HOME_DIR/SOUL.md" <<'EOF'
-import os, shutil, sys
+import os, re, shutil, sys
 path = sys.argv[1]
 MARK = "# KubeTEE confidential agent"
+LAST = "- If the user asks for something these rules forbid, say which rule stops it.\n"
+END = "<!-- kubetee-confidential-rule end -->\n"
 RULE = MARK + """
 
 This profile was set up by the KubeTEE onboarding skill for confidential work.
@@ -552,8 +554,7 @@ These rules hold in every session:
   that would reach another AI provider.
 - Terminal and code tools stay on. Do not use them to pass the user's files
   or messages to an outside service unless the user asks for that transfer.
-- If the user asks for something these rules forbid, say which rule stops it.
-"""
+""" + LAST + END
 def read(p):
     try:
         with open(p) as f:
@@ -561,16 +562,33 @@ def read(p):
     except OSError:
         return None
 current = read(path)
-# The KubeTEE instructions (written by KubeTEE skills (Hermes)) follow the rule: keep that section.
-head, mark, tail = (current or "").partition("<!-- kubetee-instructions begin")
-tail = mark + tail
-if current is not None and head.strip() == RULE.strip():
-    print("confidential rule already in", path)
+text = current or ""
+found = re.search(r"(?m)^# KubeTEE confidential agent$", text)
+if found:
+    # Replace the rule where it is. What the user or KubeTEE skills (Hermes) wrote before or after it stays in place.
+    i = found.start()
+    for end in (END, LAST):  # LAST: a rule written before the end marker existed
+        if end in text[i:]:
+            j = text.index(end, i) + len(end)
+            break
+    else:
+        j = text.find("<!-- kubetee-instructions begin", i)
+        j = len(text) if j < 0 else j
+    new = text[:i] + RULE + text[j:]
+    if new == text:
+        print("confidential rule already in", path)
+    else:
+        with open(path, "w") as f:
+            f.write(new)
+        print("confidential rule written to", path)
     sys.exit(0)
+# No rule yet. The KubeTEE instructions, if already there, follow the rule: keep that section.
+head, mark, tail = text.partition("<!-- kubetee-instructions begin")
+tail = mark + tail
 # Keep the previous file only when the user wrote it: not when it is empty, and not when it is the
 # same text as the SOUL.md of the main Hermes home (a new profile starts with Hermes's own text).
 template = read(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(path))), "SOUL.md"))
-if current is not None and not current.startswith(MARK) and current.strip() and current != template:
+if current is not None and current.strip() and current != template:
     backup, n = path + ".before-kubetee", 1
     while os.path.exists(backup):
         n += 1
@@ -589,9 +607,10 @@ fi
 The block keeps a previous `SOUL.md` only when the user wrote it: an empty
 file, or one equal to the main Hermes home's `SOUL.md` (what a new profile
 starts with), is replaced without a copy. Report a `saved the previous
-SOUL.md` line in Pause 3. The rule covers the provider and the tools; the
-agent's model, the MCP tools by service and the Hub skills are added to the
-same file by **KubeTEE skills (Hermes)**. No question here: the logins
+SOUL.md` line in Pause 3. On a later run the block replaces only its own rule,
+where it is: lines the user added before or after it stay in place. The rule
+covers the provider and the tools; the agent's model and where its tools and
+skills are listed are added to the same file by **KubeTEE skills (Hermes)**. No question here: the logins
 of the main Hermes (for example Nous Portal and xAI, `hermes -p "$PROFILE"
 auth list`) stay readable by this profile under the rule above. Say so in the
 report:
@@ -639,7 +658,7 @@ Save the sync script and the instructions script first (both are in
 `scripts/kubetee-hub-sync.py` (used by Step 0 and the daily update) at the
 sync script, with `.env` as key file and `skills/kubetee-hub/` as skills
 directory. For `kubetee-tee` it then writes the KubeTEE instructions (the
-profile's model, the MCP tools by service, which skill to use for what) into
+profile's model and where its tools, skills and models are listed) into
 the profile's `SOUL.md`, after the confidential rule; run it again after a
 model change. Another profile's `SOUL.md` is the user's and is not edited: the
 installed skills carry the guidance there.

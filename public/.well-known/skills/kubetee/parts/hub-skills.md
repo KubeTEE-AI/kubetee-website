@@ -246,10 +246,11 @@ download skills. Tell the user.
 on. This block saves `~/.config/kubetee/kubetee-instructions.py`, the one
 text every Confidential setup writes into the file its agent reads at the
 start of each session (the agent's part names the file). The text names the
-agent's model, where the live model list is, what the KubeTEE MCP tools do
-and which skill to use for what. It holds no price and no limit. A re-run
-replaces only its own marked section, so the model line follows the stored
-choice:
+agent's model and says where the live lists are: the agent's own skills
+directory, its tool list, `GET /v1/models` and the public catalog. It copies
+no list, so it does not change when a model, a tool or a skill does. A re-run
+replaces only its own marked section, in place, so the model line follows the
+stored choice and the user's own text stays where it is:
 
 ```bash
 mkdir -p "$HOME/.config/kubetee"
@@ -260,9 +261,12 @@ cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<'EOF'
 usage: kubetee-instructions.py <agent> <file> <model id>
 agent: claude-code, codex, opencode, kimi-code or hermes. Only the marked section is replaced.
 """
-import os, re, sys
+import os, re, stat, sys
 START = {"claude-code": "claude-kubetee", "codex": "codex-kubetee", "opencode": "opencode-kubetee",
          "kimi-code": "kimi-kubetee", "hermes": "hermes -p kubetee-tee"}
+SKILLS = {"claude-code": "`~/.claude-kubetee/skills`", "codex": "`~/.codex-kubetee/skills`",
+          "opencode": "`~/.config/opencode-kubetee/config/opencode/skills`",
+          "kimi-code": "`~/.kimi-code-kubetee/skills`", "hermes": "the `skills` directory of this Hermes profile"}
 BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
 END = "<!-- kubetee-instructions end -->"
 TEXT = """# Using KubeTEE
@@ -271,67 +275,83 @@ You run on KubeTEE: AI inference inside hardware trusted execution
 environments, reached through https://llm.kubetee.ai. The user starts you
 with `{start}`.
 
-## Your model
-
 - Your model is `{model}`, unless the user started you with another id.
   Asked which model you are, answer with that id, not with a name from memory.
-- The models served today: https://llm.kubetee.ai/public/model_hub (public,
-  no key). Read it, or use the `kubetee-model-discovery` skill, before you
-  name a model, a price or a limit. Never answer those from memory.
-- To change your model, use the `kubetee` skill. Only ids ending in `-tee`.
+- The models this key may use: `GET https://llm.kubetee.ai/v1/models`.
+- The public catalog, https://llm.kubetee.ai/gamma/pricing.json (no key),
+  lists the models, the skills, the services behind your tools and what each
+  costs. Read it before you name a model, a price or a service. Never answer
+  those from memory.
+- Your KubeTEE skills are the folders in {skills}. Each one describes when to
+  use it.
+- You have one KubeTEE MCP server, `kubetee`. The `kubetee` MCP server gives
+  you tools; each tool's name starts with the name of the service behind it
+  and carries its own description. They may load on demand: if you see none,
+  search or list your tools again before you say there are none. A tool sends
+  its query to that service, outside the model's confidential path: keep
+  confidential content out of tool queries.
+- Keys, credit, a model change and updates of this setup: the `kubetee` skill.
 
-## KubeTEE tools (the MCP server `kubetee`)
-
-One MCP server, `kubetee`, gives you these tools. Each tool name carries the
-name of its service:
-
-- `firecrawl`: web search and web page scraping. Use it for anything on the web.
-- `desearch`: search of X and other social networks.
-- `taostats`: Bittensor chain, subnet and wallet data.
-- `deepwiki`: questions about public GitHub repositories.
-- `huggingface`: models, datasets and files on Hugging Face.
-
-The tools can load on demand: if you see none, search or list your tools
-again before you say there are none. Each tool sends its query to its
-service, outside the model's confidential path: keep confidential content
-out of tool queries.
-
-## KubeTEE skills
-
-- `kubetee`: keys, credit, a model change and updates of this setup.
-- `kubetee-model-discovery`: which models are served and which one fits.
-- `kubetee-gateway-quickstart`: a first request and a check of the access.
-- `kubetee-request-troubleshooting`: a request that fails.
-- `kubetee-attestation-verification`: check the confidential computing evidence.
-- `kubetee-image-generation` and `kubetee-video-generation`: images and video.
-- `kubetee-decisions`: yes/no, choice and score questions about a text.
-
-The Skills Hub can add or drop a skill: your skill list is the current one.
-Only these skills and the `kubetee` MCP tools are KubeTEE services. Other
-tools and skills you see are built into this agent, not provided by KubeTEE.
+Other tools and skills you see are built into this agent, not provided by
+KubeTEE.
 """
+def fail(text):
+    sys.exit("check failed: " + text)
 def main():
     if len(sys.argv) != 4 or sys.argv[1] not in START:
         sys.exit("usage: kubetee-instructions.py <%s> <file> <model id>" % "|".join(START))
     agent, path, model = sys.argv[1:4]
     if not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):
         sys.exit("no usable model id: run the agent's model part first")
-    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model), END)
+    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model, skills=SKILLS[agent]), END)
+    if os.path.islink(path):
+        fail("%s is a symbolic link; nothing written. Make it a regular file, then run this again" % path)
+    old, mode = "", 0o600
     try:
         with open(path, encoding="utf-8") as f:
             old = f.read()
+        mode = stat.S_IMODE(os.stat(path).st_mode)
     except FileNotFoundError:
-        old = ""
-    rest = re.sub(r"(?s)\n*<!-- kubetee-instructions begin.*?<!-- kubetee-instructions end -->\n?", "\n", old).strip("\n")
-    new = (rest + "\n\n" if rest else "") + section
+        pass
+    except UnicodeDecodeError:
+        fail("%s is not UTF-8 text; nothing written" % path)
+    except OSError as e:
+        fail("cannot read %s (%s); nothing written" % (path, e.strerror))
+    b, e = "<!-- kubetee-instructions begin", END
+    if old.count(b) == 1 and old.count(e) == 1 and old.index(b) < old.index(e):
+        # Replace the section where it is: the text before and after it stays in place.
+        i, j = old.index(b), old.index(e) + len(e)
+        j += old[j:j + 1] == "\n"
+        new, rest = old[:i] + section + old[j:], old[:i] + old[j:]
+    elif b in old or e in old:
+        fail("the kubetee-instructions markers in %s are damaged; nothing written. Remove the lines from "
+             "'<!-- kubetee-instructions begin' to '%s' (or what is left of them), then run this again" % (path, e))
+    else:
+        rest = old
+        new = (old.rstrip("\n") + "\n\n" if old.strip() else "") + section
     if new == old:
         print("instructions already current in", path)
         return
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as f:
-        f.write(new)
-    os.replace(path + ".new", path)
+    # What is neither this section nor the confidential rule of a Hermes profile is the user's: keep one copy.
+    own = re.sub(r"(?s)# KubeTEE confidential agent\n.*?say which rule stops it\.\n(?:<!-- kubetee-confidential-rule end -->)?", "", rest)
+    backup = path + ".before-kubetee"
+    try:
+        if own.strip() and not os.path.lexists(backup):
+            fd = os.open(backup, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(old)
+            print("kept the previous file as", backup)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".kubetee-new"
+        if os.path.lexists(tmp):
+            os.remove(tmp)
+        fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(new)
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except OSError as e:
+        fail("cannot write %s (%s)" % (path, e.strerror))
     print("instructions for %s (model %s) written to %s" % (agent, model, path))
 if __name__ == "__main__":
     main()
@@ -340,7 +360,12 @@ chmod 600 "$HOME/.config/kubetee/kubetee-instructions.py"
 python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$HOME/.config/kubetee/kubetee-instructions.py" && echo "instructions script saved"
 ```
 
-It must print `instructions script saved`. The coding CLIs run it in
+It must print `instructions script saved`. The script keeps the user's own
+text: before it changes a file that holds any, it keeps one copy as
+`<file>.before-kubetee` (mode 600, never overwritten). It writes nothing and
+prints `check failed: …` when the file is a symbolic link, a directory or not
+UTF-8 text, or when its two marker lines are not both there, once, in order:
+tell the user which file to fix. The coding CLIs run it in
 **KubeTEE instructions (coding CLIs)**, Hermes in **KubeTEE skills (Hermes)**.
 A Default setup gets no such file: this skill does not edit the user's own
 instruction file, and the installed `kubetee` skill and Hub skills carry the

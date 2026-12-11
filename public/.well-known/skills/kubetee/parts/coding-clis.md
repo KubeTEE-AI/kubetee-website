@@ -287,6 +287,7 @@ if mode not in ("default", "kubetee"):
     sys.exit("set MODE to default or kubetee")
 if not keydir.endswith("/kubetee-onboarding"):
     sys.exit("KEYDIR must be $HOME/.config/kubetee-onboarding")
+# The list of models comes only from the gateway (/v1/models): none is written in this file.
 # {cli: {model ids}} the gateway lists but that are not active yet for that CLI: refused as main
 # or fast/small model, kept in <cli>.models so they work once active. Empty: every model is active.
 NOT_ACTIVE_YET = {}

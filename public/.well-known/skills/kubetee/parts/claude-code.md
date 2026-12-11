@@ -233,8 +233,8 @@ Claude Code's own built-in tools and skills (for example its scheduling and
 sub-agent tools) stay visible in `claude-kubetee`: they are part of Claude
 Code, not KubeTEE services. **KubeTEE instructions (coding CLIs)** writes
 `~/.claude-kubetee/CLAUDE.md`, which tells the agent its model, that only the
-KubeTEE skills and the `kubetee` MCP tools are KubeTEE services, and that the
-MCP tools can load on demand.
+skills in its skills directory and the `kubetee` MCP tools are KubeTEE
+services, and that the MCP tools can load on demand.
 
 #### Default claude (Claude Code)
 

@@ -4,11 +4,11 @@ Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
 ## 2.2.0 (2026-12-11)
 
-Each KubeTEE agent gets written instructions: its model, the MCP tools, which skill for what. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI is said clearly, the cargo check, prices after credit, Before the form starts no agent.
+Each KubeTEE agent gets written instructions: its model and where its tools, skills and models are listed. No model, tool or skill name is copied. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI, the cargo check, prices after credit.
 
-- Run again for hermes: KubeTEE Hub skills: the sync script; KubeTEE skills (Hermes).
+- Run again for hermes: Confidential settings (Hermes, strict only); KubeTEE Hub skills: the sync script; KubeTEE skills (Hermes).
 - Run again for claude-code: KubeTEE Hub skills: the sync script; KubeTEE instructions (coding CLIs); Check and record (Claude Code).
-- Run again for codex: KubeTEE Hub skills: the sync script; Default codex (Codex); codex-kubetee launcher (Codex); KubeTEE instructions (coding CLIs); Check and record (Codex).
+- Run again for codex: KubeTEE Hub skills: the sync script; codex-kubetee launcher (Codex); KubeTEE instructions (coding CLIs); Check and record (Codex).
 - Run again for opencode: KubeTEE Hub skills: the sync script; opencode-kubetee launcher (OpenCode); KubeTEE instructions (coding CLIs); Check and record (OpenCode).
 - Run again for kimi-code: KubeTEE Hub skills: the sync script; kimi-kubetee launcher (Kimi Code); KubeTEE instructions (coding CLIs); Check and record (Kimi Code).
 

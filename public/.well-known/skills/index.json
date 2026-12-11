@@ -15,15 +15,15 @@
         "parts/opencode.md"
       ],
       "version": "2.2.0",
-      "sha256": "91b800a9585796a99535f0efecaebbd7b4b906c2ddd5e021b03d742180b8135c",
+      "sha256": "b94185eb3ae1f975f191f4020827ca2a2ba5342b0164f74098b338cfb72814c2",
       "file_sha256": {
-        "SKILL.md": "91b800a9585796a99535f0efecaebbd7b4b906c2ddd5e021b03d742180b8135c",
-        "parts/claude-code.md": "1f6a950ed452f60f0d5600907270fdf02989ba1ca0d1c82a5b018089bfa0a8be",
-        "parts/codex.md": "afbae39eecd568d4a32b428fa5169133e1b6f39cc8c8c994b0ae8ec72512a7fe",
-        "parts/coding-clis.md": "8c812c5b5c98174ed35a2ad93f7f86952923790141817af62c0d37141ce656fc",
-        "parts/first-time.md": "c5b9c46c4bca949a1567647ebb16411da744858464a75279ec14e1db5948416c",
-        "parts/hermes.md": "9c707f701bf6b87a7b90e946b6144ee1a62bb0acc336c7d21b5cdb3b9b7cde8a",
-        "parts/hub-skills.md": "6db527a8fde27d8e2ef34b4cecf4fbcdf918e3c807e428aea1b6a60889ed3268",
+        "SKILL.md": "b94185eb3ae1f975f191f4020827ca2a2ba5342b0164f74098b338cfb72814c2",
+        "parts/claude-code.md": "d107d7e412a3b050060fc377389aa7a6138d5b64177ead238f41b51ebc2852b0",
+        "parts/codex.md": "ba1152897b3646f3442b4ea197837c4e5fd26993e31197fb1a92c8150e9fb593",
+        "parts/coding-clis.md": "646cca9f60b18778de55edfa59ca3b8fcfb6fae1f2ad3914b156c2dd96db8fed",
+        "parts/first-time.md": "24714e3c23e154947ac055b465a2b3a102234e814474debc15e71291472fb07d",
+        "parts/hermes.md": "6153b256b6e795d7545349af39bbeb3b09b80990189396f5248dbd7b25cfb220",
+        "parts/hub-skills.md": "4fa36da839d0e0adc06248c9fd12b9885fdc23d09823d2f333971bef2befa556",
         "parts/kimi-code.md": "38ad9798503067b7b7c407f24ab1a64229c05348713303285081bd0e640ccd71",
         "parts/opencode.md": "3700db6f728578489d7f7a7ff6b540255bdc16827e1d2170fd218410639d62ea"
       },

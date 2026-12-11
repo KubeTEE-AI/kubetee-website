@@ -96,7 +96,6 @@ tables = "\n".join([
     "url = \"https://llm.kubetee.ai/mcp\"",
     "http_headers_helper = %s" % q(os.path.join(conf, "codex-mcp-headers")),
     "startup_timeout_sec = 90",
-    "required = true",
     "# <<< kubetee tables <<<", ""])
 old = open(cfg, encoding="utf-8").read() if os.path.exists(cfg) else ""
 def save(path, text):  # mode 600: config.toml can hold other servers' tokens
@@ -335,9 +334,12 @@ command -v codex-kubetee > /dev/null || echo "add ~/.local/bin to PATH"
 
 `mcp list` must show `kubetee` with `https://llm.kubetee.ai/mcp`. If it
 prints `Codex is not installed`, run **Install a missing CLI (coding CLIs)**
-with `CLI=codex` first (ask the user). `required = true` makes Codex wait for
-the KubeTEE MCP server before the first turn, so `codex-kubetee exec` sees the
-tools too; Codex then does not start while the MCP gateway cannot be reached.
+with `CLI=codex` first (ask the user). `required = true`, set only in this
+`codex-kubetee` config and never in the user's own `~/.codex/config.toml`,
+makes Codex wait for the KubeTEE MCP server before the first turn, so
+`codex-kubetee exec` sees the tools too. The launcher therefore does not start
+while the gateway cannot be reached or refuses the key: plain `codex` is not
+affected.
 If the
 user's `codex` is a wrapper that adds its own login, set `CODEX_BIN` in the
 launcher to the real binary. Then run the check with `MODE=kubetee`.
@@ -465,10 +467,13 @@ fi
 ```
 
 Expected: `Auth Unknown` in `codex mcp list` (the helper file gives the
-header) and approval `WARNING` lines. `codex exec` waits for the KubeTEE MCP
-server (`required = true`) and lists its tools from the first turn; a line
-`MCP server unavailable … startup still pending; omitted from this turn` means
-the config has no `required = true`: run the setup part again. In
+header) and approval `WARNING` lines. `codex-kubetee exec` waits for the
+KubeTEE MCP server (`required = true`) and lists its tools from the first
+turn; there, a line `MCP server unavailable … startup still pending; omitted
+from this turn` means the config has no `required = true`: run the launcher
+part again. Plain `codex` (Default setup) has no `required` line, so that
+`codex` still starts when the gateway is down; `codex exec` can then print
+that line and run a turn without the tools. In
 `codex-kubetee exec` the tools are listed but a call is refused, because each
 call needs the user's approval: use the interactive `codex-kubetee` for MCP
 tools. **KubeTEE instructions (coding CLIs)** writes

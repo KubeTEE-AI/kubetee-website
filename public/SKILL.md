@@ -54,26 +54,26 @@ long; do only the parts your row names.
 
 ### Quick check
 
-One block: it lists the models of the key, runs one chat completion, lists the
-MCP tools and calls one read-only tool. It costs a cent or two (prices:
+One block: it lists the models of the key, runs one chat completion and lists
+the MCP tools of the key. It names no model and no tool: both come from the
+gateway's live lists. It costs about a cent (prices:
 `https://llm.kubetee.ai/gamma/pricing.json`). The key comes from the shell
 variable `KUBETEE_API_KEY`, or from `KEY_FILE` when you set it: a file that
 holds the key alone or as a `KUBETEE_API_KEY=` line (a coding CLI set up by
 this skill keeps it in `~/.config/kubetee/<cli>.key`). The block never prints
 the key and never puts it on a command line. Set `MODEL` to the chat id the
 user chose. The block never picks a model: with `MODEL` empty it prints the
-key's chat models and stops, so you can ask the user and run it again. `TOOL`
-is a read-only tool that takes no arguments; if the gateway no longer lists
-it, the block says so: set it to another one from `tools/list`:
+key's chat models and stops, so you can ask the user and run it again. The
+MCP part passes when `tools/list` answers with at least one tool; the block
+calls no tool:
 
 ```bash
 MODEL=
-TOOL=taostats-getNetwork
 KEY_FILE=
-python3 - "$MODEL" "$TOOL" "$KEY_FILE" 3< <(printf '%s' "${KUBETEE_API_KEY:-}") <<'EOF'
+python3 - "$MODEL" "$KEY_FILE" 3< <(printf '%s' "${KUBETEE_API_KEY:-}") <<'EOF'
 import json, os, re, ssl, sys, urllib.error, urllib.request
 BASE = "https://llm.kubetee.ai"
-TOOL, key_file = sys.argv[2:4]
+key_file = sys.argv[2]
 try:
     # The key arrives on descriptor 3, or from KEY_FILE; never as an argument.
     with (open(os.path.expanduser(key_file)) if key_file else os.fdopen(3)) as f:
@@ -146,24 +146,19 @@ if "KubeTEE OK" not in answer:
     sys.exit("FAILED completion with %s: unexpected reply %r" % (model, answer[:80]))
 print("completion: KubeTEE OK (model %s)" % model)
 tools = [t.get("name", "") for t in mcp("tools/list").get("tools", [])]
-print("mcp: %d tools from %s" % (len(tools), ", ".join(sorted({t.split("-", 1)[0] for t in tools})) or "no server"))
-if TOOL not in tools:
-    sys.exit("FAILED mcp: %s is not listed for this key; set TOOL to one of: %s" % (TOOL, " ".join(tools)[:600]))
-result = mcp("tools/call", {"name": TOOL, "arguments": {}})
-if result.get("isError") or not result.get("content"):
-    sys.exit("FAILED mcp call %s: the tool returned an error" % TOOL)
-print("mcp call %s: ok" % TOOL)
+print("mcp: %d tools from the kubetee MCP server" % len(tools))
+if not tools:
+    sys.exit("FAILED mcp: tools/list returned no tool for this key")
 print("KubeTEE quick check passed")
 EOF
 ```
 
-Success is exit 0 and these five lines (the numbers and names vary):
+Success is exit 0 and these four lines (the numbers and names vary):
 
 ```text
-models: 11 listed for this key
+models: <number> listed for this key
 completion: KubeTEE OK (model <a chat id ending in -tee>)
-mcp: 41 tools from <the MCP servers of this key>
-mcp call <TOOL>: ok
+mcp: <number> tools from the kubetee MCP server
 KubeTEE quick check passed
 ```
 
@@ -640,6 +635,7 @@ conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 AGENTS = ("hermes", "claude-code", "codex", "opencode", "kimi-code")
 LABEL = {"hermes": "Hermes Agent", "claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode",
          "kimi-code": "Kimi Code"}
+# The list of models comes only from the gateway (/v1/models, or the public list): none is written in this file.
 # {agent: {model ids}} the gateway lists but that are not active yet for that agent. Empty: every model is active.
 NOT_ACTIVE_YET = {}
 def public_rows():
@@ -843,22 +839,22 @@ It must answer HTTP 200 with `KubeTEE OK` in `choices[0].message.content`
 (a reasoning model also returns `reasoning_content`). **Quick check** (Start
 here) runs the same test and the MCP test below in one block.
 
-**MCP tools.** One endpoint, the same key: `https://llm.kubetee.ai/mcp`
-(streamable HTTP, header `Authorization: Bearer $KUBETEE_API_KEY`). Add it to
-your agent as a remote MCP server, keeping the key in the agent's secret
-store. A client that builds the requests itself must send `Accept:
-application/json, text/event-stream`, or the gateway answers `406`. The tools
-are named `<server>-<tool>`, and `tools/list` is the current list. The
-servers change, so read them live: `mcp_servers` in
-`https://llm.kubetee.ai/gamma/pricing.json` says for each server what it
-does, what a call costs, and when it is not a confidential path.
+**MCP tools.** One MCP server, named `kubetee`, with the same key:
+`https://llm.kubetee.ai/mcp` (streamable HTTP, header `Authorization: Bearer
+$KUBETEE_API_KEY`). Add it to your agent as a remote MCP server, keeping the
+key in the agent's secret store. A client that builds the requests itself
+must send `Accept: application/json, text/event-stream`, or the gateway
+answers `406`. The `kubetee` MCP server gives you tools; each tool's name
+starts with the name of the service behind it and carries its own
+description, and `tools/list` is the current list. The services change, so
+read them live: `mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json`
+lists the services behind those tools, what each does, what a call costs, and
+when it is not a confidential path.
 
-Every tool sends its query to the service its server is named after (a web
-search and scraping service, a social data service, a chain data service and
-others). That is outside the model's confidential path, so keep confidential
-content out of tool queries. For web search and web pages, use the web
-scraping server's tools; the social data server reads public X and social
-posts only.
+Every tool sends its query to the service behind it. That is outside the
+model's confidential path, so keep confidential content out of tool queries.
+Which service does what is in each tool's description and in the catalog
+above: read it there, it is not copied here.
 
 ### Without a key (hotkey-signed)
 
@@ -980,7 +976,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | `401` `Key is blocked` | The `sk-` key was blocked | `unblock-key`, or use another key (Step 5) |
 | `401` on a signed request | Wrong receiver, stale or reused nonce, or changed body | Use btcli; do not hand-build signatures |
 | `400`/`403` on a model | Model id shortened or not offered | Use an id from `list-models` |
-| `400` `Invalid model name` (or `403`) on an old id such as `moonshotai/kimi-k3.1-pro` | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use `moonshotai/kimi-k3.1-pro-tee`, or another exact id from the current `/v1/models` reply |
+| `400` `Invalid model name` (or `403`) on an old id with no `-tee` suffix (`<vendor>/<model>`) | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use the same id with `-tee` when the current `/v1/models` reply lists it, or another exact id from that reply |
 | `400` `Invalid model name` on an id the public model list shows | The public list can show a model this key or hotkey is not offered | Use an id from the key's own `/v1/models` reply (or `list-models` for a hotkey) |
 | `401` `authentication_required` from `/mcp` | The request carried no key | Send `Authorization: Bearer <key>` |
 | `406` `Not Acceptable` from `/mcp` | The client did not accept both reply types | Send `Accept: application/json, text/event-stream` |
@@ -1057,12 +1053,16 @@ a `cargo` installed by rustup with no default toolchain is on `PATH` but
 fails. If it prints `cargo does not work here`, ask the user whether to
 install Rust with its official installer (rustup, into `~/.cargo` and
 `~/.rustup`, no system change), and on a yes run this, then the block above
-again. When rustup is already installed and only the toolchain is missing,
-the block runs `rustup default stable` instead of the installer:
+again. When rustup is already installed, the block runs `rustup default
+stable` only if rustup has no default toolchain. With a default toolchain set
+it changes nothing: it shows the `cargo` error and stops, so the user decides:
 
 ```bash
 if command -v rustup >/dev/null 2>&1; then
-  rustup default stable && cargo --version
+  case "$(rustup default 2>&1)" in
+    *"no default toolchain"*) rustup default stable && cargo --version ;;
+    *) echo "rustup already has a default toolchain, so nothing was changed. The cargo error:"; cargo --version; false ;;
+  esac
 else
   F="$(mktemp)" &&
   curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
