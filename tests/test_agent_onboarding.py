@@ -2913,45 +2913,98 @@ class SimpleFlowTest(unittest.TestCase):
         prose = re.sub(r"```.*?```", "", self.doc, flags=re.DOTALL)
         self.assertNotRegex(prose, r"(?i)\brelaxed\b")
 
-    def install_cli(self, cli, node="v22.22.3", npm_fails=False, on_path=True, have_npm=True, binary=None):
-        """Run Install a missing CLI with fake node and npm: npm 'installs' by writing the command."""
+    PACKAGES = {"claude-code": ("claude", "@anthropic-ai/claude-code"), "codex": ("codex", "@openai/codex"),
+                "opencode": ("opencode", "opencode-ai"), "kimi-code": ("kimi", "@moonshot-ai/kimi-code")}
+
+    def install_cli(self, cli, node="v22.22.3", npm_fails=False, on_path=True, have_npm=True, binary=None,
+                    latest="1.2.3", engines="", installed=None, with_npm=True, update=""):
+        """Run Install a missing CLI with fake node and npm: npm 'installs' by writing the command.
+        installed: the version of a CLI already there (with_npm: npm ls knows it)."""
         home = self.home()
         bin_dir, prefix = home / "bin", home / "npm-global"
         bin_dir.mkdir()
         (prefix / "bin").mkdir(parents=True)
-        cmd = {"claude-code": "claude", "codex": "codex", "opencode": "opencode", "kimi-code": "kimi"}.get(cli, "x")
+        cmd, name = self.PACKAGES.get(cli, ("x", "x"))
         (bin_dir / "node").write_text("#!/bin/sh\necho %s\n" % node)
         target = (bin_dir if on_path else prefix / "bin") / cmd
+        if installed:
+            target.write_text("#!/bin/sh\necho %s\n" % installed)
+        listed = json.dumps({"dependencies": {name: {"version": installed}}} if installed and with_npm else {})
         if have_npm:
             (bin_dir / "npm").write_text(
                 "#!/bin/sh\necho \"$@\" >> %s/npm-calls\n"
-                "case \"$1\" in prefix) echo %s;; install) %s;; esac\n"
-                % (home, prefix, "exit 1" if npm_fails else
-                   "printf '%s' > %s; chmod +x %s" % (binary or "#!/bin/sh\\necho 1.2.3\\n", target, target)))
+                "case \"$1\" in prefix) echo %s;; ls) echo '%s';;\n"
+                " view) case \"$3\" in dist-tags.latest) echo '%s';; engines.node) echo '%s';; esac;;\n"
+                " install) %s;; esac\n"
+                % (home, prefix, listed, latest, engines, "exit 1" if npm_fails else
+                   "printf '%s' > %s; chmod +x %s" % (binary or "#!/bin/sh\\necho %s\\n" % latest, target, target)))
         for f in bin_dir.iterdir():
             f.chmod(0o755)
-        script = heredoc(self.doc, 'python3 - "$CLI" <<\'EOF\'')
+        script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
         env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % bin_dir}
-        result = subprocess.run([sys.executable, "-I", "-c", script, cli], capture_output=True, text=True, env=env)
+        result = subprocess.run([sys.executable, "-I", "-c", script, cli, update], capture_output=True, text=True, env=env)
         calls = (home / "npm-calls").read_text() if (home / "npm-calls").exists() else ""
+        result.home, result.target = home, target
         return result, calls
 
-    def test_a_missing_cli_is_installed_with_npm_at_the_tested_version(self):
-        for cli, pkg in (("claude-code", "@anthropic-ai/claude-code@2.1.332"), ("codex", "@openai/codex@0.177.1"),
-                         ("opencode", "opencode-ai@1.19.6"), ("kimi-code", "@moonshot-ai/kimi-code@2.9.0")):
+    def test_a_missing_cli_is_installed_with_npm_at_the_latest_release(self):
+        script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
+        for cli, (cmd, name) in self.PACKAGES.items():
             with self.subTest(cli=cli):
                 result, calls = self.install_cli(cli)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("install --global --no-fund --no-audit --allow-scripts=%s %s" % (pkg.rsplit("@", 1)[0], pkg),
+                # The package is named with the latest tag and no version.
+                self.assertIn("install --global --no-fund --no-audit --engine-strict=false --allow-scripts=%s %s@latest\n" % (name, name),
                               calls)
-                self.assertIn("installed %s:" % pkg, result.stdout)
+                self.assertNotRegex(calls, re.escape(name) + r"@\d")
+                self.assertNotRegex(script, r"@\d+\.\d+")          # no version after any package name
+                self.assertIn("installed %s:" % name, result.stdout)
                 self.assertIn("(1.2.3)", result.stdout)
-                self.assertIn(pkg.rsplit("@", 1)[1], self.doc.split("tested_with:", 1)[1].split("\n", 1)[0])
-        with self.subTest(case="kimi needs Node.js 22.19"):
-            result, calls = self.install_cli("kimi-code", node="v22.18.0")
+                self.assertIn("this skill was tested with %s " % cmd, result.stdout)
+                tested = (result.home / ".config" / "kubetee" / (cli + ".cli-version")).read_text().split()
+                self.assertEqual(tested[0], "1.2.3")
+                self.assertIn(" %s" % tested[1], self.doc.split("tested_with:", 1)[1].split("\n", 1)[0])
+        for word in ("canary", "@next", "@beta", "--tag=next"):
+            self.assertNotIn(word, script)
+        with self.subTest(case="a pre-release is never taken as the latest"):
+            result, calls = self.install_cli("codex", latest="1.3.0-beta.1")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Node.js v22.18.0 is too old for kimi: Node.js 22.19 or newer with npm is needed", result.stderr)
+            self.assertIn("npm did not return the latest release", result.stderr)
             self.assertNotIn("install", calls)
+        with self.subTest(case="below the floor: refused, whatever the release asks for"):
+            for engines in ("", ">=24.15.0", ">=16"):
+                result, calls = self.install_cli("kimi-code", node="v22.18.0", engines=engines)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Node.js v22.18.0 is too old for kimi: Node.js 22.19 or newer with npm is needed", result.stderr)
+                self.assertNotIn("install", calls)
+        with self.subTest(case="between the floor and what the release asks for: installed, with the warning"):
+            result, calls = self.install_cli("kimi-code", node="v22.22.3", engines=">=24.15.0")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("--engine-strict=false", calls)
+            line = ("NODE WARNING: kimi 1.2.3 asks for Node.js 24.15 or newer; this computer has 22.22.3. It was "
+                    "installed; if its check fails, update Node.js and run this again.")
+            self.assertEqual(result.stdout.count("NODE WARNING:"), 1)
+            self.assertIn(line + "\n", result.stdout)
+            self.assertIn("installed @moonshot-ai/kimi-code:", result.stdout)
+            stored = (result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines()
+            self.assertEqual(stored[1], line)
+            # A second run finds the CLI installed and keeps the warning for the check's message.
+            npm = result.home / "bin" / "npm"
+            npm.write_text(npm.read_text().replace("ls) echo '{}'", "ls) echo '%s'" % json.dumps(
+                {"dependencies": {"@moonshot-ai/kimi-code": {"version": "1.2.3"}}})))
+            script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
+            again = subprocess.run([sys.executable, "-I", "-c", script, "kimi-code", ""], capture_output=True, text=True,
+                                   env={"HOME": str(result.home), "PATH": "%s:/usr/bin:/bin" % (result.home / "bin")})
+            self.assertIn("kimi 1.2.3 is already installed", again.stdout)
+            self.assertEqual((result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines(),
+                             ["1.2.3 2.9.0", line])
+        with self.subTest(case="at or above what the release asks for: installed, no warning"):
+            for node, engines in (("v24.15.0", ">=24.15.0"), ("v25.1.0", ">=24.15.0"), ("v22.22.3", ">=16"), ("v22.22.3", "")):
+                result, calls = self.install_cli("kimi-code", node=node, engines=engines)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("NODE WARNING", result.stdout + result.stderr)
+                stored = (result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines()
+                self.assertEqual(len(stored), 1)
         with self.subTest(case="no npm"):
             result, _ = self.install_cli("codex", have_npm=False)
             self.assertNotEqual(result.returncode, 0)
@@ -2973,6 +3026,71 @@ class SimpleFlowTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         form = " ".join(self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0].split())
         self.assertIn("as **Install and create**: this skill installs the CLI with npm, only with its KubeTEE agent", form)
+        text = " ".join(self.doc.split("#### Install a missing CLI (coding CLIs)", 1)[1].split("```bash", 1)[0].split())
+        for needle in ("at its latest release (npm's `latest` tag: never a beta, canary or `next` release)",
+                       "No version is pinned: the versions in `tested_with`, at the top of `SKILL.md`, are the ones "
+                       "this skill was tested with",
+                       "is never updated without a yes, and never replaced by an older release",
+                       "ask the user once with a question card. Say first",
+                       "Answers: **Update it**; **Keep the installed version**.",
+                       "On a yes run the block again with `UPDATE=yes`; on a no go on"):
+            self.assertIn(needle, text)
+        after = " ".join(self.doc.split("#### Install a missing CLI (coding CLIs)", 1)[1].split("#### Key, model", 1)[0].split())
+        self.assertIn("The daily update job never installs or updates a CLI.", after)
+        for b in self.blocks:
+            if "kubetee-cli-update" in b or "kubetee-update.sh" in b:
+                self.assertNotIn("npm install", b)
+
+    def test_an_installed_cli_that_is_behind_is_updated_only_on_a_yes_and_never_downgraded(self):
+        # Behind: the question, and nothing installed. A no is simply not running it again.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="1.2.3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("UPDATE AVAILABLE: codex 1.0.0 is installed and the latest release is 1.2.3. Ask the user; "
+                      "a no keeps 1.0.0", result.stdout)
+        self.assertNotIn("install ", calls)
+        self.assertIn("echo 1.0.0", result.target.read_text())
+        self.assertEqual((result.home / ".config" / "kubetee" / "codex.cli-version").read_text().split()[0], "1.0.0")
+        # The yes.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="1.2.3", update="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--engine-strict=false --allow-scripts=@openai/codex @openai/codex@latest\n", calls)
+        self.assertIn("installed @openai/codex:", result.stdout)
+        self.assertIn("echo 1.2.3", result.target.read_text())
+        # Current, or newer than the latest tag: nothing, with or without a yes. Never a downgrade.
+        for have in ("1.2.3", "1.10.0", "2.0.0"):
+            for update in ("", "yes"):
+                with self.subTest(have=have, update=update):
+                    result, calls = self.install_cli("codex", installed=have, latest="1.2.3", update=update)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("codex %s is already installed" % have, result.stdout)
+                    self.assertIn("The latest release is 1.2.3: nothing to do", result.stdout)
+                    self.assertNotIn("UPDATE AVAILABLE", result.stdout)
+                    self.assertNotIn("install ", calls)
+                    self.assertIn("echo %s" % have, result.target.read_text())
+        # Not installed with npm: left to its own updater, even on a yes.
+        result, calls = self.install_cli("claude-code", installed="1.0.0", with_npm=False, update="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("so this skill does not update it. The latest release is 1.2.3", result.stdout)
+        self.assertNotIn("install ", calls)
+        # The latest release cannot be read: nothing compared, nothing changed.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="", update="yes")
+        self.assertIn("nothing was compared or changed", result.stdout)
+        self.assertNotIn("install ", calls)
+        # No npm at all: an installed CLI is still reported, and nothing fails.
+        result, _ = self.install_cli("codex", installed="1.0.0", have_npm=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not with npm", result.stdout)
+        bad, _ = self.install_cli("codex", update="maybe")
+        self.assertIn("UPDATE must be empty or yes", bad.stderr)
+
+    def test_a_failed_check_names_the_installed_and_the_tested_version(self):
+        for cli, label in (("claude-code", "Claude Code"), ("codex", "Codex"), ("opencode", "OpenCode"),
+                           ("kimi-code", "Kimi Code")):
+            hits = [b for b in self.blocks if '"~/.config/kubetee/%s.cli-version"' % cli in b]
+            self.assertEqual(len(hits), 1, cli)
+            self.assertIn('" (this is %s " + seen + "; this skill was tested with " + tested' % label, hits[0])
+            self.assertIn('"check failed, nothing recorded: " + "; ".join(problems) + note)', hits[0])
+            self.assertIn('note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))', hits[0])
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
@@ -3560,9 +3678,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.4 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.4 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.4 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.5 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.5 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.5 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3591,7 +3709,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.4 codex")
+        launcher = self.block("kubetee-launcher 2.2.5 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3626,7 +3744,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.4 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.5 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -3936,7 +4054,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.4 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.5 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4041,3 +4159,304 @@ class CatalogDrivenTest(unittest.TestCase):
         self.assertIn("The model list each agent stores is a snapshot from its last setup: it is refreshed when the "
                       "setup is run again, so a model the gateway removed disappears then, not with the daily job.", form)
 
+
+
+class KeyChoiceTest(unittest.TestCase):
+    """2.2.5: one key shared by the agents chosen, or a key for each agent. The user chooses."""
+
+    AGENT_KEY = 'python3 - "$WALLET" "$HOTKEY" "$KEY_NAME" "$CAP" "$KEYDIR" <<\'EOF\''
+    CLI_KEY = 'python3 - "$CLI" "$KEYDIR" "$MODEL" "$EFFORT" "$MODE" "$FAST" <<\'EOF\''
+    HERMES_KEY = 'if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && python3 - "$KEYDIR" "$ENV_FILE" <<\'EOF\''
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.flat = " ".join(cls.doc.split())
+        cls.choice = heredoc(cls.doc, 'python3 - "$KEYS" <<\'EOF\'')
+        cls.remove = heredoc(cls.doc, 'python3 - "$REMOVE" <<\'EOF\'')
+
+    def setUp(self):
+        RenamedModelCatalogTest.setUpClass()
+        self.gw = RenamedModelCatalogTest("run_cli")
+        self.gw.setUp()
+        self.addCleanup(self.gw.doCleanups)
+        self.home = self.gw.home
+        self.conf, self.keydir = self.gw.conf, self.gw.keydir
+        self.minted = 0
+
+    def run_py(self, script, *args, env=None):
+        return subprocess.run([sys.executable, "-I", "-c", script, *args], capture_output=True, text=True,
+                              env=env or {"HOME": str(self.home), "PATH": "/usr/bin:/bin"})
+
+    def mint(self, name):
+        """Agent key (all agents) with a fake btcli that returns a new key each time."""
+        self.minted += 1
+        env = fake_tools(self.home, {"service call": {"body": {"key": "sk-fake-%d" % self.minted}}})
+        result = self.run_py(heredoc(self.doc, self.AGENT_KEY), "w", "h", name, "", str(self.keydir), env=env)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("sk-fake", result.stdout)
+        return result
+
+    def keys(self, mode):
+        return self.run_py(self.choice, mode)
+
+    def cli_key(self, cli):
+        result, _ = run_with_gateway(self.gw.cli_script_path, self.gw.routes,
+                                     (cli, str(self.keydir), self.gw.DEFAULT, "high", "default", self.gw.FAST),
+                                     home=self.home)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result
+
+    def hermes_key(self):
+        env_file = self.home / ".hermes" / "profiles" / "kubetee-tee" / ".env"
+        env_file.parent.mkdir(parents=True, exist_ok=True)
+        result = self.run_py(heredoc(self.doc, self.HERMES_KEY), str(self.keydir), str(env_file))
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return env_file
+
+    def minted_calls(self):
+        calls = (self.home / "btcli-calls").read_text().splitlines()
+        return [c for c in calls if "generate-key" in c]
+
+    def test_the_form_asks_only_with_two_or_more_agents_and_offers_two_answers(self):
+        form = " ".join(self.doc.split("**Asked only when it applies**", 1)[1].split("**Defaults, not asked", 1)[0].split())
+        card = form.split("- **Keys**", 1)[1].split("- **Hermes profiles**", 1)[0]
+        self.assertTrue(card.startswith(", only when the user chose two or more agents; ask it right after the Agents card."))
+        for needle in ("you can see what each agent spent, and block or delete one agent's key without stopping the others",
+                       "One key for all your agents is simpler to manage",
+                       "spend and any cap are then counted for all of them together",
+                       "Offer, in this order: **A separate key for each agent**; **One key for all my agents**.",
+                       "Never pick for the user and name no default.",
+                       "with one agent, ask nothing and use `KEYS=separate`"):
+            self.assertIn(needle, card)
+        self.assertEqual(card.count("**A separate key for each agent**"), 1)
+        self.assertEqual(card.count("**One key for all my agents**"), 1)
+        # The plain sentence comes before the question, and the question before the answers.
+        self.assertLess(card.index("simpler to manage"), card.index("Ask: **"))
+        self.assertLess(card.index("Ask: **"), card.index("Offer, in this order"))
+        # The flow line of the core still counts five cards: this one is conditional.
+        self.assertIn("at most five question cards", self.flat)
+
+    def test_the_limits_and_the_rerun_rule_are_said(self):
+        for needle in ("the gateway counts its spend for all the agents together, so what one agent spent cannot be read",
+                       "a cap (`CAP`) on it is one cap for all of them",
+                       "blocking, deleting or replacing it stops every agent that uses it",
+                       "The daily update job never creates, changes or deletes a key, with either choice.",
+                       "A setup made before version 2.2.5 has no such file and has a key for each agent: it keeps what it has.",
+                       "The key choice is not asked again: an existing setup keeps the keys it has.",
+                       "ask keep or change only when the user asks to change it",
+                       "This key is shared by `<agents>`. Blocking or deleting it stops all of them",
+                       "To remove one agent, never delete a key another agent still holds.",
+                       "with `KEYS=shared` it is one cap for all the agents"):
+            self.assertIn(needle, self.flat)
+        for cli in ("Claude Code", "Codex", "OpenCode", "Kimi Code"):
+            undo = self.flat.split("**Undo (%s).**" % cli, 1)[1][:900]
+            self.assertIn("unless another agent still holds it", undo, cli)
+        self.assertIn("not a key another agent still holds", self.flat.split("**Undo (Hermes).**", 1)[1][:200])
+        entry = changelog_entry("2.2.5")
+        self.assertIn("one key for all", entry["summary"])
+        self.assertIn("installed at their latest release", entry["summary"])
+        self.assertLessEqual(len(entry["summary"]), 300)
+
+    def test_a_shared_key_is_created_once_and_every_agent_points_at_it(self):
+        self.mint("shared")
+        alias = (self.keydir / "alias").read_text()
+        self.assertRegex(alias, r"^shared-[0-9a-f]{6}-\d{6}-[0-9a-f]{4}$")
+        for cli in ("claude-code", "codex", "opencode", "kimi-code"):
+            staged = self.keys("shared")
+            self.assertEqual(staged.returncode, 0, staged.stderr)
+            self.assertNotIn("sk-fake", staged.stdout + staged.stderr)
+            self.cli_key(cli)
+            self.assertEqual((self.conf / (cli + ".key")).read_text().strip(), "sk-fake-1")
+            self.assertEqual((self.conf / (cli + ".alias")).read_text().strip(), alias)
+            self.assertEqual((self.conf / (cli + ".key")).stat().st_mode & 0o777, 0o600)
+        self.assertEqual(self.keys("shared").returncode, 0)
+        env_file = self.hermes_key()
+        self.assertIn("KUBETEE_API_KEY=sk-fake-1", env_file.read_text().splitlines())
+        self.assertEqual((env_file.parent / "scripts" / "kubetee-key-alias").read_text().strip(), alias)
+        self.assertEqual(len(self.minted_calls()), 1)                 # one key, never one per agent
+        self.assertFalse((self.keydir / "key").exists())              # nothing left waiting
+        self.assertEqual((self.conf / "key-mode").read_text(), "shared\n")
+        self.assertEqual((self.conf / "shared.key").stat().st_mode & 0o777, 0o600)
+        shown = self.keys("")
+        self.assertEqual(shown.returncode, 0, shown.stderr)
+        self.assertIn("key choice: shared", shown.stdout)
+        self.assertIn("held by claude-code, codex, kimi-code, opencode, hermes:kubetee-tee", shown.stdout)
+        self.assertIn(hashlib.sha256(b"sk-fake-1").hexdigest(), shown.stdout)
+        self.assertNotIn("sk-fake", shown.stdout)
+
+    def test_the_shared_block_refuses_what_it_cannot_do_safely(self):
+        none = self.keys("shared")
+        self.assertNotEqual(none.returncode, 0)
+        self.assertIn("no shared key yet: run Agent key (all agents) with KEY_NAME=shared", none.stderr)
+        self.mint("codex")                                            # an agent's own key is waiting
+        wrong = self.keys("shared")
+        self.assertNotEqual(wrong.returncode, 0)
+        self.assertIn("not shared-...", wrong.stderr)
+        self.assertFalse((self.conf / "shared.key").exists())
+        self.assertFalse((self.conf / "key-mode").exists())
+        self.assertEqual((self.keydir / "key").read_text(), "sk-fake-1")
+        bad = self.keys("both")
+        self.assertIn("KEYS must be empty (show), separate or shared", bad.stderr)
+        self.assertNotIn("Traceback", none.stderr + wrong.stderr + bad.stderr)
+
+    def test_separate_keys_are_unchanged(self):
+        self.assertEqual(self.keys("separate").returncode, 0)
+        for cli in ("claude-code", "codex"):
+            self.mint(cli)
+            self.assertRegex((self.keydir / "alias").read_text(), r"^%s-[0-9a-f]{6}-\d{6}-[0-9a-f]{4}$" % cli)
+            self.cli_key(cli)
+        self.assertEqual((self.conf / "claude-code.key").read_text().strip(), "sk-fake-1")
+        self.assertEqual((self.conf / "codex.key").read_text().strip(), "sk-fake-2")
+        self.assertEqual(len(self.minted_calls()), 2)
+        self.assertFalse((self.conf / "shared.key").exists())
+        self.assertEqual((self.conf / "key-mode").read_text(), "separate\n")
+        shown = self.keys("").stdout
+        self.assertIn("key choice: separate", shown)
+        self.assertEqual(shown.count("held by"), 2)
+        # An install from before 2.2.5 has no stored choice: shown as separate, and nothing is written.
+        (self.conf / "key-mode").unlink()
+        before = sorted(p.name for p in self.conf.iterdir())
+        self.assertIn("key choice: separate (none stored", self.keys("").stdout)
+        self.assertEqual(sorted(p.name for p in self.conf.iterdir()), before)
+        # The Agent key block is the one every earlier version ran, apart from its text.
+        self.assertIn('"generate-key", "--key-alias", name]', heredoc(self.doc, self.AGENT_KEY))
+
+    def test_removing_one_agent_keeps_a_shared_key(self):
+        self.mint("shared")
+        for cli in ("claude-code", "codex"):
+            self.assertEqual(self.keys("shared").returncode, 0)
+            self.cli_key(cli)
+        calls = len((self.home / "btcli-calls").read_text().splitlines())
+        gone = self.run_py(self.remove, "codex")
+        self.assertEqual(gone.returncode, 0, gone.stderr)
+        self.assertIn("is still held by claude-code: do NOT block or delete it", gone.stdout)
+        self.assertNotIn("sk-fake", gone.stdout)
+        self.assertFalse((self.conf / "codex.key").exists())
+        self.assertFalse((self.conf / "codex.alias").exists())
+        self.assertEqual((self.conf / "claude-code.key").read_text().strip(), "sk-fake-1")
+        self.assertEqual((self.conf / "shared.key").read_text().strip(), "sk-fake-1")
+        # The block never calls btcli: it cannot block or delete a key.
+        self.assertEqual(len((self.home / "btcli-calls").read_text().splitlines()), calls)
+        self.assertNotIn("btcli", self.remove)
+        self.assertNotIn("subprocess", self.remove)
+        # The last holder: only now may the key be deleted, and only on the user's yes.
+        last = self.run_py(self.remove, "claude-code")
+        self.assertIn("No other agent on this computer holds key", last.stdout)
+        self.assertIn("only on the user's yes, then delete shared.key and shared.alias", last.stdout)
+        again = self.run_py(self.remove, "claude-code")
+        self.assertNotEqual(again.returncode, 0)
+        self.assertIn("nothing removed", again.stderr)
+        self.assertIn("set REMOVE to", self.run_py(self.remove, "shared").stderr)
+
+    def test_removing_an_agent_with_its_own_key_says_it_may_be_deleted(self):
+        for cli in ("claude-code", "codex"):
+            self.mint(cli)
+            self.cli_key(cli)
+        gone = self.run_py(self.remove, "codex")
+        self.assertIn("No other agent on this computer holds key codex-", gone.stdout)
+        self.assertNotIn("shared.key", gone.stdout)
+        self.assertEqual((self.conf / "claude-code.key").read_text().strip(), "sk-fake-1")
+
+
+class RustToolchainTest(unittest.TestCase):
+    """2.2.5: a rustup stable toolchain that is behind is updated only on the user's yes."""
+
+    UP = "stable-aarch64-apple-darwin - Up to date : 1.100.1 (20ddd0171 2026-11-25)"
+    BEHIND = ("stable-aarch64-apple-darwin - Update available : 1.97.1 (8bab26f4f 2026-07-14) -> "
+              "1.100.1 (20ddd0171 2026-11-25)")
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.flat = " ".join(cls.doc.split())
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL) if "RUST UPDATE: offer" in b]
+        assert len(blocks) == 1
+        cls.status = blocks[0]
+
+    def run_status(self, rustc="rustup", default="stable-aarch64-apple-darwin (default)", check=None, rustup=True):
+        """rustc: "rustup" (a proxy in ~/.cargo/bin), "other" (elsewhere on PATH) or None."""
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        cargo_bin, other = home / ".cargo" / "bin", home / "brew"
+        cargo_bin.mkdir(parents=True)
+        other.mkdir()
+        def tool(path, body):
+            path.write_text("#!/bin/sh\n" + body)
+            path.chmod(0o755)
+        if rustc:
+            tool((cargo_bin if rustc == "rustup" else other) / "rustc", "echo 'rustc 1.97.1 (8bab26f4f 2026-07-14)'\n")
+        if rustup:
+            tool(cargo_bin / "rustup",
+                 'echo "$*" >> "$HOME/rustup-calls"\ncase "$*" in\n default) echo "%s" ;;\n'
+                 ' check) %s ;;\n *) exit 0 ;;\nesac\n'
+                 % (default, 'printf "%%s\\n" "%s" "rustup - Up to date : 1.29.3"; exit 100' % check if check else "exit 1"))
+        env = {"HOME": str(home), "PATH": "%s:%s:/usr/bin:/bin" % (other, cargo_bin)}
+        out = subprocess.run(["bash", "-c", self.status], capture_output=True, text=True, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        calls = (home / "rustup-calls").read_text().splitlines() if (home / "rustup-calls").exists() else []
+        # The status block only reads: it never updates and never sets a default.
+        self.assertTrue(all(c in ("default", "check") for c in calls), calls)
+        return out.stdout, calls
+
+    def test_the_update_is_offered_only_when_rustups_stable_is_behind(self):
+        out, _ = self.run_status(check=self.BEHIND)
+        self.assertIn("RUST UPDATE: offer (stable-aarch64-apple-darwin - Update available : 1.97.1", out)
+        self.assertIn("-> 1.100.1", out)
+        out, _ = self.run_status(check=self.UP)
+        self.assertIn("RUST UPDATE: none (stable is the latest release)", out)
+        out, _ = self.run_status(check=None)                           # offline: the check gave nothing
+        self.assertIn("RUST UPDATE: none (could not check for a newer stable)", out)
+        # Another toolchain that is behind is not a reason to ask.
+        out, _ = self.run_status(check=self.UP + '" "1.95-aarch64-apple-darwin - Update available : 1.95.0 -> 1.95.1')
+        self.assertIn("RUST UPDATE: none (stable is the latest release)", out)
+        for text in (out,):
+            self.assertEqual(text.count("RUST UPDATE:"), 1)
+
+    def test_a_rust_not_from_rustup_and_a_default_that_is_not_stable_are_left_alone(self):
+        out, calls = self.run_status(rustc="other", check=self.BEHIND)  # Homebrew's rustc is first on PATH
+        self.assertIn("/brew/rustc, rustc 1.97.1 (8bab26f4f 2026-07-14), not installed by rustup: used as it is", out)
+        self.assertIn("RUST UPDATE: none", out)
+        self.assertEqual(calls, [])
+        out, calls = self.run_status(rustc="other", rustup=False)
+        self.assertIn("not installed by rustup: used as it is", out)
+        for default in ("nightly-x86_64-unknown-linux-gnu (default)", "1.89-aarch64-apple-darwin (default)"):
+            out, calls = self.run_status(default=default, check=self.BEHIND)
+            self.assertIn("RUST UPDATE: none (the default toolchain is not stable: left as it is)", out)
+            self.assertEqual(calls, ["default"])                       # not even a check
+        out, _ = self.run_status(rustc=None, rustup=False)
+        self.assertEqual(out, "RUST: none found\nRUST UPDATE: none\n")
+
+    def test_the_user_is_asked_first_and_a_no_keeps_the_installed_toolchain(self):
+        part = self.flat.split("#### Rust for the verifier", 1)[1].split("The build block in `SKILL.md` tests", 1)[0]
+        for needle in ("ask the user with a question card before you change anything",
+                       "Updating it changes the Rust stable toolchain in `~/.rustup` to the latest release, and changes "
+                       "nothing else.",
+                       "Answers: **Update Rust stable**; **Keep the installed version**.",
+                       "On a yes run `rustup update --no-self-update stable`, then build.",
+                       "On a no, build with the installed version, and say in the report that Rust was not updated",
+                       "A Rust that rustup did not install (Homebrew, a system package) is never updated here.",
+                       "A default toolchain that is not stable (nightly, a pinned version) is never changed and never "
+                       "updated",
+                       "the verifier's commit (`VERIFIER_REV`) and `--locked` stay exactly as they are",
+                       "The daily update job never checks or updates Rust: it asks nothing."):
+            self.assertIn(needle, part)
+        # The update command is in the text for the yes only: no block runs it, so a no changes nothing.
+        blocks = re.findall(r"```bash\n(.*?)```", self.doc, flags=re.DOTALL)
+        self.assertFalse([b for b in blocks if "rustup update" in b])
+        self.assertNotIn("rustup update", self.status)
+        self.assertNotIn("rustup default stable", self.status)
+        # The daily jobs do not touch Rust.
+        for opener in ("kubetee-update.sh", "kubetee-cli-update"):
+            for b in blocks:
+                if opener in b and "cargo install --locked" not in b:
+                    self.assertNotIn("rustup", b, opener)
+        # The pin is what it was.
+        install = next(b for b in blocks if "cargo install --locked" in b)
+        self.assertIn("VERIFIER_REV=a91c52f11e38e06113ec723d10282d4e845c8eb5", install)
+        self.assertIn('--rev "$VERIFIER_REV" kubetee-attestation-verifier', install)
+        self.assertNotIn("rustup", install.replace("rustup has no default toolchain", ""))
+        core = " ".join((ROOT / "SKILL.md").read_text().split())
+        self.assertIn("follow **Rust for the verifier** in `parts/hub-skills.md`: it asks the user before it installs "
+                      "or updates Rust, and never changes the pin above.", core)
+        self.assertIn("rustup stable Rust is updated only on your yes", changelog_entry("2.2.5")["summary"])

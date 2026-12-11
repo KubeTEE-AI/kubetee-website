@@ -1,13 +1,13 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md` as this file tells you to.
@@ -114,7 +114,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.4 claude-code
+# kubetee-launcher 2.2.5 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -432,7 +432,16 @@ others = sorted(n for n in mcp if n != "kubetee")
 if others:
     print("other MCP servers in this session:", " ".join(others))
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/claude-code.cli-version")) as f:
+            lines = f.read().splitlines()
+        seen, tested = lines[0].split()[:2]
+    except (OSError, ValueError, IndexError):
+        seen, tested, lines = "", "", []
+    note = "" if seen == tested else (" (this is Claude Code " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   rc=$?
   rm -f "$D/kubetee-check.txt" "$D/mcp.txt" "$D/out.jsonl"; rmdir "$D" 2> /dev/null
@@ -452,6 +461,6 @@ do not work with KubeTEE: both need a claude.ai login and Anthropic's API.
 and `~/.claude-kubetee` (a launcher of the user's own is in
 `claude-kubetee.before-kubetee`). Default `claude`: restore
 `settings.json.before-kubetee` and run `claude mcp remove --scope user
-kubetee`. Then delete the key (Step 5).
+kubetee`. Then delete the key (Step 5), unless another agent still holds it: **Key choice (all agents)** shows that.
 
 [//]: # (end setup)

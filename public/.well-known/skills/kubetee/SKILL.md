@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.4
+version: 2.2.5
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -289,7 +289,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.4"
+THIS_COPY = "2.2.5"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -322,7 +322,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.4"
+THIS_COPY = "2.2.5"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -538,17 +538,18 @@ EOF
 
 #### Agent key (all agents)
 
-Each agent gets its own bearer key. Set `KEY_NAME` to the agent's name:
-`hermes`, `claude-code`, `codex`, `opencode` or `kimi-code`. The block names
-the key `<KEY_NAME>-<computer>-<date>-<random>`, for example
+Each agent gets its own bearer key, or all share one: with two or more
+agents, follow **Key choice (all agents)** in `parts/hub-skills.md`. Set
+`KEY_NAME` to the agent's name (`hermes`, `claude-code`, `codex`, `opencode`
+or `kimi-code`), or to `shared`. The block names the key
+`<KEY_NAME>-<computer>-<date>-<random>`, for example
 `claude-code-3fa9c1-261211-7b2e`: six characters of a hash of this computer's
 name (not the name itself), today as YYMMDD and four random characters: no
-personal data. All keys spend from the hotkey's one balance, and one key per
-agent lets the user cap, block or delete each one alone (Step 5). `CAP` is
-empty (no cap) unless the user asked for one. A setup check costs a few cents
-at most, depending on the model chosen, and every update runs it again. On an
-update, skip this part unless the user wants a new key. The key is returned once. This block writes it to a private directory and
-prints only its name:
+personal data. All keys spend from the hotkey's one balance. `CAP` is empty
+(no cap) unless the user asked for one. A setup check costs a few cents at
+most, depending on the model chosen, and every update runs it again. On an
+update, skip this part unless the user wants a new key. The key is returned
+once. This block writes it to a private directory and prints only its name:
 
 ```bash
 KEY_NAME=<KEY_NAME>
@@ -604,9 +605,9 @@ EOF
 
 The key is now in `$KEYDIR/key` and its name in `$KEYDIR/alias`; the agent's
 key part moves the key into the agent's store, keeps the name beside it and
-deletes both. A re-run never looks a key up by its name: it uses the key the
-agent already stores, so a key created by an earlier version under the plain
-agent name keeps working.
+deletes both.
+
+[//]: # (part parts/hub-skills.md keys)
 
 #### Model choices (all agents)
 
@@ -809,8 +810,7 @@ agent needs three values, and two more for the tools:
 Give this agent its own key too: run **Agent key (all agents)** with
 `KEY_NAME` set to a short name for the agent (lower-case letters, digits and
 hyphens). One key per agent means the user can cap, block or delete this
-agent's access alone, and see what it spent, without touching the other
-agents. Store the key from `$KEYDIR/key` in the agent's secret store or
+agent's access alone, and see what it spent. Store the key from `$KEYDIR/key` in the agent's secret store or
 environment as `KUBETEE_API_KEY`, then delete `key` and `alias` in `$KEYDIR`.
 Never put it in a committed or shared config file.
 
@@ -938,8 +938,11 @@ EOF
 Otherwise the user chooses among the printed keys, or gets a new key
 (**Agent key**) before an old one is deleted.
 
-Rename a key when the user asks (only the alias changes; the key keeps
-working):
+Before you change a key or remove an agent, follow **A key that agents
+share** in `parts/hub-skills.md`.
+
+[//]: # (part parts/hub-skills.md keys-step5)
+Rename a key when the user asks (only the alias changes):
 
 ```bash
 TOKEN=<TOKEN>
@@ -958,7 +961,7 @@ B() { btcli --network finney service call --netuid 90 "$@"; }
 B block-key --key "$TOKEN" -w "$WALLET" -H "$HOTKEY" --json
 ```
 
-Unblock a key the user blocked earlier, when they ask for it back:
+Unblock a key when the user asks for it back:
 
 ```bash
 TOKEN=<TOKEN>
@@ -968,7 +971,7 @@ B unblock-key --key "$TOKEN" -w "$WALLET" -H "$HOTKEY" --json
 
 Delete a key only when the user asks: it cannot be undone, and every agent
 that uses it stops working. A lost key cannot be shown again: create a new key
-(**Agent key**, Step 4), then delete the old one. Show the user the key's alias from
+(**Agent key**, Step 4), then delete the old. Show the user the key's alias from
 `list-keys` and run this only after an explicit yes:
 
 ```bash
@@ -977,9 +980,9 @@ B() { btcli --network finney service call --netuid 90 "$@"; }
 B delete-key --key "$TOKEN" -w "$WALLET" -H "$HOTKEY" --json
 ```
 
-What a deleted key spent stays counted on the balance. Then remove the agent's
-local copy, never printing it: for a coding CLI, on the user's yes, delete
-`~/.config/kubetee/<CLI>.key` (Kimi Code's settings hold a copy too: run its
+What a deleted key spent stays counted on the balance. Then remove the
+local copy of each agent that held it, never printing it: for a coding CLI, on
+the user's yes, delete `~/.config/kubetee/<CLI>.key` (Kimi Code's settings hold a copy too: run its
 setup part with the new key, or remove its `kubetee` provider and MCP entry);
 for Hermes, remove the `KUBETEE_API_KEY` line from the profile's `.env`, and
 delete any `.env.bak-<date>` copies next to it (a Hermes update made them).
@@ -1091,29 +1094,11 @@ cargo --version >/dev/null 2>&1 \
   && cargo install --list --root "$VERIFIER_HOME" | grep -F "rev=$VERIFIER_REV#"
 ```
 
-The block tests that `cargo` runs, not only that a file of that name exists:
-a `cargo` installed by rustup with no default toolchain is on `PATH` but
-fails. If it prints `cargo does not work here`, ask the user whether to
-install Rust with its official installer (rustup, into `~/.cargo` and
-`~/.rustup`, no system change), and on a yes run this, then the block above
-again. When rustup is already installed, the block runs `rustup default
-stable` only if rustup has no default toolchain. With a default toolchain set
-it changes nothing: it shows the `cargo` error and stops, so the user decides:
+Before this block, and when it prints `cargo does not work here`, follow
+**Rust for the verifier** in `parts/hub-skills.md`: it asks the user before
+it installs or updates Rust, and never changes the pin above.
 
-```bash
-if command -v rustup >/dev/null 2>&1; then
-  case "$(rustup default 2>&1)" in
-    *"no default toolchain"*) rustup default stable && cargo --version ;;
-    *) echo "rustup already has a default toolchain, so nothing was changed. The cargo error:"; cargo --version; false ;;
-  esac
-else
-  F="$(mktemp)" &&
-  curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
-  sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
-  rc=$?; rm -f "$F"; test "$rc" = 0
-fi
-```
-
+[//]: # (part parts/hub-skills.md rust)
 It must print one line with `rev=a91c52f11e38e06113ec723d10282d4e845c8eb5` and
 exit 0; if not, stop and tell the user. A re-run keeps that copy or replaces
 an older one. The commit pins the source and `--locked` pins every dependency

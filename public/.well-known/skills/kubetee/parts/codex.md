@@ -1,13 +1,13 @@
 # KubeTEE onboarding: Codex
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md` as this file tells you to.
@@ -56,7 +56,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 2.2.4 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 2.2.5 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -78,7 +78,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -213,7 +213,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 2.2.4 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 2.2.5 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -236,7 +236,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.4 codex
+# kubetee-launcher 2.2.5 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -503,7 +503,16 @@ if mode == "kubetee" and any(n != "kubetee" and t for n, t in servers.items()):
 if not hub or any("- %s: " % n not in prompt for n in ["kubetee"] + hub):
     problems.append("this skill or the Hub skills are not listed: run KubeTEE skills (coding CLIs)")
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/codex.cli-version")) as f:
+            lines = f.read().splitlines()
+        seen, tested = lines[0].split()[:2]
+    except (OSError, ValueError, IndexError):
+        seen, tested, lines = "", "", []
+    note = "" if seen == tested else (" (this is Codex " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
 fi
 ```
@@ -559,6 +568,6 @@ Codex Cloud and ChatGPT sign-in do not work with KubeTEE.
 `~/.codex-kubetee`. Default `codex`: delete the two `# >>> kubetee` sections
 from `config.toml` and the `# kubetee-replaced: ` prefixes from the user's
 lines (or restore `config.toml.before-kubetee`), and the `kubetee-codex-tls`
-lines from the shell startup files. Then delete the key (Step 5).
+lines from the shell startup files. Then delete the key (Step 5), unless another agent still holds it: **Key choice (all agents)** shows that.
 
 [//]: # (end setup)

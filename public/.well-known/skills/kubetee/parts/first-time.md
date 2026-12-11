@@ -1,13 +1,13 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 ## The form and the three pauses
@@ -214,6 +214,17 @@ blocks are simulated answers, not defaults of this skill.
   wallet: **"Pay with TAO, or by burning SN90 alpha stake on validator
   `<validator hotkey>`?"** (the stake is destroyed, not moved; a small TAO
   network fee still applies). Without SN90 stake the payment is TAO.
+- **Keys**, only when the user chose two or more agents; ask it right after
+  the Agents card. *Each agent needs a KubeTEE API key. With a separate key
+  for each agent, you can see what each agent spent, and block or delete one
+  agent's key without stopping the others. One key for all your agents is
+  simpler to manage, but spend and any cap are then counted for all of them
+  together, and blocking or deleting the key stops them all.* Ask: **"A
+  separate key for each agent, or one key for all your agents?"** Offer, in
+  this order: **A separate key for each agent**; **One key for all my
+  agents**. Never pick for the user and name no default. The answer sets
+  `KEYS` (`separate` or `shared`); with one agent, ask nothing and use
+  `KEYS=separate`.
 - **Hermes profiles**, only when Hermes Agent was chosen. *The new
   `kubetee-tee` profile works under the Confidential profile. KubeTEE (its
   models, MCP tools and skills) can also be added to the Hermes profiles you
@@ -265,11 +276,16 @@ validator, for alpha), `DAILY_CAP` (empty for none), `SETUPS` and `PROFILE`
 when the user also chose the agent they already use; a CLI to install gets
 `<agent>:strict` only), `MODEL`,
 `EFFORT` and `FAST` (model and effort; `FAST` empty means the same model), `CAP`
-(empty for no cap, `100`, or the amount) and the daily job.
+(empty for no cap, `100`, or the amount; with `KEYS=shared` it is one cap
+for all the agents), `KEYS` (**Key choice (all agents)**, Step 4) and the
+daily job.
 
 A re-run (Step 0 or a top-up) asks only what changes: the stored model,
 effort and fast/small choices are shown with keep or change, and a top-up
-asks only the credit question and Pause 2.
+asks only the credit question and Pause 2. The key choice is not asked again:
+an existing setup keeps the keys it has. Show the stored choice (**Key choice
+(all agents)** with `KEYS` empty), and ask keep or change only when the user
+asks to change it.
 
 ### Pause 2: the money confirmation
 

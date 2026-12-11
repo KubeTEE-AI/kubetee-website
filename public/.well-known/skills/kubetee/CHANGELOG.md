@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.5 (2026-12-11)
+
+With two or more agents, the setup asks: a key for each agent, or one key for all (simpler, but spend and cap count for all together). Coding CLIs are installed at their latest release; an older installed CLI or rustup stable Rust is updated only on your yes. Existing setups keep their keys.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.4 (2026-12-11)
 
 The agent says in one sentence what a command does before asking to run it. The form asks one question at a time, and asks about every agent, one card each, when a card cannot hold them all (Kimi Code was left out). No setup changes.

@@ -1,13 +1,13 @@
 # KubeTEE onboarding: the Hub sync script and the agent's instructions
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 ## The Hub sync script (Step 4, Hermes and every coding CLI)
@@ -380,3 +380,280 @@ instruction file, and the installed `kubetee` skill and Hub skills carry the
 guidance there.
 
 [//]: # (end sync)
+
+## One key or a key per agent (Step 4 and Step 5)
+
+[//]: # (begin keys)
+A re-run never looks a key up by its name: it uses the key the agent already
+stores, so a key created by an earlier version under the plain agent name
+keeps working.
+
+#### Key choice (all agents)
+
+The user's answer to the Keys question of the form is `KEYS`: `separate` (a
+key for each agent) or `shared` (one key for all the agents chosen). It is
+asked only when two or more agents are set up; with one agent it is
+`separate`. The choice is stored in `~/.config/kubetee/key-mode`. A setup made
+before version 2.2.5 has no such file and has a key for each agent: it keeps
+what it has.
+
+- **`separate`:** run **Agent key (all agents)** once for each agent, with
+  `KEY_NAME` set to that agent's name, then the agent's key part. Nothing else
+  changes.
+- **`shared`:** run **Agent key (all agents)** once, with `KEY_NAME=shared`.
+  Then, before each agent's key part, run the block below with `KEYS=shared`.
+  The first time it keeps the new key in `~/.config/kubetee/shared.key` (mode
+  600); every time it puts a copy in `$KEYDIR` for the next agent's key part,
+  which moves it into that agent's store as usual. One key is created, and
+  every agent holds the same key.
+
+Tell the user the limits of a shared key before they choose it, and again
+before you act on one: the gateway counts its spend for all the agents
+together, so what one agent spent cannot be read; a cap (`CAP`) on it is one
+cap for all of them; and blocking, deleting or replacing it stops every agent
+that uses it. The daily update job never creates, changes or deletes a key,
+with either choice.
+
+With `KEYS` empty the block changes nothing. It prints the stored choice and
+which agents on this computer hold which key, matched by the key's SHA-256
+(the `token` of `list-keys`), never by its alias. Run it that way on a re-run
+(Step 0), and show the user the stored choice. Ask keep or change only when
+the user asks to change it:
+
+```bash
+KEYS=
+python3 - "$KEYS" <<'EOF'
+import glob, hashlib, os, sys
+keys = sys.argv[1]
+home = os.path.expanduser("~")
+conf = os.path.join(home, ".config", "kubetee")
+keydir = os.path.join(home, ".config", "kubetee-onboarding")
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+def put(path, text):
+    """Write a private file (mode 600) without following a link."""
+    if os.path.lexists(path):
+        os.remove(path)
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(text)
+def holders():
+    """{sha256 of a key: [agents on this computer that hold it]}, and {sha256: its stored name}."""
+    found, names = {}, {}
+    def add(agent, key, alias):
+        if key.startswith("sk-"):
+            digest = hashlib.sha256(key.encode()).hexdigest()
+            found.setdefault(digest, []).append(agent)
+            if alias:
+                names.setdefault(digest, alias)
+    for path in sorted(glob.glob(os.path.join(conf, "*.key"))):
+        agent = os.path.basename(path)[:-4]
+        if agent != "shared":
+            add(agent, read(path), read(path[:-4] + ".alias"))
+    root = os.path.join(home, ".hermes")
+    for h in [root] + sorted(glob.glob(os.path.join(root, "profiles", "*"))):
+        line = [l for l in read(os.path.join(h, ".env")).splitlines() if l.startswith("KUBETEE_API_KEY=")]
+        if line:
+            add("hermes:" + ("default" if h == root else os.path.basename(h)), line[-1].split("=", 1)[1].strip(),
+                read(os.path.join(h, "scripts", "kubetee-key-alias")))
+    shared = read(os.path.join(conf, "shared.key"))
+    if shared.startswith("sk-"):
+        names[hashlib.sha256(shared.encode()).hexdigest()] = read(os.path.join(conf, "shared.alias")) or "shared"
+        found.setdefault(hashlib.sha256(shared.encode()).hexdigest(), [])
+    return found, names
+if keys == "":
+    stored = read(os.path.join(conf, "key-mode"))
+    print("key choice:", stored or "separate (none stored: a key for each agent, as before version 2.2.5)")
+    found, names = holders()
+    for digest, agents in sorted(found.items(), key=lambda kv: kv[1]):
+        print("key %s (token %s): %s" % (names.get(digest, "with no stored name"), digest,
+                                         ("held by " + ", ".join(agents)) if agents else "held by no agent here"))
+    if not found:
+        print("no agent on this computer holds a KubeTEE key")
+elif keys == "separate":
+    os.makedirs(conf, mode=0o700, exist_ok=True)
+    put(os.path.join(conf, "key-mode"), "separate\n")
+    print("key choice stored: separate. Run Agent key (all agents) once for each agent")
+elif keys == "shared":
+    store, staged = os.path.join(conf, "shared.key"), os.path.join(keydir, "key")
+    os.makedirs(conf, mode=0o700, exist_ok=True)
+    if not read(store).startswith("sk-"):
+        alias = read(os.path.join(keydir, "alias"))
+        if not read(staged).startswith("sk-"):
+            sys.exit("no shared key yet: run Agent key (all agents) with KEY_NAME=shared, then this block again")
+        if not alias.startswith("shared-"):
+            sys.exit("the key waiting in %s is named %s, not shared-...: use it in its agent's key part first, "
+                     "then create the shared key" % (keydir, alias or "nothing"))
+        put(store, read(staged) + "\n")
+        put(os.path.join(conf, "shared.alias"), alias + "\n")
+    put(os.path.join(conf, "key-mode"), "shared\n")
+    alias = read(os.path.join(conf, "shared.alias")) or "shared"
+    if read(staged).startswith("sk-") and read(staged) != read(store):
+        sys.exit("another key is waiting in %s: use it in its agent's key part first" % keydir)
+    os.makedirs(keydir, mode=0o700, exist_ok=True)
+    os.chmod(keydir, 0o700)
+    put(staged, read(store))
+    put(os.path.join(keydir, "alias"), alias)
+    print("shared key %s is ready in %s for the next agent's key part" % (alias, keydir))
+else:
+    sys.exit("KEYS must be empty (show), separate or shared")
+EOF
+```
+
+It never prints a key. **To change the choice later** (only when the user
+asks): from separate to shared, run **Agent key (all agents)** with
+`KEY_NAME=shared`, then this block with `KEYS=shared` and each agent's key
+part in turn, check each agent, and delete the old keys by their `token` only
+on the user's yes (Step 5). From shared to separate, store `KEYS=separate`,
+run **Agent key (all agents)** and the key part for each agent, and delete the
+shared key only when this block, with `KEYS` empty, shows that no agent holds
+it any more; then delete `shared.key` and `shared.alias` in
+`~/.config/kubetee`.
+[//]: # (end keys)
+
+[//]: # (begin keys-step5)
+**A key that agents share.** Before you rename, block, delete or replace a
+key, run **Key choice (all agents)** (Step 4) with `KEYS` empty: it prints
+which agents on this computer hold each key, with the key's `token`. It sees
+this computer only: a key can also be in use on another one. When more than
+one agent holds the key, say this to the user before you act, with the
+agents' names, and wait for a yes: *"This key is shared by `<agents>`.
+Blocking or deleting it stops all of them, and replacing it means giving each
+of them the new key."* A shared key has one spend figure and one cap
+(`max_budget`) for all its agents.
+
+To remove one agent, never delete a key another agent still holds. For a
+coding CLI, set `REMOVE` to its name: this block deletes only that agent's
+local copy of the key and says whether the key is still held (for Hermes, run **Key choice** first, then
+remove the `KUBETEE_API_KEY` line from the profile's `.env` as said below):
+
+```bash
+REMOVE=
+python3 - "$REMOVE" <<'EOF'
+import glob, hashlib, os, sys
+cli = sys.argv[1]
+if cli not in ("claude-code", "codex", "opencode", "kimi-code"):
+    sys.exit("set REMOVE to claude-code, codex, opencode or kimi-code")
+home = os.path.expanduser("~")
+conf = os.path.join(home, ".config", "kubetee")
+def read(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return f.read().strip()
+    except (OSError, UnicodeDecodeError):
+        return ""
+key = read(os.path.join(conf, cli + ".key"))
+if not key.startswith("sk-"):
+    sys.exit("%s holds no key in %s: nothing removed" % (cli, conf))
+alias = read(os.path.join(conf, cli + ".alias")) or "with no stored name"
+others = [os.path.basename(p)[:-4] for p in sorted(glob.glob(os.path.join(conf, "*.key")))
+          if os.path.basename(p)[:-4] not in (cli, "shared") and read(p) == key]
+root = os.path.join(home, ".hermes")
+for h in [root] + sorted(glob.glob(os.path.join(root, "profiles", "*"))):
+    if any(l.split("=", 1)[1].strip() == key for l in read(os.path.join(h, ".env")).splitlines()
+           if l.startswith("KUBETEE_API_KEY=")):
+        others.append("hermes:" + ("default" if h == root else os.path.basename(h)))
+for name in (cli + ".key", cli + ".alias"):
+    if os.path.lexists(os.path.join(conf, name)):
+        os.remove(os.path.join(conf, name))
+token = hashlib.sha256(key.encode()).hexdigest()
+if others:
+    print("removed the key copy of %s. Key %s (token %s) is still held by %s: do NOT block or delete it"
+          % (cli, alias, token, ", ".join(others)))
+else:
+    print("removed the key copy of %s. No other agent on this computer holds key %s (token %s): delete it "
+          "(Step 5) only on the user's yes%s" % (cli, alias, token, ", then delete shared.key and shared.alias in "
+          + conf if read(os.path.join(conf, "shared.key")) == key else ""))
+EOF
+```
+
+To replace a shared key (when it may have leaked, for example): delete
+`shared.key` and `shared.alias` in `~/.config/kubetee` (the agents keep their
+copies and go on working), run **Agent key (all agents)** with
+`KEY_NAME=shared`, then **Key choice** with `KEYS=shared` and each agent's key
+part in turn, check each agent, and only then delete the old key by its
+`token`.
+
+[//]: # (end keys-step5)
+
+## Rust for the verifier (Verify, in `SKILL.md`)
+
+[//]: # (begin rust)
+#### Rust for the verifier
+
+The verifier is built with the user's Rust. This part is only about the Rust
+toolchain: the verifier's commit (`VERIFIER_REV`) and `--locked` stay exactly
+as they are. Run this block first. It changes nothing: it says which Rust is
+used and whether rustup's stable toolchain is behind the latest stable:
+
+```bash
+RUSTC="$(command -v rustc || true)"
+BIN="${CARGO_HOME:-$HOME/.cargo}/bin"
+if [ -z "$RUSTC" ]; then
+  echo "RUST: none found"; echo "RUST UPDATE: none"
+elif ! command -v rustup >/dev/null 2>&1 || [ "${RUSTC#"$BIN"/}" = "$RUSTC" ]; then
+  echo "RUST: $RUSTC, $(rustc --version 2>&1 | head -n 1), not installed by rustup: used as it is"
+  echo "RUST UPDATE: none"
+else
+  DEFAULT="$(rustup default 2>&1 | head -n 1)"
+  echo "RUST: rustup, default toolchain $DEFAULT, $(rustc --version 2>&1 | head -n 1)"
+  case "$DEFAULT" in
+    stable-*)
+      CHECK="$(rustup check 2>/dev/null | grep '^stable-' | head -n 1)"
+      case "$CHECK" in
+        *"pdate available"*) echo "RUST UPDATE: offer ($CHECK)" ;;
+        *"p to date"*) echo "RUST UPDATE: none (stable is the latest release)" ;;
+        *) echo "RUST UPDATE: none (could not check for a newer stable)" ;;
+      esac ;;
+    *) echo "RUST UPDATE: none (the default toolchain is not stable: left as it is)" ;;
+  esac
+fi
+```
+
+- **`RUST UPDATE: offer`**: ask the user with a question card before you
+  change anything. Say first, with the two versions the line shows: *"Your
+  Rust stable toolchain is behind the latest release. Updating it changes the
+  Rust stable toolchain in `~/.rustup` to the latest release, and changes
+  nothing else."* Answers: **Update Rust stable**; **Keep the installed
+  version**. On a yes run `rustup update --no-self-update stable`, then build.
+  On a no, build with the installed version, and say in the report that Rust
+  was not updated and which version built the verifier.
+- **`RUST UPDATE: none`**: ask nothing and change nothing. Tell the user which
+  Rust is used and its version, as the `RUST:` line says, and build. A Rust
+  that rustup did not install (Homebrew, a system package) is never updated
+  here. A default toolchain that is not stable (nightly, a pinned version) is
+  never changed and never updated: the build uses it. If it is older than the
+  verifier needs, cargo says so and the build stops: tell the user, who
+  decides.
+- **`RUST: none found`**: the build block prints `cargo does not work here`;
+  see below.
+
+The daily update job never checks or updates Rust: it asks nothing.
+
+The build block in `SKILL.md` tests that `cargo` runs, not only that a file
+of that name exists: a `cargo` installed by rustup with no default toolchain
+is on `PATH` but fails. If it prints `cargo does not work here`, ask the user
+whether to install Rust with its official installer (rustup, into `~/.cargo`
+and `~/.rustup`, no system change; it installs the latest stable), and on a
+yes run this, then the build block again. When rustup is already installed, the block runs `rustup default
+stable` only if rustup has no default toolchain. With a default toolchain set
+it changes nothing: it shows the `cargo` error and stops, so the user decides:
+
+```bash
+if command -v rustup >/dev/null 2>&1; then
+  case "$(rustup default 2>&1)" in
+    *"no default toolchain"*) rustup default stable && cargo --version ;;
+    *) echo "rustup already has a default toolchain, so nothing was changed. The cargo error:"; cargo --version; false ;;
+  esac
+else
+  F="$(mktemp)" &&
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
+  sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
+  rc=$?; rm -f "$F"; test "$rc" = 0
+fi
+```
+[//]: # (end rust)
