@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.0.8
+version: 2.1.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -180,8 +180,8 @@ The user is asked three times; everything else runs without questions.
 1. **Prepare, no questions:** Step 0 (use the current copy of this skill),
    Step 1 (tools and the on-chain service), then the read-only **Before the
    form** block below.
-2. **Pause 1, the form:** at most four question cards with selectable
-   answers (wallet, credit, agents, model); everything else is a stated
+2. **Pause 1, the form:** at most five question cards with selectable
+   answers (new or experienced, wallet, credit, agents, model); everything else is a stated
    default the user can change,
    the model included: the public model list needs no key and no credit.
 3. **No questions:** Step 2 creates or assigns the wallet; Step 3 prices the
@@ -197,7 +197,9 @@ The user is asked three times; everything else runs without questions.
    provider, MCP tools, Hub skills, launcher, checks and setup record. The
    KubeTEE agent gets the Confidential profile and its privacy fixes; a default
    agent the user also chose gets KubeTEE without that policy.
-7. **Pause 3, exceptions and the report:** the few things that need a
+7. **No questions:** **After setup** (Step 4) lists what the Skills Hub
+   installed and always verifies KubeTEE's confidential computing claim.
+8. **Pause 3, exceptions and the report:** the few things that need a
    decision, then one report per agent with its Undo line.
 
 Later: Step 0 on every use (the daily update job runs it for you, if
@@ -288,7 +290,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.0.8"
+THIS_COPY = "2.1.0"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -321,7 +323,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.0.8"
+THIS_COPY = "2.1.0"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -497,6 +499,43 @@ already uses is `MODE=default`. A coding CLI that is not installed is
 installed with **Install a missing CLI (coding CLIs)**, and a missing Hermes
 Agent with **Install Hermes Agent** in `parts/hermes.md`; each then gets only
 its KubeTEE agent.
+
+#### After setup: Hub skills and verification (every onboarding)
+
+Run this once, after the last agent's record, without asking. It is not
+optional: every onboarding ends with both results in the report.
+
+1. **What the Skills Hub gave the agents.** Each agent's Hub part has already
+   installed the public skills. This read-only block (no key) lists them, so
+   the report can say what the user can do now (for example generate images
+   or video, ask the decision model, or verify attestation, when the Hub
+   lists a skill for it):
+
+```bash
+python3 - <<'EOF'
+import json, ssl, sys, urllib.request
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+try:
+    with urllib.request.urlopen("https://llm.kubetee.ai/public/skill_hub", timeout=60, context=ctx) as r:
+        doc = json.load(r)
+except (OSError, ValueError) as e:
+    sys.exit("cannot read the Skills Hub catalog: %s" % e)
+rows = doc.get("plugins") if isinstance(doc, dict) else doc
+rows = [r for r in rows or [] if isinstance(r, dict) and r.get("enabled") and r.get("security_scan_passed")]
+if not rows:
+    sys.exit("the Skills Hub lists no installable skill: tell the user")
+for r in sorted(rows, key=lambda r: str(r.get("name"))):
+    print("HUB SKILL: %s %s: %s" % (r.get("name"), r.get("version"), " ".join(str(r.get("description") or "").split())))
+EOF
+```
+
+2. **Verify the confidential computing claim.** Run the three blocks of
+   that section (below) now. It must end with `VERDICT PASS`. If `cargo` is
+   missing, ask the user with a card whether to install Rust (that section
+   has the command) and run it on a yes; on a no, or on any failure, the
+   report says **not verified** and why. Never report KubeTEE as verified
+   without `VERDICT PASS` from this run.
 
 #### Agent key (all agents)
 
@@ -911,7 +950,8 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 This check is about the gateway your connection ends in: it proves the
 gateway runs in an AMD SEV-SNP guest and that the TLS key of your connection
 was generated inside it. It is a check you run, not a property of every
-request: nothing in a normal API reply is proof. It takes about a minute
+request: nothing in a normal API reply is proof. Every onboarding runs it
+once (**After setup**, Step 4). It takes a few minutes the first time
 (most of it the verifier build). Fetch the evidence with a fresh nonce
 and keep the TLS certificate of the same connection (each replica has its own
 key, so a second connection can reach another one):
@@ -960,6 +1000,17 @@ command -v cargo >/dev/null 2>&1 \
     --git https://github.com/KubeTEE-AI/kubetee-attestation-verifier \
     --rev "$VERIFIER_REV" kubetee-attestation-verifier \
   && cargo install --list --root "$VERIFIER_HOME" | grep -F "rev=$VERIFIER_REV#"
+```
+
+If `cargo` is missing, ask the user whether to install Rust with its official
+installer (rustup, into `~/.cargo` and `~/.rustup`, no system change), and on
+a yes run this, then the block above again:
+
+```bash
+F="$(mktemp)" &&
+curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
+sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
+rc=$?; rm -f "$F"; test "$rc" = 0
 ```
 
 It must print one line with `rev=a91c52f11e38e06113ec723d10282d4e845c8eb5` and

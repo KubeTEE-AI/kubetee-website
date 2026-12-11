@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.1.0 (2026-12-11)
+
+First card asks new or experienced; a new user gets wallet, TAO, alpha and gamma explained in plain words. Every onboarding now ends with After setup: the Skills Hub skills listed as what you can do now, and the attestation check always run. No setup part changed.
+
 ## 2.0.8 (2026-12-11)
 
 The agents card offers to install Hermes Agent when it is missing: the official installer runs without questions, and only the kubetee-tee profile is created. No setup part changed.

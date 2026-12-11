@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.8 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -117,6 +117,23 @@ each question, and offer only the agents the block above found installed.
 Never pick an answer yourself; in an unattended test, the answers passed to the
 blocks are simulated answers, not defaults of this skill.
 
+0. **New or experienced.** *Your answer decides how much I explain.*
+   Always the first card. Ask: **"Are you new to
+   Bittensor, or do you already have a wallet with TAO?"** Offer: **I'm
+   new**; **I have a wallet**.
+   - **I'm new:** tell the user this, in these words, then skip the Wallet
+     card and use a new dedicated wallet:
+     *"Four words you will see. **Wallet:** a pair of keys kept on this
+     computer; I create one used only for KubeTEE, and you keep its recovery
+     phrase. **TAO:** the coin of the Bittensor network; you buy it in the
+     TAO.com app or on an exchange and send it to your wallet's address.
+     **Alpha:** each Bittensor subnet has its own token, called alpha;
+     KubeTEE is subnet 90 (SN90). You do not need alpha: it is only another
+     way to pay if you already hold some. **Gamma:** prepaid credit for one
+     service. Your wallet turns TAO into gamma for KubeTEE, and 1 gamma is 1
+     US dollar of use. You confirm the exact amount before anything is
+     paid, and a purchase cannot be undone."*
+   - **I have a wallet:** no explanation; go on with the Wallet card.
 1. **Wallet.** *KubeTEE bills a Bittensor hotkey, and the agent signs for it
    without prompts, so use a small wallet kept for this.* Ask: **"Create a new
    dedicated wallet without a password, or use an existing wallet (which
@@ -249,7 +266,9 @@ Ask only about what needs a decision, in one message:
   where it would write, a check that failed, a `.env.bak-<date>` key copy
   left by a Hermes update (ask before deleting it).
 
-Then the report, per agent: what was set up (command, model, effort, key
+Then the report. First what **After setup** (Step 4) printed: the `HUB
+SKILL:` lines, said as "what you can do now", and the attestation result
+(`VERDICT PASS`, or **not verified** with the reason). Then per agent: what was set up (command, model, effort, key
 name and cap, MCP tools, Hub skills, daily job), its **Undo** line, and where
 the wallet's recovery phrases are (the files, never their content). For each
 agent the user already used (Default), add this notice: **"On your
