@@ -1,6 +1,6 @@
 # KubeTEE onboarding: OpenCode
 
-Part of the KubeTEE onboarding skill, version 2.2.6 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.7 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -197,7 +197,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 2.2.6 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 2.2.7 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -252,7 +252,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.6 opencode
+# kubetee-launcher 2.2.7 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"

@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.6 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.7 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -26,7 +26,11 @@ Kimi Code 2.9.0 was tested. Parts: the shared order above with
 This adds a `kubetee` provider, its models and the MCP server to
 `~/.kimi-code` (or `$KIMI_CODE_HOME`), makes the saved model the default and
 sets `telemetry = false`; the rest stays, and old files are kept once as
-`*.before-kubetee`. Like Kimi's own login, it writes the key into
+`*.before-kubetee`. It also sets `startup_wait_ms = 90000` under `[mcp]`, only
+when the user's config sets no `startup_wait_ms`: Kimi Code then waits for
+the MCP tool lists before a session starts, at most 90 seconds, in place of 2
+seconds. It is one setting for all the user's MCP servers; a value the user
+set is never changed. Tell the user the line the block prints about it. Like Kimi's own login, it writes the key into
 `config.toml` and `mcp.json` (mode 600): tell the user, and run it again after
 a new key.
 
@@ -76,6 +80,25 @@ alias = lambda name: json.dumps("kubetee/" + name)
 out = ["default_model = " + alias(model), "telemetry = false"] + ([head] if head else []) + [""]
 if rest.strip():
     out += [rest.strip("\n"), ""]
+# How long a session waits for the MCP tool lists before it starts (Kimi Code's default is 2 s). Set only
+# when the user's config says nothing about it; a value of theirs is never changed.
+WAIT = "startup_wait_ms = 90000  # set by the KubeTEE skill: wait for the MCP tool lists, at most 90 s"
+body = "\n".join(out)
+table = re.search(r"(?m)^[ \t]*\[mcp\][ \t]*(#.*)?$", body)
+theirs = re.search(r"(?m)^[ \t]*startup_wait_ms[ \t]*=[ \t]*([^#\n]*)",
+                   re.split(r"(?m)^[ \t]*\[", body[table.end():], maxsplit=1)[0]) if table else None
+if theirs is None:
+    theirs = re.search(r"(?m)^[ \t]*mcp\.startup_wait_ms[ \t]*=[ \t]*([^#\n]*)", head)
+if theirs is not None:
+    said = "startup_wait_ms is already %s in this config: left as it is" % theirs.group(1).strip()
+elif re.search(r"(?m)^[ \t]*mcp[ \t]*=", head) or re.search(r"(?m)^[ \t]*mcp\.", head):
+    said = "this config sets [mcp] in a form this skill does not edit: startup_wait_ms was not set"
+elif table:
+    out = (body[:table.end()] + "\n" + WAIT + body[table.end():]).split("\n")
+    said = "set startup_wait_ms = 90000 under [mcp]: a session now waits for the MCP tool lists, at most 90 s (it was 2 s)"
+else:
+    out += ["[mcp]", WAIT, ""]
+    said = "set startup_wait_ms = 90000 under [mcp]: a session now waits for the MCP tool lists, at most 90 s (it was 2 s)"
 out += ["[providers.kubetee]", 'type = "openai"', 'base_url = "https://llm.kubetee.ai/v1"',
         "api_key = " + json.dumps(key), ""]
 for name, i in sorted(info.items()):
@@ -87,6 +110,7 @@ for name, i in sorted(info.items()):
             "default_effort = " + json.dumps(effort), ""]
 write(path, "\n".join(out))
 print("Kimi Code settings written to", path)
+print("MCP wait:", said)
 path = os.path.join(kdir, "mcp.json")
 text = backup(path)
 try:
@@ -126,6 +150,9 @@ mode is always on:
   (`.mcp.json` at the repository root, `.kimi-code/mcp.json`,
   `.kimi-code/local.toml`): once trusted, such a server could get the key and
   such rules could turn off approvals;
+- a session waits for the KubeTEE tool list before it starts, at most 90
+  seconds (`[mcp] startup_wait_ms`; Kimi Code's default is 2 seconds). Where
+  the list is fast the start is not slower;
 - `login`, `upgrade`, `web`, `rc`, `acp`, `app`, `vis`, `migrate`,
   `import-sessions` (it reads `~/.claude`) and `provider` other than `provider
   list` (it can add providers) are refused. `session`, `fork`, `export` and
@@ -174,6 +201,8 @@ out = ["# Written by the KubeTEE skill (kimi-kubetee, confidential mode).",
        "[providers.kubetee]", 'type = "openai"', 'base_url = "https://llm.kubetee.ai/v1"',
        "api_key = " + json.dumps(key), "",
        "[workspace]", "require_trust = true", "",
+       # A session waits for the KubeTEE tool list before it starts, at most 90 s (Kimi Code's default is 2 s).
+       "[mcp]", "startup_wait_ms = 90000", "",
        "[tools]",
        "enabled = " + json.dumps(["Agent", "AgentSwarm", "AskUserQuestion", "Bash", "CreateGoal", "CronCreate", "CronDelete", "CronList", "Edit", "ExitPlanMode", "GetGoal", "Glob", "Grep", "NotifyUser", "Read", "ReadMediaFile", "SetGoalBudget", "Skill", "TaskList", "TaskOutput", "TaskStop", "TodoList", "UpdateGoal", "WaitFor", "Write", "select_tools", "mcp__kubetee__*"]),
        'disabled = ["WebSearch", "FetchURL"]', ""]
@@ -204,7 +233,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.6 kimi-code
+# kubetee-launcher 2.2.7 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -289,7 +318,9 @@ Kimi Code starts a conversation after waiting at most 2 seconds for the MCP
 tools and goes on listing them in the background. On some computers that
 list takes much longer than the short check call, which then ends with no
 result for the tools: neither listed nor failed. The block does not fail on
-that. It runs the call once more with Kimi Code's own setting
+that. With `startup_wait_ms` in the config (written since version 2.2.7) the first
+call already waits. For a config without it, or with a lower value of the
+user's, the block runs the call once more with Kimi Code's own setting
 `KIMI_MCP_STARTUP_WAIT_MS=90000`, for that run only: the session then waits
 for the tools, at most 90 seconds, before it starts. The block ends in one of
 three ways for the tools: listed (and it says how long that took when it was
@@ -366,12 +397,15 @@ if not models or not models <= ids:
 advice = ("The gateway answers a direct tool list in a few seconds, so the wait is in Kimi Code on this computer: "
           "update Node.js or Kimi Code, then run this check again")
 if "kubetee" in servers:
-    if stage == "waited":  # listed only in the call that waited: slow here
+    # Slow: listed only in the call that waited, or after 10 seconds or more in a first call that waited by its config.
+    if stage == "waited" or (took is not None and took >= 10):
         fd = os.open(slow, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as f:
             f.write("%s\n" % (took if took is not None else ""))
-        print("MCP TOOLS SLOW: Kimi Code needed %s to list the KubeTEE tools on this computer. In a new session "
-              "the tools may appear only after that time" % ("%d seconds" % took if took is not None else "a long time"))
+        print("MCP TOOLS SLOW: Kimi Code needed %s to list the KubeTEE tools on this computer. %s"
+              % ("%d seconds" % took if took is not None else "a long time",
+                 "In a new session the tools may appear only after that time" if stage == "waited" else
+                 "A new session waits for them, so it starts that much later"))
 elif failed is not None:
     problems.append("Kimi Code could not use the KubeTEE MCP server: " + failed
                     + ((". " + advice) if "imed out" in failed else ""))
@@ -413,7 +447,8 @@ fi
 
 If the block printed `MCP TOOLS SLOW:`, the check passed. Tell the user that
 line in one sentence: Kimi Code's first tool list is slow on this computer,
-so KubeTEE tools may appear some seconds after a session starts. The time is
+so a session starts later, or KubeTEE tools may appear some seconds after a
+session starts. The time is
 kept in `~/.config/kubetee/kimi-code.mcp-slow`.
 
 Tell the user, for `kimi-kubetee`:
@@ -426,6 +461,10 @@ Tell the user, for `kimi-kubetee`:
 - `kimi-kubetee -p` prints the answer on standard output, starting with a
   bullet (`• `), and the model's reasoning on standard error. Kimi Code has no option to turn the reasoning
   off: add `2> /dev/null` to see only the answer.
+- A session starts when Kimi Code has the KubeTEE tool list, usually within a
+  few seconds. If the list does not come (the gateway does not answer), the
+  session starts after 90 seconds without the KubeTEE tools; a refused
+  connection or an error does not wait.
 - Kimi Code ends a run with `To resume this session: kimi -r <id>`. Plain
   `kimi` opens the user's normal home, where that session does not exist:
   resume with `kimi-kubetee -r <id>`.
@@ -439,6 +478,7 @@ Tell the user, for `kimi-kubetee`:
 **Undo (Kimi Code).** `kimi-kubetee`: delete `~/.local/bin/kimi-kubetee` and
 `~/.kimi-code-kubetee`. Default `kimi`: restore `config.toml.before-kubetee`
 and `mcp.json.before-kubetee` (or remove the `kubetee` provider, models and
-MCP entry). Then delete the key (Step 5), unless another agent still holds it: **Key choice (all agents)** shows that.
+MCP entry, and the `startup_wait_ms` line marked `set by the KubeTEE skill`
+under `[mcp]`). Then delete the key (Step 5), unless another agent still holds it: **Key choice (all agents)** shows that.
 
 [//]: # (end setup)
