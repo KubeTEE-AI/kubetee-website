@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.3 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -122,7 +122,8 @@ the form offers.
 Ask every item below that applies, in this order, as question cards with
 answers the user can select (Hermes: `clarify`; Claude Code:
 `AskUserQuestion`; an agent with no cards: ONE message with numbered
-choices). Wherever this form or a block gives a list, the list is the set of
+choices). Ask one question at a time, and wait for its answer before the
+next: never put two questions in one card or one message. Wherever this form or a block gives a list, the list is the set of
 answers: never turn it into an open question. Say the plain sentence before
 each question, and offer only the agents the block above found installed.
 Never pick an answer yourself; in an unattended test, the answers passed to the
@@ -185,8 +186,11 @@ blocks are simulated answers, not defaults of this skill.
      left without a model or login.
    The answers are exactly the `AGENT OPTION:` lines that Before the form
    printed, one answer per line: never fewer, and never only the agent you
-   are running in. If your question card takes one answer only, ask one
-   yes/no card per `AGENT OPTION:` line instead. Always ask, even with one
+   are running in. Count the lines first: if your question card takes one
+   answer only, or fewer answers than there are `AGENT OPTION:` lines (five
+   agents do not fit a card of four), ask one yes/no card per `AGENT
+   OPTION:` line instead, in the printed order, and never drop a line to
+   make the rest fit. Always ask, even with one
    agent installed. Do not go on to Step 2 until the user has answered for
    every line. Every agent runs
    the model of the next card; for Kimi Code say that a Kimi model, when the

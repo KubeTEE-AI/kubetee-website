@@ -2983,6 +2983,21 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertIn("curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md", first)
         self.assertIn("matches the index", first)
 
+    def test_the_agent_says_what_a_command_does_before_asking_to_run_it(self):
+        """2.2.4: a user got three approval prompts before the agent had said what it was doing."""
+        head = " ".join(self.doc.split("# KubeTEE onboarding\n", 1)[1].split("```bash", 1)[0].split())
+        self.assertIn("**Say it first**, before running the block:", head)
+        self.assertIn("Nothing is installed yet.", head)
+        rules = " ".join(self.doc.split("## Rules for the agent", 1)[1].split("## Step 0", 1)[0].split())
+        self.assertIn("**Say it first.** Before any command, tell the user in one plain sentence what it does and changes",
+                      rules)
+        llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("Agents: before each command, tell the user in one sentence what it does", llms)
+        form = " ".join((skill_parts.SKILL_DIR / "parts/first-time.md").read_text(encoding="utf-8").split())
+        self.assertIn("Ask one question at a time, and wait for its answer before the next", form)
+        self.assertIn("or fewer answers than there are `AGENT OPTION:` lines (five agents do not fit a card of four), "
+                      "ask one yes/no card per `AGENT OPTION:` line instead, in the printed order, and never drop a line", form)
+
     def test_the_flow_and_every_question_come_first(self):
         order = [self.doc.index(h) for h in ("## The flow at a glance", "### Before the form", "### Pause 1: the form",
                                              "### Pause 2: the money confirmation",
@@ -3545,9 +3560,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.3 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.3 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.3 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.4 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.4 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.4 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3576,7 +3591,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.3 codex")
+        launcher = self.block("kubetee-launcher 2.2.4 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3611,7 +3626,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.3 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.4 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -3921,7 +3936,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.3 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.4 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
