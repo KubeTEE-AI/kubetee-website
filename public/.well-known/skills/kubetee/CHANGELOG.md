@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.2 (2026-12-11)
+
+The sentence to give an agent is now: Install https://kubetee.ai/SKILL.md and follow it. The skill's first lines say more plainly that a copy from a web tool is shortened and must not be followed. No setup changes.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.1 (2026-12-11)
 
 Codex: the KubeTEE tools are listed in exec and interactively; in exec a tool call is refused because approval cannot be asked there, so use the interactive codex-kubetee. Its check now tests what the model sees. Hermes: your own lines around the rule pass the privacy check. Small fixes.

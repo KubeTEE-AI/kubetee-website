@@ -1,5 +1,26 @@
 [
  {
+  "version": "2.2.2",
+  "date": "2026-12-11",
+  "summary": "The sentence to give an agent is now: Install https://kubetee.ai/SKILL.md and follow it. The skill's first lines say more plainly that a copy from a web tool is shortened and must not be followed. No setup changes.",
+  "apply": {
+   "hermes": [],
+   "claude-code": [
+    "claude-kubetee launcher (Claude Code)"
+   ],
+   "codex": [
+    "codex-kubetee launcher (Codex)"
+   ],
+   "opencode": [
+    "opencode-kubetee launcher (OpenCode)"
+   ],
+   "kimi-code": [
+    "kimi-kubetee launcher (Kimi Code)"
+   ]
+  },
+  "new_services": []
+ },
+ {
   "version": "2.2.1",
   "date": "2026-12-11",
   "summary": "Codex: the KubeTEE tools are listed in exec and interactively; in exec a tool call is refused because approval cannot be asked there, so use the interactive codex-kubetee. Its check now tests what the model sees. Hermes: your own lines around the rule pass the privacy check. Small fixes.",

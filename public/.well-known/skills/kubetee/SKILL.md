@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.1
+version: 2.2.2
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -16,13 +16,14 @@ metadata:
 # KubeTEE onboarding
 
 **Use the exact file, never a summary.** If what you have is a summary of this
-page, an excerpt, or an attached copy whose frontmatter has no `version:`
-line, you do not have this skill yet: download it with the block below, check
-it against the skill index, and follow `kubetee-SKILL.md` from disk. A fetch
-tool that summarises pages drops the blocks this skill runs. This file is the
-short core of the skill; its Step 0 downloads the part files it names
-(`parts/<name>.md`) and checks each against the same index. The index comes
-from the same host, so the check rests on HTTPS to `kubetee.ai`:
+page, an excerpt, or a copy whose frontmatter has no `version:` line, you do
+not have this skill yet: download it with the block below, check it against
+the skill index, and follow `kubetee-SKILL.md` from disk. A web tool (fetch,
+extract, browse) returns this page shortened and without that line, even when
+it looks whole: never follow such a copy. This file is the short core; its
+Step 0 downloads the part files it names (`parts/<name>.md`) and checks each
+against the same index. The index comes from the same host, so the check
+rests on HTTPS to `kubetee.ai`:
 
 ```bash
 curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md && python3 - <<'EOF'
@@ -286,7 +287,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.1"
+THIS_COPY = "2.2.2"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -319,7 +320,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.1"
+THIS_COPY = "2.2.2"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -539,13 +540,12 @@ Each agent gets its own bearer key. Set `KEY_NAME` to the agent's name:
 `hermes`, `claude-code`, `codex`, `opencode` or `kimi-code`. The block names
 the key `<KEY_NAME>-<computer>-<date>-<random>`, for example
 `claude-code-3fa9c1-261211-7b2e`: six characters of a hash of this computer's
-name (not the name itself), today as YYMMDD and four random characters, so
-the keys of several computers or setups can be told apart. It holds no
-personal data. All keys
-spend from the hotkey's one balance, and one key per agent lets the user cap,
-block or delete each one alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs a few cents at most,
-depending on the model chosen, and every update runs it again. On an update, skip this part unless the user wants a new
-key. The key is returned once. This block writes it to a private directory and
+name (not the name itself), today as YYMMDD and four random characters: no
+personal data. All keys spend from the hotkey's one balance, and one key per
+agent lets the user cap, block or delete each one alone (Step 5). `CAP` is
+empty (no cap) unless the user asked for one. A setup check costs a few cents
+at most, depending on the model chosen, and every update runs it again. On an
+update, skip this part unless the user wants a new key. The key is returned once. This block writes it to a private directory and
 prints only its name:
 
 ```bash
