@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -204,7 +204,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.1.0 kimi-code
+# kubetee-launcher 2.2.0 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -255,6 +255,10 @@ unset KIMI_API_KEY KIMI_BASE_URL KIMI_OAUTH_HOST
 unset KIMI_WEB_SEARCH_BASE_URL KIMI_WEB_SEARCH_API_KEY KIMI_WEB_FETCH_BASE_URL KIMI_WEB_FETCH_API_KEY
 unset KIMI_CODE_CUSTOM_HEADERS
 unset $(awk 'BEGIN { for (k in ENVIRON) if (k ~ /^OTEL_/) print k }')
+if ! command -v "${KIMI_BIN:-kimi}" > /dev/null 2>&1; then
+  echo "kimi-kubetee: Kimi Code is not installed (no '${KIMI_BIN:-kimi}' on PATH): install it, for example with npm install -g @moonshot-ai/kimi-code, then run this again" >&2
+  exit 1
+fi
 case "${1:-}" in
   provider)
     if test "${2:-}" != list; then
@@ -300,12 +304,18 @@ else
 import glob, json, os, re, sys
 d, kh, mode = sys.argv[1:4]
 reply = open(os.path.join(d, "out.txt")).read().strip()
+if not reply:
+    sys.exit("check failed, nothing recorded: Kimi Code did not run or gave no answer; run "
+             "'%s -p hi' to see why" % ("kimi-kubetee" if mode == "kubetee" else "kimi"))
 wires = glob.glob(os.path.join(kh, "sessions", "*", "session_*", "agents", "main", "wire.jsonl"))
 if not wires:
     sys.exit("check failed, nothing recorded: no Kimi Code session found in " + kh)
 tools, models, servers, skills = [], set(), set(), []
 for line in open(max(wires, key=os.path.getmtime)):
-    e = json.loads(line)
+    try:
+        e = json.loads(line)
+    except ValueError:
+        continue
     t, ev = e.get("type"), e.get("event") or {}
     if t == "context.append_loop_event" and ev.get("type") == "tool.call":
         tools.append(ev.get("name"))
@@ -347,9 +357,17 @@ fi
 
 Tell the user, for `kimi-kubetee`:
 
-- It still reads `AGENTS.md` (project and `~/.agents/`) as instructions.
+- Its own instructions are in `~/.kimi-code-kubetee/AGENTS.md` (written by
+  **KubeTEE instructions (coding CLIs)**). It still reads `AGENTS.md`
+  (project and `~/.agents/`) as instructions too.
 - In `kimi-kubetee -p` every tool runs without asking: do not use `-p` on
   files you do not trust. Interactively, shell commands ask first.
+- `kimi-kubetee -p` prints the answer on standard output and the model's
+  reasoning on standard error. Kimi Code has no option to turn the reasoning
+  off: add `2> /dev/null` to see only the answer.
+- Kimi Code ends a run with `To resume this session: kimi -r <id>`. Plain
+  `kimi` opens the user's normal home, where that session does not exist:
+  resume with `kimi-kubetee -r <id>`.
 - Kimi Code's tools can read the key in its home's `config.toml` and
   `mcp.json`: do not ask it to print its settings; block the key (Step 5) if
   you suspect a leak.

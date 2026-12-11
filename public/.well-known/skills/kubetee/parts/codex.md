@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Codex
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -48,7 +48,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 2.1.0 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 2.2.0 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -70,7 +70,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -205,7 +205,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 2.1.0 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 2.2.0 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -222,18 +222,20 @@ print("[mcp_servers.kubetee]")
 print("url = \"https://llm.kubetee.ai/mcp\"")
 print("http_headers_helper = %s" % q(os.path.join(conf, "codex-mcp-headers")))
 print("startup_timeout_sec = 90")
+print("required = true")
 EOF
 mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.1.0 codex
+# kubetee-launcher 2.2.0 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
 export CODEX_HOME="$HOME/.codex-kubetee"
 bin="${CODEX_BIN:-codex}"
 die() { echo "codex-kubetee: $*" >&2; exit 2; }
+command -v "$bin" > /dev/null 2>&1 || die "Codex is not installed (no '$bin' on PATH): install it, for example with npm install -g @openai/codex, then run this again"
 test -s "$conf/codex.key" || die "no key in $conf/codex.key; run the KubeTEE skill again"
 model="${KUBETEE_MODEL:-$(cat "$conf/codex.model")}"
 effort="${KUBETEE_EFFORT:-$(cat "$conf/codex.effort" 2>/dev/null || true)}"
@@ -330,7 +332,15 @@ command -v codex-kubetee > /dev/null || echo "add ~/.local/bin to PATH"
 "$HOME/.local/bin/codex-kubetee" mcp list
 ```
 
-`mcp list` must show `kubetee` with `https://llm.kubetee.ai/mcp`. If the
+`mcp list` must show `kubetee` with `https://llm.kubetee.ai/mcp`. If it
+prints `Codex is not installed`, run **Install a missing CLI (coding CLIs)**
+with `CLI=codex` first (ask the user). `required = true`, set only in this
+`codex-kubetee` config and never in the user's own `~/.codex/config.toml`,
+makes Codex wait for the KubeTEE MCP server before the first turn, so
+`codex-kubetee exec` sees the tools too. The launcher therefore does not start
+while the gateway cannot be reached or refuses the key: plain `codex` is not
+affected.
+If the
 user's `codex` is a wrapper that adds its own login, set `CODEX_BIN` in the
 launcher to the real binary. Then run the check with `MODE=kubetee`.
 
@@ -356,8 +366,11 @@ elif test ! -f "$HOME/.config/kubetee/kubetee-record.py"; then
   echo "run KubeTEE skills (coding CLIs) first"; false
 else
   python3 - "$RUN" "$CH" "$MODE" "$CA" <<'EOF' && python3 "$HOME/.config/kubetee/kubetee-record.py" codex "$MODE" "$CH/skills"
-import glob, json, os, queue, subprocess, sys, tempfile, threading, time
+import glob, json, os, queue, shutil, subprocess, sys, tempfile, threading, time
 run, ch, mode, ca = sys.argv[1:5]
+if not shutil.which(run):
+    sys.exit("check failed, nothing recorded: %s is not installed: run Install a missing CLI (coding CLIs) "
+             "with CLI=codex, then the setup part and this check again" % run)
 pre = ["env", "CODEX_CA_CERTIFICATE=" + ca] if ca else []
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 check = tempfile.mkdtemp()
@@ -371,6 +384,9 @@ prompt = subprocess.run(pre + [run, "debug", "prompt-input", "list skills"], cwd
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
 os.remove(os.path.join(check, "kubetee-check.txt"))
 os.rmdir(check)
+if not out.strip() and not prompt.strip():
+    sys.exit("check failed, nothing recorded: Codex did not run (see the line above). If Codex is not "
+             "installed, run Install a missing CLI (coding CLIs) with CLI=codex, then this check again")
 def mcp_tools():
     """{server: number of tools} from `codex app-server` (mcpServerStatus/list); no model call."""
     p = subprocess.Popen(pre + [run, "app-server"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -393,6 +409,8 @@ def mcp_tools():
         call(1, "initialize", {"clientInfo": {"name": "kubetee-check", "version": "1"}})
         p.stdin.write(json.dumps({"method": "initialized"}) + "\n")
         rows = call(2, "mcpServerStatus/list", {"detail": "toolsAndAuthOnly"}).get("data") or []
+    except OSError:  # the app server stopped before it answered
+        rows = []
     finally:
         p.kill()
     return {r.get("name"): len(r.get("tools") or {}) for r in rows if isinstance(r, dict)}
@@ -419,7 +437,10 @@ def walk(v):
             walk(x)
 for path in glob.glob(os.path.join(ch, "sessions", "*", "*", "*", "rollout-*%s.jsonl" % thread)):
     for line in open(path):
-        walk(json.loads(line))
+        try:
+            walk(json.loads(line))
+        except ValueError:
+            pass
 ids = set(open(os.path.join(conf, "codex.models")).read().split())
 skills = os.path.join(ch, "skills")
 hub = sorted(n for n in (os.listdir(skills) if os.path.isdir(skills) else [])
@@ -445,9 +466,19 @@ EOF
 fi
 ```
 
-Expected: `MCP server unavailable … startup still pending` in `codex exec`
-(the tools arrive next turn), `Auth Unknown` in `codex mcp list` (the helper
-file gives the header) and approval `WARNING` lines. Restart any running Codex
+Expected: `Auth Unknown` in `codex mcp list` (the helper file gives the
+header) and approval `WARNING` lines. `codex-kubetee exec` waits for the
+KubeTEE MCP server (`required = true`) and lists its tools from the first
+turn; there, a line `MCP server unavailable … startup still pending; omitted
+from this turn` means the config has no `required = true`: run the launcher
+part again. Plain `codex` (Default setup) has no `required` line, so that
+`codex` still starts when the gateway is down; `codex exec` can then print
+that line and run a turn without the tools. In
+`codex-kubetee exec` the tools are listed but a call is refused, because each
+call needs the user's approval: use the interactive `codex-kubetee` for MCP
+tools. **KubeTEE instructions (coding CLIs)** writes
+`~/.codex-kubetee/AGENTS.md`; Codex reads that file although the launcher
+turns project `AGENTS.md` files off. Restart any running Codex
 session; in the TUI, `/mcp` and `/skills` list the KubeTEE tools and skills.
 
 **Privacy notes.** In `codex-kubetee`, Codex itself sends prompts, files and

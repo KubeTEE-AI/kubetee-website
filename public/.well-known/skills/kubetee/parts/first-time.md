@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -19,12 +19,17 @@ Run this read-only block after Step 1. It prints which agents are installed,
 how plain `claude` signs in, which launchers in `~/.local/bin` exist and
 whether this skill wrote them, what this skill set up before, the Hermes
 profiles, and the local wallets with their subnet 90 (SN90) stake (public
-chain data; nothing is signed). It changes nothing and prints no secret:
+chain data; nothing is signed). It writes no file and prints no secret. An
+agent that was never started on this computer creates its home the first
+time one of its commands runs, so the block looks for the program and for its
+home first, and asks an agent for its profiles or its login only when that
+home already exists:
 
 ```bash
-python3 - <<'EOF'
-import json, os, shutil, subprocess
+python3 - "${HERMES_HOME:-$HOME/.hermes}" "${CLAUDE_CONFIG_DIR:-$HOME/.claude}" <<'EOF'
+import json, os, shutil, subprocess, sys
 home = os.path.expanduser("~")
+hermes_home, claude_home = sys.argv[1:3]
 def run(args, timeout=120):
     try:
         return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -54,10 +59,16 @@ node = run(["node", "-v"], 60).strip() if shutil.which("node") else ""
 print("Node.js:", node or "not installed", "| npm:", "yes" if shutil.which("npm") else "no",
       "(installing a missing coding CLI needs npm and Node.js 22.19 or newer for Kimi Code, 22 for Claude Code, "
       "18 for Codex and OpenCode)")
-if shutil.which("hermes"):
-    profiles = [l.strip() for l in run(["hermes", "profile", "list"], 60).splitlines() if l.strip()]
-    print("Hermes profiles:", " | ".join(profiles) or "unreadable")
-if shutil.which("claude"):
+if shutil.which("hermes") and not os.path.isdir(hermes_home):
+    print("Hermes profiles: none yet (Hermes has no home on this computer; not started, so that none is created)")
+elif shutil.which("hermes"):
+    profiles = [l.rstrip() for l in run(["hermes", "profile", "list"], 60).splitlines() if l.strip()]
+    print("Hermes profiles:" + ("" if profiles else " unreadable"))
+    for line in profiles:
+        print("  " + line)
+if shutil.which("claude") and not (os.path.isdir(claude_home) or os.path.exists(os.path.join(home, ".claude.json"))):
+    print("claude signs in with: none (Claude Code has no settings on this computer; not started, so that none are created)")
+elif shutil.which("claude"):
     status = load(run(["claude", "auth", "status", "--json"], 60))
     how = status.get("authMethod", "unknown") if isinstance(status, dict) else "unknown"
     print("claude signs in with:", how)
@@ -178,9 +189,9 @@ blocks are simulated answers, not defaults of this skill.
    yes/no card per `AGENT OPTION:` line instead. Always ask, even with one
    agent installed. Do not go on to Step 2 until the user has answered for
    every line. Every agent runs
-   the model of the next card; for Kimi Code say that the Kimi model on the
-   list (the id ending in `kimi-k3.1-pro-tee`, when listed) is its usual
-   choice, and offer it as a different model for that agent.
+   the model of the next card; for Kimi Code say that a Kimi model, when the
+   list of the next card has one, is its usual choice, and offer it as a
+   different model for that agent.
 4. **Model.** *One model for every agent you chose.* Show the lines of
    `model options` that **Model choices (all agents)** printed and ask:
    **"Which model for your KubeTEE agents?"** Offer one answer per line that
@@ -233,6 +244,11 @@ different model or effort for one agent, a cap, or no daily update job. Never
 offer the agent the user already uses on its own: it comes only with the new
 KubeTEE agent.
 
+Say this once when you offer the daily update job: the job keeps this skill
+and the Hub skills current. The model list each agent stores is a snapshot
+from its last setup: it is refreshed when the setup is run again, so a model
+the gateway removed disappears then, not with the daily job.
+
 The answers set the variables of the blocks: `WALLET`, `HOTKEY` (wallet),
 `USD` (credit), `PAY` (`tao`, `alpha` or `deposit`) and `ORIGIN` (the
 validator, for alpha), `DAILY_CAP` (empty for none), `SETUPS` and `PROFILE`
@@ -280,8 +296,7 @@ Confidential profile."** For a default Hermes profile, list the privacy check's
 when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
 before allowing it; every KubeTEE MCP tool sends its query to the service it
-is named after, outside the model's confidential path (web search and pages,
-public X and social posts, Hugging Face, Bittensor data), so keep
+is named after, outside the model's confidential path, so keep
 confidential content out of tool queries; anything
 added later (a plugin, an MCP server, a provider) can send content outside
 KubeTEE. For Confidential Hermes, add: the main profile's logins stay readable by
@@ -297,7 +312,10 @@ profile removes one from every profile).
 
 No question here: use the wallet answer of the form (Pause 1). Set `WALLET`
 to the chosen name and keep `HOTKEY=default` unless the user named another
-hotkey.
+hotkey. btcli looks for wallets in `~/.bittensor/wallets`. A wallet kept in
+another folder works too: set `BT_WALLET_PATH` to that folder (`export
+BT_WALLET_PATH=<folder>`) in the shell that runs the blocks, and every btcli
+command of this skill uses it.
 
 ### Create a new wallet
 
@@ -305,7 +323,7 @@ hotkey.
 WALLET=kubetee-agent
 HOTKEY=default
 n=2
-while test -e ~/.bittensor/wallets/"$WALLET"; do WALLET=kubetee-agent-$n; n=$((n + 1)); done
+while test -e "${BT_WALLET_PATH:-$HOME/.bittensor/wallets}/$WALLET"; do WALLET=kubetee-agent-$n; n=$((n + 1)); done
 btcli wallet create -w "$WALLET" -H "$HOTKEY" --no-password --json > /dev/null && echo "created wallet $WALLET"
 ```
 
@@ -337,7 +355,7 @@ Each hotkey is a separate KubeTEE account. To use an existing hotkey, set
 the recovery phrase):
 
 ```bash
-if test -e ~/.bittensor/wallets/"$WALLET"/hotkeys/"$HOTKEY"; then
+if test -e "${BT_WALLET_PATH:-$HOME/.bittensor/wallets}/$WALLET/hotkeys/$HOTKEY"; then
   echo "hotkey $HOTKEY exists: ask the user whether to use it or pick another name"; false
 else
   btcli wallet new-hotkey -w "$WALLET" -H "$HOTKEY" --json > /dev/null

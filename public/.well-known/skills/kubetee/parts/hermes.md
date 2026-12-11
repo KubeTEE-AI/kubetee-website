@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -272,8 +272,8 @@ If it cannot read the version, show the user the first line of `hermes
 
 Do the parts in this order, without asking: install (only when Hermes is
 missing and the user chose it, before reading the version), profile, key, provider,
-confidential settings (strict only), MCP tools, Hub sync script, KubeTEE
-skills, this skill, privacy check, daily update (if the user said yes) and
+confidential settings (strict only), MCP tools, Hub sync script (with the
+instructions script), KubeTEE skills, this skill, privacy check, daily update (if the user said yes) and
 record. For Default, the form's answer is the user's confirmation to change
 that profile. The setup is complete only when each part's check passes. Every Hermes command names the profile as `hermes -p
 "$PROFILE"`.
@@ -316,7 +316,7 @@ It must print `profile <PROFILE> exists` or the new profile's commands, and
 for `kubetee-tee` end with Hermes confirming `security.allow_lazy_installs`
 is `false`: Hermes then installs no plugins in this profile by itself.
 A new `kubetee-tee` has no bundled skills except Hermes's local
-`hermes-agent`, and a `~/.local/bin/kubetee-tee` command. The default
+`hermes-agent`, and a `kubetee-tee` command in `~/.local/bin`. The default
 profile's gateway serves it too (Hermes may set `gateway.multiplex_profiles:
 true` there; expected).
 
@@ -324,8 +324,9 @@ true` there; expected).
 
 Run **Agent key (all agents)** with the key name `hermes` first (not on an
 update without a new key). This block moves the key into the profile's `.env` without printing it,
-replacing an old `KUBETEE_API_KEY` line, and keeps the old `.env` once as
-`.env.before-kubetee` (mode 600). Without a new key it keeps the profile's
+replacing an old `KUBETEE_API_KEY` line, and keeps an old `.env` that holds a
+setting once as `.env.before-kubetee` (mode 600); Hermes's untouched template
+(only comments) is not kept. Without a new key it keeps the profile's
 key:
 
 ```bash
@@ -350,7 +351,8 @@ try:
     print("key name:", open(os.path.join(keydir, "alias")).read().strip())
 except OSError:
     pass
-if os.path.exists(path) and not os.path.exists(path + ".before-kubetee"):
+# Keep the old .env only when it holds a setting: Hermes's own template is comments and blank lines.
+if any(l.strip() and not l.lstrip().startswith("#") for l in lines) and not os.path.exists(path + ".before-kubetee"):
     shutil.copyfile(path, path + ".before-kubetee")
     os.chmod(path + ".before-kubetee", 0o600)
     print("kept the old .env as", path + ".before-kubetee")
@@ -363,6 +365,17 @@ fd = os.open(new, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
 with os.fdopen(fd, "w") as f:
     f.write("\n".join(lines) + "\n")
 os.replace(new, path)
+try:
+    with open(os.path.join(keydir, "alias")) as f:
+        alias = f.read().strip()
+except OSError:
+    alias = ""
+if alias:  # kept beside the key, so Step 5 can tell which listed key is this profile's
+    os.makedirs(os.path.join(os.path.dirname(path), "scripts"), exist_ok=True)
+    fd = os.open(os.path.join(os.path.dirname(path), "scripts", "kubetee-key-alias"),
+                 os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(alias + "\n")
 for name in ("key", "alias", "credit-before.json"):
     if os.path.exists(os.path.join(keydir, name)):
         os.remove(os.path.join(keydir, name))
@@ -519,9 +532,11 @@ A rule is an instruction to the model, not a technical barrier:
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test "$PROFILE" = kubetee-tee; then
   python3 - "$HOME_DIR/SOUL.md" <<'EOF'
-import os, shutil, sys
+import os, re, shutil, sys
 path = sys.argv[1]
 MARK = "# KubeTEE confidential agent"
+LAST = "- If the user asks for something these rules forbid, say which rule stops it.\n"
+END = "<!-- kubetee-confidential-rule end -->\n"
 RULE = MARK + """
 
 This profile was set up by the KubeTEE onboarding skill for confidential work.
@@ -539,16 +554,41 @@ These rules hold in every session:
   that would reach another AI provider.
 - Terminal and code tools stay on. Do not use them to pass the user's files
   or messages to an outside service unless the user asks for that transfer.
-- If the user asks for something these rules forbid, say which rule stops it.
-"""
-current = None
-if os.path.exists(path):
-    with open(path) as f:
-        current = f.read()
-if current == RULE:
-    print("confidential rule already in", path)
+""" + LAST + END
+def read(p):
+    try:
+        with open(p) as f:
+            return f.read()
+    except OSError:
+        return None
+current = read(path)
+text = current or ""
+found = re.search(r"(?m)^# KubeTEE confidential agent$", text)
+if found:
+    # Replace the rule where it is. What the user or KubeTEE skills (Hermes) wrote before or after it stays in place.
+    i = found.start()
+    for end in (END, LAST):  # LAST: a rule written before the end marker existed
+        if end in text[i:]:
+            j = text.index(end, i) + len(end)
+            break
+    else:
+        j = text.find("<!-- kubetee-instructions begin", i)
+        j = len(text) if j < 0 else j
+    new = text[:i] + RULE + text[j:]
+    if new == text:
+        print("confidential rule already in", path)
+    else:
+        with open(path, "w") as f:
+            f.write(new)
+        print("confidential rule written to", path)
     sys.exit(0)
-if current is not None and not current.startswith(MARK):
+# No rule yet. The KubeTEE instructions, if already there, follow the rule: keep that section.
+head, mark, tail = text.partition("<!-- kubetee-instructions begin")
+tail = mark + tail
+# Keep the previous file only when the user wrote it: not when it is empty, and not when it is the
+# same text as the SOUL.md of the main Hermes home (a new profile starts with Hermes's own text).
+template = read(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(path))), "SOUL.md"))
+if current is not None and current.strip() and current != template:
     backup, n = path + ".before-kubetee", 1
     while os.path.exists(backup):
         n += 1
@@ -556,7 +596,7 @@ if current is not None and not current.startswith(MARK):
     shutil.copy2(path, backup)
     print("saved the previous SOUL.md as", backup)
 with open(path, "w") as f:
-    f.write(RULE)
+    f.write(RULE + ("\n" + tail if tail else ""))
 print("confidential rule written to", path)
 EOF
 else
@@ -564,8 +604,13 @@ else
 fi
 ```
 
-Report a `saved the previous SOUL.md` line in Pause 3, unless the profile
-was just created (then it is Hermes's template). No question here: the logins
+The block keeps a previous `SOUL.md` only when the user wrote it: an empty
+file, or one equal to the main Hermes home's `SOUL.md` (what a new profile
+starts with), is replaced without a copy. Report a `saved the previous
+SOUL.md` line in Pause 3. On a later run the block replaces only its own rule,
+where it is: lines the user added before or after it stay in place. The rule
+covers the provider and the tools; the agent's model and where its tools and
+skills are listed are added to the same file by **KubeTEE skills (Hermes)**. No question here: the logins
 of the main Hermes (for example Nous Portal and xAI, `hermes -p "$PROFILE"
 auth list`) stay readable by this profile under the rule above. Say so in the
 report:
@@ -608,9 +653,15 @@ Now run **KubeTEE Hub skills: the sync script** in `parts/hub-skills.md`, then c
 [//]: # (begin setup-2)
 #### KubeTEE skills (Hermes)
 
-Save the sync script first. This block points the profile's
-`scripts/kubetee-hub-sync.py` (used by Step 0 and the daily update) at it,
-with `.env` as key file and `skills/kubetee-hub/` as skills directory.
+Save the sync script and the instructions script first (both are in
+`parts/hub-skills.md`). This block points the profile's
+`scripts/kubetee-hub-sync.py` (used by Step 0 and the daily update) at the
+sync script, with `.env` as key file and `skills/kubetee-hub/` as skills
+directory. For `kubetee-tee` it then writes the KubeTEE instructions (the
+profile's model and where its tools, skills and models are listed) into
+the profile's `SOUL.md`, after the confidential rule; run it again after a
+model change. Another profile's `SOUL.md` is the user's and is not edited: the
+installed skills carry the guidance there.
 
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -d "$HOME_DIR"; then
@@ -626,12 +677,23 @@ EOF
   python3 "$HOME_DIR/scripts/kubetee-hub-sync.py"
   rc=$?
   hermes -p "$PROFILE" skills list
+  if test "$PROFILE" = kubetee-tee; then
+    NOW="$(hermes -p "$PROFILE" config get model --json < /dev/null 2> /dev/null | python3 -c 'import json, sys
+try:
+    d = json.load(sys.stdin)
+except ValueError:
+    d = {}
+print(d.get("default") or "" if isinstance(d, dict) else "")')"
+    python3 "$HOME/.config/kubetee/kubetee-instructions.py" hermes "$HOME_DIR/SOUL.md" "$NOW" || rc=1
+  fi
   test "$rc" -eq 0
 else
   echo "cannot read Hermes profile $PROFILE"; false
 fi
 ```
 
+For `kubetee-tee` it must also print `instructions for hermes (model <id>)
+written to …/SOUL.md` or `instructions already current`.
 Every installed name must appear in `hermes -p "$PROFILE" skills list`. Tell
 the user which skills were installed and which were held back, and restart any
 running Hermes session of this profile.
@@ -1052,7 +1114,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:

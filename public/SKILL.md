@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.1.0
+version: 2.2.0
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -49,31 +49,31 @@ long; do only the parts your row names.
 | The user has | Do |
 |---|---|
 | A KubeTEE `sk-` key (from an earlier onboarding, or one they hand you in a file) | **Quick check** below, then wire your agent: its part file (Step 0 downloads it, Step 4 names it), or **Other agents** |
-| A Bittensor hotkey that already has KubeTEE credit | Step 1, then **Agent key (all agents)** in Step 4, then **Quick check** |
+| A Bittensor hotkey that already has KubeTEE credit | Step 0 (it downloads the part files), Step 1, then Step 4 for each agent: follow the agent's part file from **Where each agent's setup is**, which creates the agent's key (**Agent key (all agents)**), sets the agent up and checks it. For an agent with no part file: **Other agents**, then **Quick check** |
 | Neither | The full flow: Step 0, Step 1, then `parts/first-time.md` (the form, wallet and credit), then Step 4. It has three pauses for the user, and only the user can fund the wallet |
 
 ### Quick check
 
-One block: it lists the models of the key, runs one chat completion, lists the
-MCP tools and calls one read-only tool. It costs a cent or two (prices:
+One block: it lists the models of the key, runs one chat completion and lists
+the MCP tools of the key. It names no model and no tool: both come from the
+gateway's live lists. It costs about a cent (prices:
 `https://llm.kubetee.ai/gamma/pricing.json`). The key comes from the shell
 variable `KUBETEE_API_KEY`, or from `KEY_FILE` when you set it: a file that
 holds the key alone or as a `KUBETEE_API_KEY=` line (a coding CLI set up by
 this skill keeps it in `~/.config/kubetee/<cli>.key`). The block never prints
 the key and never puts it on a command line. Set `MODEL` to the chat id the
 user chose. The block never picks a model: with `MODEL` empty it prints the
-key's chat models and stops, so you can ask the user and run it again. `TOOL`
-is a read-only tool that takes no arguments; if the gateway no longer lists
-it, the block says so: set it to another one from `tools/list`:
+key's chat models and stops, so you can ask the user and run it again. The
+MCP part passes when `tools/list` answers with at least one tool; the block
+calls no tool:
 
 ```bash
 MODEL=
-TOOL=taostats-getNetwork
 KEY_FILE=
-python3 - "$MODEL" "$TOOL" "$KEY_FILE" 3< <(printf '%s' "${KUBETEE_API_KEY:-}") <<'EOF'
+python3 - "$MODEL" "$KEY_FILE" 3< <(printf '%s' "${KUBETEE_API_KEY:-}") <<'EOF'
 import json, os, re, ssl, sys, urllib.error, urllib.request
 BASE = "https://llm.kubetee.ai"
-TOOL, key_file = sys.argv[2:4]
+key_file = sys.argv[2]
 try:
     # The key arrives on descriptor 3, or from KEY_FILE; never as an argument.
     with (open(os.path.expanduser(key_file)) if key_file else os.fdopen(3)) as f:
@@ -146,24 +146,19 @@ if "KubeTEE OK" not in answer:
     sys.exit("FAILED completion with %s: unexpected reply %r" % (model, answer[:80]))
 print("completion: KubeTEE OK (model %s)" % model)
 tools = [t.get("name", "") for t in mcp("tools/list").get("tools", [])]
-print("mcp: %d tools from %s" % (len(tools), ", ".join(sorted({t.split("-", 1)[0] for t in tools})) or "no server"))
-if TOOL not in tools:
-    sys.exit("FAILED mcp: %s is not listed for this key; set TOOL to one of: %s" % (TOOL, " ".join(tools)[:600]))
-result = mcp("tools/call", {"name": TOOL, "arguments": {}})
-if result.get("isError") or not result.get("content"):
-    sys.exit("FAILED mcp call %s: the tool returned an error" % TOOL)
-print("mcp call %s: ok" % TOOL)
+print("mcp: %d tools from the kubetee MCP server" % len(tools))
+if not tools:
+    sys.exit("FAILED mcp: tools/list returned no tool for this key")
 print("KubeTEE quick check passed")
 EOF
 ```
 
-Success is exit 0 and these five lines (the numbers and names vary):
+Success is exit 0 and these four lines (the numbers and names vary):
 
 ```text
-models: 11 listed for this key
+models: <number> listed for this key
 completion: KubeTEE OK (model <a chat id ending in -tee>)
-mcp: 41 tools from <the MCP servers of this key>
-mcp call <TOOL>: ok
+mcp: <number> tools from the kubetee MCP server
 KubeTEE quick check passed
 ```
 
@@ -194,7 +189,8 @@ The user is asked three times; everything else runs without questions.
    hotkey's own catalog once the credit is on it (**Model choices (all
    agents)**); only a model that is no longer offered is asked again.
 6. **No questions:** Step 4 sets up each chosen agent: its own `sk-` key,
-   provider, MCP tools, Hub skills, launcher, checks and setup record. The
+   provider, MCP tools, Hub skills, written instructions for the agent,
+   launcher, checks and setup record. The
    KubeTEE agent gets the Confidential profile and its privacy fixes; a default
    agent the user also chose gets KubeTEE without that policy.
 7. **No questions:** **After setup** (Step 4) lists what the Skills Hub
@@ -290,7 +286,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.1.0"
+THIS_COPY = "2.2.0"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -323,7 +319,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.1.0"
+THIS_COPY = "2.2.0"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -532,17 +528,21 @@ EOF
 
 2. **Verify the confidential computing claim.** Run the three blocks of
    that section (below) now. It must end with `VERDICT PASS`. If `cargo` is
-   missing, ask the user with a card whether to install Rust (that section
+   missing or does not work, ask the user with a card whether to install Rust (that section
    has the command) and run it on a yes; on a no, or on any failure, the
    report says **not verified** and why. Never report KubeTEE as verified
    without `VERDICT PASS` from this run.
 
 #### Agent key (all agents)
 
-Each agent gets its own bearer key, named after it: `hermes`, `claude-code`,
-`codex`, `opencode` or `kimi-code`. All keys spend from the hotkey's one
-balance, and one key per agent lets the user cap, block or delete each one
-alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03
+Each agent gets its own bearer key. Set `KEY_NAME` to the agent's name:
+`hermes`, `claude-code`, `codex`, `opencode` or `kimi-code`. The block names
+the key `<KEY_NAME>-<computer>-<date>`, for example
+`claude-code-3fa9c1-261211`: `<computer>` is six characters of a hash of this
+computer's name (not the name itself) and `<date>` is today as YYMMDD, so the
+keys of several computers or setups on one hotkey can be told apart. All keys
+spend from the hotkey's one balance, and one key per agent lets the user cap,
+block or delete each one alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03
 (Claude Code) or 0.07 (OpenCode), depending on the model chosen, and every
 update runs it again. On an update, skip this part unless the user wants a new
 key. The key is returned once. This block writes it to a private directory and
@@ -553,8 +553,12 @@ KEY_NAME=<KEY_NAME>
 CAP=
 KEYDIR="$HOME/.config/kubetee-onboarding"
 python3 - "$WALLET" "$HOTKEY" "$KEY_NAME" "$CAP" "$KEYDIR" <<'EOF'
-import json, os, re, subprocess, sys
+import hashlib, json, os, re, socket, subprocess, sys, time
 wallet, hotkey, name, cap, d = sys.argv[1:6]
+if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
+    sys.exit("set KEY_NAME to the agent's name: lower-case letters, digits and hyphens")
+# No personal data in the name: a short hash of the computer's name, and the date.
+name = "%s-%s-%s" % (name, hashlib.sha256(socket.gethostname().encode()).hexdigest()[:6], time.strftime("%y%m%d"))
 keyfile = os.path.join(d, "key")
 os.makedirs(d, mode=0o700, exist_ok=True)
 os.chmod(d, 0o700)
@@ -595,7 +599,10 @@ EOF
 ```
 
 The key is now in `$KEYDIR/key` and its name in `$KEYDIR/alias`; the agent's
-key part moves the key into the agent's store and deletes both.
+key part moves the key into the agent's store, keeps the name beside it and
+deletes both. A re-run never looks a key up by its name: it uses the key the
+agent already stores, so a key created by an earlier version under the plain
+agent name keeps working.
 
 #### Model choices (all agents)
 
@@ -626,8 +633,18 @@ import json, os, ssl, subprocess, sys, urllib.request
 wallet, hotkey, setups, model, profile, source = sys.argv[1:7]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 AGENTS = ("hermes", "claude-code", "codex", "opencode", "kimi-code")
-# Listed by the gateway but not active yet for these CLIs (see Errors).
-NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}
+LABEL = {"hermes": "Hermes Agent", "claude-code": "Claude Code", "codex": "Codex", "opencode": "OpenCode",
+         "kimi-code": "Kimi Code"}
+# The list of models comes only from the gateway (/v1/models, or the public list): none is written in this file.
+# {agent: {model ids}} the gateway lists but that are not active yet for that agent. Empty: every model is active.
+NOT_ACTIVE_YET = {}
+def public_rows():
+    """The public model list (no key, no credit), each row with its id."""
+    ctx = ssl.create_default_context()
+    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+    with urllib.request.urlopen("https://llm.kubetee.ai/public/model_hub", timeout=60, context=ctx) as r:
+        found = json.load(r)
+    return [dict(r, id=r.get("model_group")) for r in found if isinstance(r, dict)] if isinstance(found, list) else []
 pairs = [item.partition(":")[::2] for item in setups.split()]
 if any(a not in AGENTS or s not in ("default", "strict") for a, s in pairs):
     sys.exit("set SETUPS to the chosen agents as <agent>:<default|strict>, agent one of: " + " ".join(AGENTS))
@@ -641,26 +658,34 @@ if source == "hotkey":
     except (ValueError, KeyError, TypeError):
         sys.exit("cannot read the live catalog with the hotkey (it needs credit on the hotkey): see the btcli error above")
 elif source == "public":
-    ctx = ssl.create_default_context()
-    ctx.minimum_version = ssl.TLSVersion.TLSv1_3
     try:
-        with urllib.request.urlopen("https://llm.kubetee.ai/public/model_hub", timeout=60, context=ctx) as r:
-            rows = json.load(r)
+        rows = public_rows()
     except (OSError, ValueError) as e:
         sys.exit("cannot read the public model list: %s" % e)
-    rows = [dict(r, id=r.get("model_group")) for r in rows if isinstance(r, dict)] if isinstance(rows, list) else []
 else:
     sys.exit("set CATALOG to public or hotkey")
 chat = list(dict.fromkeys(r["id"] for r in rows if isinstance(r, dict) and r.get("id") and r.get("mode") in (None, "chat")))
 if not chat:
     sys.exit("the model list has no chat models")
-windows = {r["id"]: r.get("max_input_tokens") for r in rows if isinstance(r, dict) and r.get("id")}
+rows = [r for r in rows if isinstance(r, dict) and r.get("id")]
+priced = lambda r: isinstance(r.get("input_cost_per_token"), (int, float))
+if source == "hotkey" and not all(priced(r) and r.get("max_input_tokens") for r in rows if r["id"] in chat):
+    # The hotkey's catalog names the models; prices and context sizes are in the public list.
+    try:
+        public = {r["id"]: r for r in public_rows() if r.get("id")}
+    except (OSError, ValueError):
+        public = {}
+    for r in rows:
+        for field in ("input_cost_per_token", "output_cost_per_token", "max_input_tokens"):
+            if r.get(field) is None and public.get(r["id"], {}).get(field) is not None:
+                r[field] = public[r["id"]][field]
+windows = {r["id"]: r.get("max_input_tokens") for r in rows}
 size = lambda n: "%d" % n if isinstance(n, (int, float)) and n > 0 else "?"
 print("chat models (%s list):" % source, " ".join("%s (%s tokens)" % (i, size(windows.get(i))) for i in chat))
-# Prices as the model list publishes them, in USD per 1M tokens. No price prints "?".
+# Prices as the public model list publishes them, in USD per 1M tokens. No price prints "?".
 prices = {}
 for r in rows:
-    if isinstance(r, dict) and r.get("id") and isinstance(r.get("input_cost_per_token"), (int, float)):
+    if priced(r):
         prices[r["id"]] = (r["input_cost_per_token"] * 1e6, (r.get("output_cost_per_token") or 0) * 1e6)
 usd = lambda v: ("%.3f" % v).rstrip("0").rstrip(".")
 print("model options (one per line: id | context | USD per 1M tokens in / out):")
@@ -671,7 +696,7 @@ if not pairs:
     print("KubeTEE agents (Confidential): only the ids ending in -tee. Agents you already use (Default): every id above.")
     for agent, ids in sorted(NOT_ACTIVE_YET.items()):
         for i in sorted(ids & set(chat)):
-            print("  %s: not active yet for %s" % (i, "Claude Code" if agent == "claude-code" else "Codex"))
+            print("  %s: not active yet for %s" % (i, LABEL[agent]))
     raise SystemExit(0)
 def read(name):
     try:
@@ -704,7 +729,7 @@ for agent, setup in pairs:
         print("  stored choices:", json.dumps(stored, sort_keys=True))
     for i in ids:
         if i in later:
-            print("  %s: not active yet for Claude Code and Codex" % i)
+            print("  %s: not active yet for %s" % (i, LABEL[agent]))
     if model:
         print("  MODEL %s: %s" % (model, "eligible" if model in ok else "NOT eligible: ask for this agent's model"))
         if model not in ok:
@@ -715,8 +740,9 @@ EOF
 ```
 
 In the form, show the list it printed and say which agents cannot use an id
-(a KubeTEE agent needs a `-tee` id; a model `not active yet` for Claude Code or
-Codex cannot be the main or fast/small model of those two). After the credit
+(a KubeTEE agent needs a `-tee` id; a model the block prints as `not active
+yet` for an agent cannot be that agent's main or fast/small model; today it
+prints none). After the credit
 is confirmed, run it again with `CATALOG=hotkey`, `SETUPS` and `MODEL`: for
 every agent it prints `NOT eligible`, ask for that agent's model in one
 message. `MODEL`, `EFFORT` (from the form) and `FAST` (empty: the same model)
@@ -747,8 +773,8 @@ the file from disk, in the order it gives; come back here for **Agent key
 | Kimi Code | `parts/coding-clis.md`, then `parts/kimi-code.md` |
 | Any other agent | **Other agents** below: no part file |
 
-The Hub sync script that Hermes and the coding CLIs share is in
-`parts/hub-skills.md`; the optional daily job of the coding CLIs is at the end
+The Hub sync script and the instructions script that Hermes and the coding
+CLIs share are in `parts/hub-skills.md`; the optional daily job of the coding CLIs is at the end
 of `parts/coding-clis.md`.
 
 [//]: # (part parts/hermes.md setup)
@@ -762,10 +788,27 @@ of `parts/coding-clis.md`.
 [//]: # (part parts/coding-clis.md daily)
 ### Other agents
 
-Run **Agent key (all agents)** first (key name: the agent's name). Store the
-key from `$KEYDIR/key` in the agent's secret store or environment as
-`KUBETEE_API_KEY`, then delete `key` and `alias` in `$KEYDIR`. Never put it in
-a committed or shared config file.
+Any agent that lets you set a custom OpenAI-compatible (or Anthropic
+Messages) base URL can use KubeTEE. Look for a "custom provider", "OpenAI
+compatible" or "base URL" setting in the agent's own documentation. An agent
+that can only talk to its vendor's own service cannot use the gateway. The
+agent needs three values, and two more for the tools:
+
+| Setting | Value |
+|---|---|
+| Base URL | `https://llm.kubetee.ai/v1` (an Anthropic-style client: `https://llm.kubetee.ai`) |
+| API key | the agent's own `sk-` key (below), sent as `Authorization: Bearer <key>` |
+| Model id | an exact chat id from the live list, such as one **Quick check** prints; never a shortened name |
+| MCP server URL | `https://llm.kubetee.ai/mcp` (streamable HTTP) |
+| MCP header | `Authorization: Bearer <the same key>` |
+
+Give this agent its own key too: run **Agent key (all agents)** with
+`KEY_NAME` set to a short name for the agent (lower-case letters, digits and
+hyphens). One key per agent means the user can cap, block or delete this
+agent's access alone, and see what it spent, without touching the other
+agents. Store the key from `$KEYDIR/key` in the agent's secret store or
+environment as `KUBETEE_API_KEY`, then delete `key` and `alias` in `$KEYDIR`.
+Never put it in a committed or shared config file.
 
 | Interface | Base URL | Auth |
 |---|---|---|
@@ -773,8 +816,7 @@ a committed or shared config file.
 | Anthropic Messages (`/v1/messages`) | `https://llm.kubetee.ai` | `Authorization: Bearer $KUBETEE_API_KEY` |
 
 Every model from `list-models` whose `mode` is `chat` or absent works on all
-three routes, except one that is not active yet for Claude Code and Codex
-(see Errors). Other modes (for example `"mode": "embedding"`) do not.
+three routes. Other modes (for example `"mode": "embedding"`) do not.
 
 Set `MODEL` to the chat id the user chose from that live reply, then test it
 (the key goes to `curl` on its standard input, not on its command line):
@@ -797,22 +839,22 @@ It must answer HTTP 200 with `KubeTEE OK` in `choices[0].message.content`
 (a reasoning model also returns `reasoning_content`). **Quick check** (Start
 here) runs the same test and the MCP test below in one block.
 
-**MCP tools.** One endpoint, the same key: `https://llm.kubetee.ai/mcp`
-(streamable HTTP, header `Authorization: Bearer $KUBETEE_API_KEY`). Add it to
-your agent as a remote MCP server, keeping the key in the agent's secret
-store. A client that builds the requests itself must send `Accept:
-application/json, text/event-stream`, or the gateway answers `406`. The tools
-are named `<server>-<tool>`, and `tools/list` is the current list. The
-servers change, so read them live: `mcp_servers` in
-`https://llm.kubetee.ai/gamma/pricing.json` says for each server what it
-does, what a call costs, and when it is not a confidential path.
+**MCP tools.** One MCP server, named `kubetee`, with the same key:
+`https://llm.kubetee.ai/mcp` (streamable HTTP, header `Authorization: Bearer
+$KUBETEE_API_KEY`). Add it to your agent as a remote MCP server, keeping the
+key in the agent's secret store. A client that builds the requests itself
+must send `Accept: application/json, text/event-stream`, or the gateway
+answers `406`. The `kubetee` MCP server gives you tools; each tool's name
+starts with the name of the service behind it and carries its own
+description, and `tools/list` is the current list. The services change, so
+read them live: `mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json`
+lists the services behind those tools, what each does, what a call costs, and
+when it is not a confidential path.
 
-Every tool sends its query to the service its server is named after (a web
-search and scraping service, a social data service, a chain data service and
-others). That is outside the model's confidential path, so keep confidential
-content out of tool queries. For web search and web pages, use the web
-scraping server's tools; the social data server reads public X and social
-posts only.
+Every tool sends its query to the service behind it. That is outside the
+model's confidential path, so keep confidential content out of tool queries.
+Which service does what is in each tool's description and in the catalog
+above: read it there, it is not copied here.
 
 ### Without a key (hotkey-signed)
 
@@ -846,7 +888,12 @@ B list-keys -w "$WALLET" -H "$HOTKEY" --json
 
 `list-keys` shows each key's alias, `token` (a hash, not the key), spend,
 `max_budget` and `blocked`. The other blocks take that `token`, never the
-`sk-` value.
+`sk-` value. A key's alias is `<agent>-<computer>-<date>` (see **Agent key**);
+a key created before version 2.2.0 is named plainly after its agent. To see
+which listed key an agent on this computer uses, read the name this skill
+kept beside the key: `~/.config/kubetee/<CLI>.alias` for a coding CLI,
+`scripts/kubetee-key-alias` in the profile's directory for Hermes. An agent
+with no such file uses an older key with the plain name.
 
 Rename a key when the user asks (only the alias changes; the key keeps
 working):
@@ -929,13 +976,12 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | `401` `Key is blocked` | The `sk-` key was blocked | `unblock-key`, or use another key (Step 5) |
 | `401` on a signed request | Wrong receiver, stale or reused nonce, or changed body | Use btcli; do not hand-build signatures |
 | `400`/`403` on a model | Model id shortened or not offered | Use an id from `list-models` |
-| `400` `Invalid model name` (or `403`) on an old id such as `moonshotai/kimi-k3.1-pro` | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use `moonshotai/kimi-k3.1-pro-tee`, or another exact id from the current `/v1/models` reply |
+| `400` `Invalid model name` (or `403`) on an old id with no `-tee` suffix (`<vendor>/<model>`) | Public model ids were renamed with a `-tee` suffix; old ids have no alias | Use the same id with `-tee` when the current `/v1/models` reply lists it, or another exact id from that reply |
 | `400` `Invalid model name` on an id the public model list shows | The public list can show a model this key or hotkey is not offered | Use an id from the key's own `/v1/models` reply (or `list-models` for a hotkey) |
 | `401` `authentication_required` from `/mcp` | The request carried no key | Send `Authorization: Bearer <key>` |
 | `406` `Not Acceptable` from `/mcp` | The client did not accept both reply types | Send `Accept: application/json, text/event-stream` |
 | `401` on a Skills Hub archive download | Downloads need a key; only the catalog is public | Use the sync script, which sends the agent's key with each download |
 | Spend fails `ServiceDoesNotExist` | The on-chain service record changed | Stop; re-run Step 1 |
-| `400` `Unexpected message role` with `qwen/qwen3.8-27b-tee` in Claude Code or Codex | The model is not active yet for Claude Code and Codex: it is listed, but it does not accept Claude Code's system prompt or Codex's `developer` messages | Use another model: the key, model and effort block refuses it as their main or fast/small model; it stays in the catalog |
 | `TLSV1_ALERT_PROTOCOL_VERSION`, or `no TLS 1.3`, from `python3` | This `python3` cannot do TLS 1.3, which the gateway requires | Put a `python3` built with OpenSSL first on `PATH` (Step 1) |
 | MCP tools time out or are not listed | Right after a new session the gateway can take more than 30 s to list its tools | Wait a minute and run the check again |
 | Codex on macOS: `error sending request` | Codex's default TLS library stops at TLS 1.2 | Set `CODEX_CA_CERTIFICATE` (Default codex (Codex)); `codex-kubetee` sets it |
@@ -994,23 +1040,35 @@ Install the independent verifier from source at a pinned commit (needs Rust
 ```bash
 VERIFIER_REV=a91c52f11e38e06113ec723d10282d4e845c8eb5
 VERIFIER_HOME="$HOME/.local/share/kubetee-attestation-verifier"
-command -v cargo >/dev/null 2>&1 \
-  || { echo "cargo not found: install Rust from https://rustup.rs, then run this block again"; false; } \
+cargo --version >/dev/null 2>&1 \
+  || { echo "cargo does not work here (not installed, or rustup has no default toolchain): see the text below, then run this block again"; false; } \
   && cargo install --locked --quiet --root "$VERIFIER_HOME" \
     --git https://github.com/KubeTEE-AI/kubetee-attestation-verifier \
     --rev "$VERIFIER_REV" kubetee-attestation-verifier \
   && cargo install --list --root "$VERIFIER_HOME" | grep -F "rev=$VERIFIER_REV#"
 ```
 
-If `cargo` is missing, ask the user whether to install Rust with its official
-installer (rustup, into `~/.cargo` and `~/.rustup`, no system change), and on
-a yes run this, then the block above again:
+The block tests that `cargo` runs, not only that a file of that name exists:
+a `cargo` installed by rustup with no default toolchain is on `PATH` but
+fails. If it prints `cargo does not work here`, ask the user whether to
+install Rust with its official installer (rustup, into `~/.cargo` and
+`~/.rustup`, no system change), and on a yes run this, then the block above
+again. When rustup is already installed, the block runs `rustup default
+stable` only if rustup has no default toolchain. With a default toolchain set
+it changes nothing: it shows the `cargo` error and stops, so the user decides:
 
 ```bash
-F="$(mktemp)" &&
-curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
-sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
-rc=$?; rm -f "$F"; test "$rc" = 0
+if command -v rustup >/dev/null 2>&1; then
+  case "$(rustup default 2>&1)" in
+    *"no default toolchain"*) rustup default stable && cargo --version ;;
+    *) echo "rustup already has a default toolchain, so nothing was changed. The cargo error:"; cargo --version; false ;;
+  esac
+else
+  F="$(mktemp)" &&
+  curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
+  sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
+  rc=$?; rm -f "$F"; test "$rc" = 0
+fi
 ```
 
 It must print one line with `rev=a91c52f11e38e06113ec723d10282d4e845c8eb5` and

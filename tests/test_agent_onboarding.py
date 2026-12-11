@@ -26,6 +26,10 @@ def full_skill():
     return skill_parts.assemble()
 
 SERVICE = "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE"
+# Names that live in the gateway's catalogs (MCP servers, their products). The skill points to the
+# catalogs and copies none of them, so it needs no edit when one is added, renamed or removed.
+CATALOG_NAMES = r"firecrawl|desearch|taostats|deepwiki|hugging ?face"
+MODEL_ID = r"[a-z0-9-]+/[A-Za-z0-9.-]+-tee"
 SECRET_PATTERNS = (
     r"\bsk-[A-Za-z0-9_-]{12,}\b",
     r"\bghp_[A-Za-z0-9]{12,}\b",
@@ -129,7 +133,7 @@ class OnboardingSkillTest(unittest.TestCase):
     def test_quick_check_is_one_block_before_the_flow(self):
         start = self.doc.split("## Start here", 1)[1].split("## The flow at a glance", 1)[0]
         self.assertIn("### Quick check", start)
-        quick = self.block('python3 - "$MODEL" "$TOOL" "$KEY_FILE" 3< <(')
+        quick = self.block('python3 - "$MODEL" "$KEY_FILE" 3< <(')
         self.assertIn(quick, start)
         # TLS 1.3, the key from the environment or a file, never printed, never on a command line.
         self.assertIn("ssl.TLSVersion.TLSv1_3", quick)
@@ -144,21 +148,26 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('BASE = "https://llm.kubetee.ai"', quick)
         # No model id is built in: the block takes the user's, or the first chat id of the key's own list.
         self.assertNotRegex(quick, r"[a-z-]+/[a-z0-9.-]+-tee")
-        # The tool is checked against the live list before it is called.
-        self.assertLess(quick.index("if TOOL not in tools:"), quick.index('mcp("tools/call"'))
+        # No tool is named or called: the live list proves the MCP gateway works.
+        self.assertNotIn("tools/call", quick)
+        self.assertNotIn("TOOL", quick)
+        self.assertIn('sys.exit("FAILED mcp: tools/list returned no tool for this key")', quick)
         # With MODEL empty the block lists the chat models and stops before any completion.
         self.assertIn('sys.exit("STOP: no MODEL.', quick)
         self.assertLess(quick.index('sys.exit("STOP: no MODEL.'), quick.index('"/v1/chat/completions"'))
         self.assertNotIn("model = next(", quick)
-        for line in ("models: ", "completion: KubeTEE OK", "mcp: ", "mcp call <TOOL>: ok", "KubeTEE quick check passed"):
-            self.assertIn(line, start.split("```text", 1)[1])
+        sample = start.split("```text", 1)[1].split("```", 1)[0]
+        for line in ("models: <number> listed", "completion: KubeTEE OK", "mcp: <number> tools", "KubeTEE quick check passed"):
+            self.assertIn(line, sample)
+        self.assertNotRegex(sample, r"\d")  # no fixed count
         self.assertIn("It is not evidence of confidential computing", " ".join(start.split()))
 
     def test_mcp_tools_for_other_agents_are_read_live(self):
         other = " ".join(self.section("### Other agents", "\n### Without a key").split())
         self.assertIn("https://llm.kubetee.ai/mcp", other)
         self.assertIn("Accept: application/json, text/event-stream", other)
-        self.assertIn("`mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json`", other)
+        self.assertIn("`mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json` lists the services behind those tools", other)
+        self.assertIn("One MCP server, named `kubetee`", other)
         self.assertIn("outside the model's confidential path", other)
         # Tools the gateway no longer lists are not advertised.
         for gone in ("ai-search", "search-api", "agent-start"):
@@ -444,10 +453,8 @@ class OnboardingSkillTest(unittest.TestCase):
         before_errors = self.doc.split("## Errors", 1)[0]
         errors = self.doc.split("## Errors", 1)[1]
         for model_id in ("moonshotai/kimi-k3.1-pro-tee", "z-ai/glm-5.3-flash-tee"):
-            self.assertNotIn(model_id, setup)
-            self.assertNotIn(model_id, before_errors)
-        self.assertEqual(errors.count("moonshotai/kimi-k3.1-pro-tee"), 1)  # the old-name troubleshooting row
-        self.assertNotIn("z-ai/glm-5.3-flash-tee", errors)
+            self.assertNotIn(model_id, self.doc)
+        del setup, before_errors, errors
         normalized = " ".join(self.doc.split())
         self.assertIn("Which model for your KubeTEE agents?", normalized)
         self.assertIn("Never ask for a model as an open question, and never leave the prices out.", normalized)
@@ -527,9 +534,10 @@ class OnboardingSkillTest(unittest.TestCase):
 
     def test_coding_cli_key_and_model_part_is_shared(self):
         block = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
-        not_active = 'NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}'
+        # The mechanism stays; today no model is in it, and no removed model is named anywhere.
+        not_active = 'NOT_ACTIVE_YET = {}\n'
         self.assertIn(not_active, block)
-        self.assertIn(not_active, self.block('print("  %s: not active yet for Claude Code and Codex" % i)'))
+        self.assertIn(not_active, self.block('print("  %s: not active yet for %s" % (i, LABEL[agent]))'))
         self.assertIn('cli, keydir, model, effort, mode, fast = sys.argv[1:7]', block)
         self.assertIn('strict = mode == "kubetee"\n', block)
         self.assertNotIn("policy", block)
@@ -540,14 +548,13 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertNotRegex(block, r"print\([^)]*\bkey\)")
         self.assertIn('keydir.endswith("/kubetee-onboarding")', block)
         errors = self.doc.split("## Errors", 1)[1].split("\n## ", 1)[0]
-        self.assertIn("`qwen/qwen3.8-27b-tee` in Claude Code or Codex", errors)
-        self.assertIn("The model is not active yet for Claude Code and Codex", errors)
-        # The exclusion is one line in each of the two model blocks plus the Errors row, nowhere else.
-        self.assertEqual(self.doc.count("qwen/qwen3.8-27b-tee"), 5)
+        for part in [self.doc] + [f.read_text(encoding="utf-8") for f in (ROOT / "llms.txt",)]:
+            for dead in ("qwen/", "qwen3", "gemma", "mimo"):  # (Hermes's own "qwen" login names stay)
+                self.assertNotIn(dead, part.lower())
         # One wording: "not active yet".
         for old in ("NOT_YET", "known gateway bug", "known exception"):
             self.assertNotIn(old, self.doc)
-        self.assertIn("`400` `Invalid model name` (or `403`) on an old id such as `moonshotai/kimi-k3.1-pro`", errors)
+        self.assertIn("`400` `Invalid model name` (or `403`) on an old id with no `-tee` suffix (`<vendor>/<model>`)", errors)
         self.assertIn("TLSV1_ALERT_PROTOCOL_VERSION", errors)
 
     def test_no_handling_of_setups_before_the_first_release(self):
@@ -799,9 +806,9 @@ class RenamedModelCatalogTest(unittest.TestCase):
     DEFAULT = "moonshotai/kimi-k3.1-pro-tee"
     OLD = "moonshotai/kimi-k3.1-pro"
     FAST = "z-ai/glm-5.3-flash-tee"
-    QWEN = "qwen/qwen3.8-27b-tee"
+    QWEN = "vendor/not-active-yet-tee"  # a made-up id: stands in for a model not active yet for a CLI
     CHAT = [
-        "xiaomi/mimo-v2.6-pro-tee", FAST, DEFAULT, "moonshotai/kimi-k3-tee",
+        "vendor/another-chat-tee", FAST, DEFAULT, "moonshotai/kimi-k3-tee",
         "z-ai/glm-5.3-tee", "deepseek/deepseek-v4.1-flash-1017-tee", QWEN,
     ]
     EMBEDDING = "sentence-transformers/all-minilm-l6-v2-tee"
@@ -1021,9 +1028,9 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
     TEE_FAST = "z-ai/glm-5.3-flash-tee"
     NON_TEE = "openai/gpt-public-chat"
     NON_TEE_ALT = "community/small-public-chat"
-    QWEN = "qwen/qwen3.8-27b-tee"
+    QWEN = "vendor/not-active-yet-tee"  # a made-up id: stands in for a model not active yet for a CLI
     EMBEDDING = "sentence-transformers/all-minilm-l6-v2-tee"
-    TEE_ROWS = [TEE, TEE_ALT, TEE_FAST, QWEN, "xiaomi/mimo-v2.6-pro-tee"]
+    TEE_ROWS = [TEE, TEE_ALT, TEE_FAST, QWEN, "vendor/another-chat-tee"]
     CHAT = TEE_ROWS + [NON_TEE, NON_TEE_ALT]
     MODELS_URL = "https://llm.kubetee.ai/v1/models?include_metadata=true"
     INFO_URL = "https://llm.kubetee.ai/v1/model/info"
@@ -1035,7 +1042,8 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
                              if 'NEEDS_FAST = {"claude-code", "opencode"}' in b)
         match = re.search(r"python3 - .*?<<'EOF'\n(.*?)\nEOF\n", cls.cli_block, flags=re.DOTALL)
         assert match is not None
-        cls.cli_script = match.group(1) + "\n"
+        cls.cli_script = (match.group(1) + "\n").replace("NOT_ACTIVE_YET = {}", NOT_ACTIVE_FIXTURE % (cls.QWEN, cls.QWEN))
+        assert cls.QWEN in cls.cli_script
         cls.hermes_script = heredoc(
             cls.doc, 'python3 - "$ENV_FILE" "$OLD" "$OLDEFFORT" "$MODEL" "$EFFORT" "$PROFILE" <<\'EOF\'')
 
@@ -1142,13 +1150,13 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
             with self.subTest(cli=cli, field=field):
                 result, _ = self.run_cli(cli, main, "high", mode="kubetee", policy="strict", fast=fast)
                 self.assertNotEqual(result.returncode, 0)
-                self.assertIn("%s %s is not active yet for Claude Code and Codex" % (field, self.QWEN), result.stderr)
+                self.assertIn("%s %s is not active yet for %s" % (field, self.QWEN, cli), result.stderr)
                 self.assertFalse((self.conf / (cli + ".model")).exists())
         (self.conf / "codex.model").write_text(self.QWEN + "\n")
         (self.conf / "codex.effort").write_text("high\n")
         stored, _ = self.run_cli("codex")
         self.assertNotEqual(stored.returncode, 0)
-        self.assertIn("not active yet for Claude Code and Codex", stored.stderr)
+        self.assertIn("not active yet for codex", stored.stderr)
         ok, _ = self.run_cli("codex", self.TEE, "high")
         self.assertEqual(ok.returncode, 0, ok.stderr)
         self.assertIn(self.QWEN, (self.conf / "codex.models").read_text().split())
@@ -1161,7 +1169,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
         """S3: the list the user picks from says which model is not active yet for this CLI."""
         result = run_model_choices(self.home, self.CHAT + [self.EMBEDDING],
                                    "codex:strict claude-code:default opencode:strict kimi-code:default hermes:strict",
-                                   self.QWEN)
+                                   self.QWEN, not_active=self.QWEN)
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = result.stdout.splitlines()
         for agent, marked in (("codex strict", True), ("claude-code default", True), ("opencode strict", False),
@@ -1175,7 +1183,7 @@ class UserSelectedModelCatalogTest(unittest.TestCase):
                         break
                     notes.append(l)
                 self.assertEqual(self.QWEN in listed, not marked)
-                self.assertEqual(any("not active yet for Claude Code and Codex" in l for l in notes), marked)
+                self.assertEqual(any("%s: not active yet for " % self.QWEN in l for l in notes), marked)
                 self.assertTrue(any(("MODEL %s: NOT eligible" % self.QWEN if marked else
                                      "MODEL %s: eligible" % self.QWEN) in l for l in notes), notes)
 
@@ -2046,8 +2054,10 @@ class HermesChangesTest(unittest.TestCase):
         return run_with_gateway(home / "scripts" / "kubetee-changes.py", routes, args, home=home.parent)
 
     def test_a_1_4_1_profile_gets_the_1_5_0_hermes_parts(self):
+        upto = [c for c in self.log if tuple(int(x) for x in c["version"].split(".")) <= (2, 1, 0)]
         result, _ = self.run_changes("ktrelax", {"version": "1.4.1", "mode": "default", "policy": "relaxed",
-                                                 "parts": ["profile", "key", "provider", "mcp", "hub", "skill", "privacy"]})
+                                                 "parts": ["profile", "key", "provider", "mcp", "hub", "skill", "privacy"]},
+                                     log=upto)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("CHANGE 1.5.0 (", result.stdout)
         self.assertNotIn("CHANGE 1.4.1", result.stdout)
@@ -2056,9 +2066,15 @@ class HermesChangesTest(unittest.TestCase):
         self.assertIn("SKIP (not set up in this profile): Daily update (Hermes, optional)", result.stdout)
         self.assertNotIn("UNKNOWN PART", result.stdout)
         result, _ = self.run_changes("kubetee-tee", {"version": "1.4.1", "mode": "kubetee", "policy": "strict",
-                                                     "parts": ["profile", "daily"]})
+                                                     "parts": ["profile", "daily"]}, log=upto)
         reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
         self.assertEqual(reruns, ["Profile (Hermes)", "Daily update (Hermes, optional)"])
+        # 2.2.0: the instructions script and the profile's SOUL.md instructions, for a profile with Hub skills.
+        result, _ = self.run_changes("kubetee-tee", {"version": "2.1.0", "mode": "kubetee", "policy": "strict",
+                                                     "parts": ["profile", "hub"]})
+        reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
+        self.assertEqual(reruns, ["Confidential settings (Hermes, strict only)", "KubeTEE Hub skills: the sync script",
+                                  "KubeTEE skills (Hermes)"])
 
     def test_a_relaxed_profile_skips_the_strict_and_the_daily_parts(self):
         log = [dict(self.log[0], version="9.9.9", apply={"hermes": [
@@ -2737,10 +2753,17 @@ def catalog(ids):
         {"id": i, "mode": "embedding" if "minilm" in i else "chat", "max_input_tokens": 1000} for i in ids]}}
 
 
-def run_model_choices(home, ids, setups, model):
+NOT_ACTIVE_FIXTURE = 'NOT_ACTIVE_YET = {"claude-code": {"%s"}, "codex": {"%s"}}'
+
+
+def run_model_choices(home, ids, setups, model, not_active=None, public="http://127.0.0.1:9/public/model_hub", rows=None):
+    """The Model choices block with CATALOG=hotkey. The public list (prices) is unreachable unless given."""
     doc = full_skill()
-    script = heredoc(doc, MODEL_CHOICES)
-    env = fake_tools(home, {"list-models": catalog(ids)})
+    script = heredoc(doc, MODEL_CHOICES).replace("https://llm.kubetee.ai/public/model_hub", public)
+    if not_active:
+        script = script.replace("NOT_ACTIVE_YET = {}", NOT_ACTIVE_FIXTURE % (not_active, not_active))
+        assert not_active in script
+    env = fake_tools(home, {"list-models": rows or catalog(ids)})
     return subprocess.run([sys.executable, "-I", "-c", script, "w", "h", setups, model, "", "hotkey"],
                           capture_output=True, text=True, env=env)
 
@@ -3022,11 +3045,26 @@ class SimpleFlowTest(unittest.TestCase):
             claude_auth={"loggedIn": True, "authMethod": "claude.ai"})
         (home / ".local" / "bin").mkdir(parents=True)
         (home / ".local" / "bin" / "codex-kubetee").write_text("#!/bin/sh\nexec mine\n")
+        # An agent that never ran here is not started (its first command would create its home).
+        for name in ("claude", "hermes"):
+            (home / "bin" / name).write_text("#!/bin/sh\necho started > \"$HOME/%s-was-started\"\necho '{}'\n" % name)
+            (home / "bin" / name).chmod(0o755)
+        before = sorted(str(f.relative_to(home)) for f in home.rglob("*"))
+        fresh = subprocess.run(["/bin/bash", "-c", block], capture_output=True, text=True, env=env, cwd=str(home))
+        self.assertEqual(fresh.returncode, 0, fresh.stderr)
+        self.assertIn("claude signs in with: none (Claude Code has no settings on this computer", fresh.stdout)
+        self.assertIn("Hermes profiles: none yet", fresh.stdout)
+        self.assertEqual(sorted(str(f.relative_to(home)) for f in home.rglob("*") if f.name != "btcli-calls"), before)
+        fake_tools(home, claude_auth={"loggedIn": True, "authMethod": "claude.ai"})
+        (home / "bin" / "hermes").write_text("#!/bin/sh\nprintf ' Profile   Model\\n default   m1\\n work      m2\\n'\n")
+        (home / ".claude.json").write_text("{}")
+        (home / ".hermes").mkdir()
         for shell in self.SHELLS:
             with self.subTest(shell=shell):
                 result = subprocess.run([shell, "-c", block], capture_output=True, text=True, env=env, cwd=str(home))
                 self.assertEqual(result.returncode, 0, result.stderr)
                 out = result.stdout
+                self.assertIn("Hermes profiles:\n   Profile   Model\n   default   m1\n   work      m2\n", out)
                 self.assertIn("Claude Code: %s/bin/claude" % home, out)
                 self.assertIn("Codex: not installed", out)
                 self.assertIn("claude uses a Claude subscription: offer only Confidential claude-kubetee", out)
@@ -3117,12 +3155,13 @@ class SimpleFlowTest(unittest.TestCase):
         block = self.block('"list-models",\n                          "-w", wallet, "-H", hotkey, "--json"]')
         self.assertNotIn("Bearer", block)
         self.assertNotIn("sk-", block)
-        ids = ["vendor/a-tee", "vendor/b", "sentence-transformers/all-minilm-l6-v2-tee", "qwen/qwen3.8-27b-tee"]
+        ids = ["vendor/a-tee", "vendor/b", "sentence-transformers/all-minilm-l6-v2-tee", "vendor/c-tee"]
         home = self.home()
         result = run_model_choices(home, ids, "hermes:strict codex:default", "vendor/b")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("hermes strict: vendor/a-tee qwen/qwen3.8-27b-tee\n", result.stdout)
-        self.assertIn("codex default: vendor/a-tee vendor/b\n", result.stdout)
+        self.assertIn("hermes strict: vendor/a-tee vendor/c-tee\n", result.stdout)
+        self.assertIn("  vendor/a-tee | 1000 tokens | ? / ?", result.stdout)   # the public list is unreachable here
+        self.assertIn("codex default: vendor/a-tee vendor/b vendor/c-tee\n", result.stdout)
         self.assertIn("  MODEL vendor/b: NOT eligible: ask for this agent's model", result.stdout)
         self.assertIn("ask the user for a model for: hermes:strict", result.stdout)
         self.assertNotIn("minilm", result.stdout.split("chat models (hotkey list):", 1)[1])
@@ -3138,7 +3177,7 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertIn("set SETUPS to the chosen agents before the check with CATALOG=hotkey", bad.stderr)
         # A hotkey without credit: btcli answers 402 and prints nothing on stdout.
         home = self.home()
-        script = heredoc(self.doc, MODEL_CHOICES)
+        script = heredoc(self.doc, MODEL_CHOICES).replace("https://llm.kubetee.ai/", "http://127.0.0.1:9/")
         env = fake_tools(home, {"list-models": {"exit": 1, "stderr": '{"error": "HTTP 402 from KubeTEE"}'}})
         result = subprocess.run([sys.executable, "-I", "-c", script, "w", "h", "hermes:strict", "", "", "hotkey"],
                                 capture_output=True, text=True, env=env)
@@ -3152,7 +3191,8 @@ class SimpleFlowTest(unittest.TestCase):
         rows = [{"model_group": "vendor/a-tee", "mode": "chat", "max_input_tokens": 1000},
                 {"model_group": "vendor/b", "mode": "chat"},
                 {"model_group": "sentence-transformers/all-minilm-l6-v2-tee", "mode": "embedding"},
-                {"model_group": "qwen/qwen3.8-27b-tee", "mode": "chat"}]
+                {"model_group": "vendor/c-tee", "mode": "chat", "max_input_tokens": 2000.0,
+                 "input_cost_per_token": 1.24e-06, "output_cost_per_token": 6e-06}]
         body = json.dumps(rows).encode()
         seen = []
 
@@ -3174,8 +3214,9 @@ class SimpleFlowTest(unittest.TestCase):
         script = heredoc(self.doc, MODEL_CHOICES)
         self.assertIn('urlopen("https://llm.kubetee.ai/public/model_hub"', script)
         self.assertIn("ctx.minimum_version = ssl.TLSVersion.TLSv1_3", script)
-        script = script.replace("https://llm.kubetee.ai/public/model_hub",
-                                "http://127.0.0.1:%d/public/model_hub" % server.server_port)
+        public = "http://127.0.0.1:%d/public/model_hub" % server.server_port
+        script = script.replace("https://llm.kubetee.ai/public/model_hub", public)
+        script = script.replace("NOT_ACTIVE_YET = {}", NOT_ACTIVE_FIXTURE % ("vendor/c-tee", "vendor/c-tee"))
         home = self.home()
         env = fake_tools(home, {})
 
@@ -3185,9 +3226,10 @@ class SimpleFlowTest(unittest.TestCase):
         form = run("", "", "public")
         self.assertEqual(form.returncode, 0, form.stderr)
         self.assertIn("chat models (public list): vendor/a-tee (1000 tokens) vendor/b (? tokens) "
-                      "qwen/qwen3.8-27b-tee (? tokens)", form.stdout)
+                      "vendor/c-tee (2000 tokens)", form.stdout)
+        self.assertIn("  vendor/c-tee | 2000 tokens | $1.24 / $6", form.stdout)
         self.assertIn("KubeTEE agents (Confidential): only the ids ending in -tee.", form.stdout)
-        self.assertIn("qwen/qwen3.8-27b-tee: not active yet for Claude Code", form.stdout)
+        self.assertIn("vendor/c-tee: not active yet for Claude Code", form.stdout)
         self.assertNotIn("minilm", form.stdout)
         self.assertFalse((home / "btcli-calls").exists())
         self.assertEqual(seen, [("/public/model_hub", None)])
@@ -3201,6 +3243,17 @@ class SimpleFlowTest(unittest.TestCase):
         form_text = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
         self.assertIn("Which model for your KubeTEE agents?", form_text)
         self.assertIn("  vendor/a-tee | 1000 tokens | ? / ?", form.stdout)
+        # After the credit: the hotkey's catalog has no prices, so they come from the public list by id.
+        seen.clear()
+        ids = ["vendor/a-tee", "vendor/c-tee", "vendor/only-for-this-hotkey-tee"]
+        hot = run_model_choices(self.home(), ids, "hermes:strict", "vendor/c-tee", public=public,
+                                rows={"status": 200, "body": {"data": [{"id": i, "object": "model"} for i in ids]}})
+        self.assertEqual(hot.returncode, 0, hot.stderr)
+        self.assertIn("  vendor/c-tee | 2000 tokens | $1.24 / $6", hot.stdout)
+        self.assertIn("  vendor/a-tee | 1000 tokens | ? / ?", hot.stdout)
+        self.assertIn("  vendor/only-for-this-hotkey-tee | ? tokens | ? / ?", hot.stdout)
+        self.assertIn("  MODEL vendor/c-tee: eligible", hot.stdout)
+        self.assertEqual(seen, [("/public/model_hub", None)])
         self.assertNotIn("right after the credit is confirmed", self.doc.split("## Rules", 1)[0])
 
     def test_one_model_and_effort_for_every_agent_and_no_hardcoded_model(self):
@@ -3216,3 +3269,486 @@ class SimpleFlowTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Onboarding220Test(unittest.TestCase):
+    """2.2.0: the agent's instructions, key names, and the defects four end-to-end runs found."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+
+    def block(self, needle):
+        hits = [b for b in self.blocks if needle in b]
+        self.assertEqual(len(hits), 1, needle)
+        return hits[0]
+
+    def home(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / "bin").mkdir()
+        (home / "bin" / "python3").symlink_to(sys.executable)
+        return home, {"HOME": str(home), "PATH": "%s/bin:/usr/bin:/bin" % home}
+
+    def sh(self, script, env, shell="/bin/bash"):
+        return subprocess.run([shell, "-c", script], capture_output=True, text=True, env=env, cwd=env["HOME"])
+
+    def test_one_instruction_text_is_written_per_confidential_agent(self):
+        save = self.block('cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<')
+        write = self.block('FILE="$HOME/.claude-kubetee/CLAUDE.md"')
+        text = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
+        guide = text.split('TEXT = """', 1)[1].split('"""', 1)[0]
+        self.assertLessEqual(len(guide.splitlines()), 45)
+        self.assertLessEqual(len(guide.splitlines()), 30)
+        for needle in ("{model}", "{skills}", "`GET https://llm.kubetee.ai/v1/models`",
+                       "https://llm.kubetee.ai/gamma/pricing.json", "You have one KubeTEE MCP server, `kubetee`.",
+                       "each tool's name starts with the name of the service behind it",
+                       "load on demand", "updates of this setup: the `kubetee` skill",
+                       "built into this agent, not provided by\nKubeTEE"):
+            self.assertIn(needle, guide)
+        # It copies no list: no Hub skill name, no MCP server or tool name, no product name.
+        self.assertNotRegex(guide, r"kubetee-[a-z]|`[a-z]+-[A-Za-z_]+`")
+        self.assertNotRegex(guide.lower(), CATALOG_NAMES)
+        # Generic: no model id, no price and no limit in the text itself.
+        self.assertNotRegex(guide, r"[a-z0-9.-]+/[a-z0-9.-]+-tee\b|\$\s?\d|\d+ ?(tokens|rpm|tpm)")
+        files = {"claude-code": ".claude-kubetee/CLAUDE.md", "codex": ".codex-kubetee/AGENTS.md",
+                 "opencode": ".config/opencode-kubetee/config/opencode/AGENTS.md", "kimi-code": ".kimi-code-kubetee/AGENTS.md"}
+        # Each agent is told its own skills directory: the one the Hub sync installs into.
+        dirs = self.block('claude-code:kubetee) SKILLS=')
+        for cli, rel in files.items():
+            folder = "~/%s/skills" % rel.rsplit("/", 1)[0]
+            self.assertIn('"%s": "`%s`"' % (cli, folder), text)
+            self.assertIn('%s:kubetee) SKILLS="$HOME/%s"' % (cli, folder[2:]), dirs)
+        for shell in ("/bin/bash", "/bin/zsh"):
+            home, env = self.home()
+            self.assertIn("instructions script saved", self.sh(save, env, shell).stdout)
+            script = home / ".config/kubetee/kubetee-instructions.py"
+            self.assertEqual(script.stat().st_mode & 0o777, 0o600)
+            for cli, rel in files.items():
+                with self.subTest(shell=shell, cli=cli):
+                    run = write.replace("CLI=\n", "CLI=%s\n" % cli, 1)
+                    none = self.sh(run.replace("MODE=\n", "MODE=kubetee\n", 1), env, shell)
+                    self.assertNotEqual(none.returncode, 0)
+                    self.assertIn("no stored model", none.stdout)
+                    (home / ".config/kubetee" / (cli + ".model")).write_text("vendor/first-tee\n")
+                    default = self.sh(run.replace("MODE=\n", "MODE=default\n", 1), env, shell)
+                    self.assertEqual(default.returncode, 0, default.stderr)
+                    self.assertIn("no instruction file written", default.stdout)
+                    self.assertFalse((home / rel).exists())
+                    (home / rel).parent.mkdir(parents=True, exist_ok=True)
+                    (home / rel).write_text("The user's own line.\n")
+                    for model in ("vendor/first-tee", "vendor/second-tee"):
+                        (home / ".config/kubetee" / (cli + ".model")).write_text(model + "\n")
+                        done = self.sh(run.replace("MODE=\n", "MODE=kubetee\n", 1), env, shell)
+                        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+                        self.assertIn("instructions for %s (model %s) written to" % (cli, model), done.stdout)
+                    body = (home / rel).read_text()
+                    self.assertTrue(body.startswith("The user's own line.\n"))
+                    self.assertIn("Your KubeTEE skills are the folders in `~/%s/skills`" % rel.rsplit("/", 1)[0], body)
+                    self.assertEqual((home / (rel + ".before-kubetee")).read_text(), "The user's own line.\n")
+                    self.assertEqual(body.count("kubetee-instructions begin"), 1)
+                    self.assertIn("Your model is `vendor/second-tee`", body)
+                    self.assertNotIn("vendor/first-tee", body)
+                    again = self.sh(run.replace("MODE=\n", "MODE=kubetee\n", 1), env, shell)
+                    self.assertIn("instructions already current", again.stdout)
+            self.assertEqual((home / ".config/opencode-kubetee/config/opencode").stat().st_mode & 0o777, 0o555)
+            (home / ".config/opencode-kubetee/config/opencode").chmod(0o755)
+        # Every part that sets up a Confidential agent names the file; the order runs the block before the check.
+        order = self.doc.split("### Coding CLIs: key, model and skills", 1)[1].split("Set `CLI`", 1)[0]
+        self.assertLess(order.index("**KubeTEE skills (coding CLIs)**"), order.index("instructions (coding CLIs)**"))
+        self.assertIn("`~/.claude-kubetee/CLAUDE.md`, which tells the agent its model, that only the", self.doc)
+        self.assertIn("this skill never edits the user's own instruction file", self.doc)
+        newest = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]
+        for cli in files:
+            self.assertIn("KubeTEE instructions (coding CLIs)", newest["apply"][cli])
+
+    def test_hermes_soul_gets_the_same_text_and_no_copy_of_an_untouched_template(self):
+        soul = self.block('python3 - "$HOME_DIR/SOUL.md"')
+        skills = self.block('kubetee-instructions.py" hermes "$HOME_DIR/SOUL.md"')
+        key = self.block('python3 - "$KEYDIR" "$ENV_FILE"')
+        save = self.block('cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<')
+        home, env = self.home()
+        (home / "bin" / "hermes").write_text(
+            '#!/bin/sh\ncase "$*" in\n  *"config env-path") echo "$HOME/.hermes/profiles/kubetee-tee/.env" ;;\n'
+            '  *"config get model --json") echo \'{"default": "vendor/h-tee", "provider": "custom:kubetee"}\' ;;\nesac\n')
+        (home / "bin" / "hermes").chmod(0o755)
+        root = home / ".hermes"
+        profile = root / "profiles" / "kubetee-tee"
+        profile.mkdir(parents=True)
+        (root / "SOUL.md").write_text("You are Hermes Agent.\n")
+        (profile / "SOUL.md").write_text("You are Hermes Agent.\n")
+        (profile / ".env").write_text("# Hermes template\n\n# EXAMPLE=1\n")
+        keydir = home / ".config" / "kubetee-onboarding"
+        keydir.mkdir(parents=True)
+        (keydir / "key").write_text("sk-fake")
+        (keydir / "alias").write_text("hermes-0a1b2c-261211")
+        (home / ".config" / "kubetee" ).mkdir()
+        (home / ".config" / "kubetee" / "kubetee-hub-sync.py").write_text("")
+        pre = "PROFILE=kubetee-tee\n"
+        out = self.sh(pre + key, env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertNotIn("sk-fake", out.stdout)
+        self.assertFalse((profile / ".env.before-kubetee").exists())
+        self.assertEqual((profile / "scripts" / "kubetee-key-alias").read_text(), "hermes-0a1b2c-261211\n")
+        self.assertEqual((profile / "scripts" / "kubetee-key-alias").stat().st_mode & 0o777, 0o600)
+        out = self.sh(pre + soul, env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertFalse((profile / "SOUL.md.before-kubetee").exists())
+        self.sh(save, env)
+        out = self.sh(pre + skills, env, "/bin/zsh")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        text = (profile / "SOUL.md").read_text()
+        self.assertTrue(text.startswith("# KubeTEE confidential agent"))   # what the privacy check looks for
+        self.assertIn("# Using KubeTEE", text)
+        self.assertIn("Your model is `vendor/h-tee`", text)
+        # Hermes's own skills share `skills/`: the text names only where the Hub sync and this skill install.
+        self.assertIn("Your KubeTEE skills are the folders in `skills/kubetee-hub` of this Hermes profile, plus the "
+                      "`kubetee` skill in `skills/kubetee`.", " ".join(text.split()))
+        self.assertNotIn("the `skills` directory of this Hermes profile", text)
+        self.assertIn('os.path.join(home, "skills", "kubetee-hub")', skills)
+        self.assertIn("`~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md`", self.doc)
+        self.assertFalse((profile / "SOUL.md.before-kubetee").exists())
+        self.assertIn("confidential rule already in", self.sh(pre + soul, env).stdout)
+        self.assertEqual((profile / "SOUL.md").read_text(), text)
+        # Files with the user's own content are kept once.
+        (profile / "SOUL.md").write_text("My own soul.\n")
+        (profile / ".env").write_text("OTHER=1\n")
+        keydir.mkdir()
+        (keydir / "key").write_text("sk-fake2")
+        self.assertIn("kept the old .env as", self.sh(pre + key, env).stdout)
+        self.assertIn("saved the previous SOUL.md as", self.sh(pre + soul, env).stdout)
+        self.assertEqual((profile / "SOUL.md.before-kubetee").read_text(), "My own soul.\n")
+        self.assertEqual((profile / ".env.before-kubetee").read_text(), "OTHER=1\n")
+
+    def test_key_names_tell_computers_and_days_apart_without_personal_data(self):
+        script = heredoc(self.doc, 'python3 - "$WALLET" "$HOTKEY" "$KEY_NAME" "$CAP" "$KEYDIR" <<\'EOF\'')
+        home, env = self.home()
+        fake_tools(home, {"service call": {"status": 200, "body": {"key": "sk-fake"}}})
+        keydir = home / ".config" / "kubetee-onboarding"
+        out = subprocess.run([sys.executable, "-I", "-c", script, "w", "h", "claude-code", "", str(keydir)],
+                             capture_output=True, text=True, env=env)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        alias = (keydir / "alias").read_text()
+        self.assertRegex(alias, r"^claude-code-[0-9a-f]{6}-\d{6}$")
+        import socket
+        self.assertNotIn(socket.gethostname().split(".")[0].lower() or "-", alias.replace("claude-code", ""))
+        self.assertIn("--key-alias %s " % alias, (home / "btcli-calls").read_text())
+        bad = subprocess.run([sys.executable, "-I", "-c", script, "w", "h", "My Agent", "", str(keydir)],
+                             capture_output=True, text=True, env=env)
+        self.assertIn("set KEY_NAME to the agent's name", bad.stderr)
+        # A re-run uses the stored key file, never a lookup by name; Step 5 says where the name is kept.
+        cli = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
+        self.assertIn('write(cli + ".alias", alias + "\\n")', cli)
+        self.assertNotIn("list-keys", cli)
+        step5 = self.doc.split("## Step 5 ", 1)[1].split("## Errors", 1)[0]
+        self.assertIn("`~/.config/kubetee/<CLI>.alias`", step5)
+        self.assertIn("a key created before version 2.2.0 is named plainly after its agent", step5)
+
+    def test_a_missing_cli_is_said_in_one_line(self):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.0 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.0 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.0 kimi-code", "Kimi Code is not installed")):
+            with self.subTest(cli=cli):
+                block = self.block("# " + marker)
+                launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
+                home, env = self.home()
+                conf = home / ".config" / "kubetee"
+                conf.mkdir(parents=True)
+                for name, value in (("key", "sk-fake"), ("model", "vendor/a-tee"), ("effort", "low")):
+                    (conf / ("%s.%s" % (cli, name))).write_text(value + "\n")
+                (home / "launcher").write_text(launcher + "\n")
+                out = subprocess.run(["/bin/sh", str(home / "launcher"), "hi"], capture_output=True, text=True, env=env,
+                                     cwd=str(home))
+                self.assertNotEqual(out.returncode, 0)
+                self.assertEqual(len(out.stderr.strip().splitlines()), 1, out.stderr)
+                self.assertIn(word, out.stderr)
+        # The Codex check says so too, without a traceback.
+        check = self.block("mcpServerStatus/list").replace("MODE=\n", "MODE=default\n", 1)
+        home, env = self.home()
+        (home / ".config" / "kubetee").mkdir(parents=True)
+        (home / ".config" / "kubetee" / "kubetee-record.py").write_text("raise SystemExit('must not record')\n")
+        out = self.sh(check, env)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("check failed, nothing recorded: codex is not installed", out.stderr)
+        self.assertNotIn("Traceback", out.stderr)
+        self.assertNotIn("must not record", out.stderr)
+
+    def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
+        """`codex exec` omits a server that is still starting unless the server is required. A required
+        server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
+        launcher = self.block("kubetee-launcher 2.2.0 codex")
+        self.assertEqual(launcher.count('print("required = true")'), 1)
+        default = self.block("# >>> kubetee tables")
+        self.assertNotIn("required", default)
+        self.assertNotIn("codex-kubetee/config.toml", default)
+        part = self.doc.split("#### codex-kubetee launcher (Codex)", 1)[1].split("#### Check and record (Codex)", 1)[0]
+        flat = " ".join(part.split())
+        self.assertIn("never in the user's own `~/.codex/config.toml`", flat)
+        self.assertIn("The launcher therefore does not start while the gateway cannot be reached", flat)
+        codex = self.doc.split("#### Check and record (Codex)", 1)[1].split("**Undo (Codex).**", 1)[0]
+        self.assertNotIn("the tools arrive next turn", codex)
+        self.assertIn("lists its tools from the first", " ".join(codex.split()))
+        newest = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]
+        self.assertNotIn("Default codex (Codex)", newest["apply"]["codex"])
+        self.assertIn("codex-kubetee launcher (Codex)", newest["apply"]["codex"])
+
+    def instructions(self, home, path, model="vendor/a-tee", agent="codex"):
+        script = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
+        return subprocess.run([sys.executable, "-I", "-c", script, agent, str(path), model],
+                              capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+
+    def test_instructions_never_delete_text_between_damaged_markers(self):
+        """R2: a section is replaced only when both markers are there, once, in order."""
+        home, _ = self.home()
+        path = home / "AGENTS.md"
+        self.assertEqual(self.instructions(home, path).returncode, 0)
+        self.assertFalse((home / "AGENTS.md.before-kubetee").exists())  # nothing of the user's was there
+        good = path.read_text()
+        begin = good.splitlines()[0]
+        end = "<!-- kubetee-instructions end -->"
+        notes = "\nMy notes, written below.\n"
+        damaged = (good.replace(end + "\n", "") + notes,                      # end marker removed, notes below
+                   good.replace(end + "\n", "") + notes + good,               # then a second section
+                   notes + end + "\n" + begin + "\n",                         # out of order
+                   good.replace(begin + "\n", "") + notes,                    # begin marker removed
+                   good + notes + end + "\n")                                 # two end markers
+        for text in damaged:
+            with self.subTest(text=text[-60:]):
+                path.write_text(text)
+                out = self.instructions(home, path, "vendor/b-tee")
+                self.assertNotEqual(out.returncode, 0)
+                self.assertIn("check failed: the kubetee-instructions markers in %s are damaged" % path, out.stderr)
+                self.assertEqual(len(out.stderr.strip().splitlines()), 1)
+                self.assertEqual(path.read_text(), text)
+                self.assertFalse((home / "AGENTS.md.before-kubetee").exists())
+                self.assertFalse((home / "AGENTS.md.kubetee-new").exists())
+        # With the user's own text around a whole section: replaced in place, one copy kept, never overwritten.
+        path.write_text("Above.\n\n" + good + "\nBelow.\n")
+        out = self.instructions(home, path, "vendor/b-tee")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        self.assertIn("kept the previous file as %s.before-kubetee" % path, out.stdout)
+        self.assertEqual(path.read_text(), "Above.\n\n" + good.replace("vendor/a-tee", "vendor/b-tee") + "\nBelow.\n")
+        backup = home / "AGENTS.md.before-kubetee"
+        self.assertEqual(backup.read_text(), "Above.\n\n" + good + "\nBelow.\n")
+        self.assertEqual(backup.stat().st_mode & 0o777, 0o600)
+        out = self.instructions(home, path, "vendor/c-tee")
+        self.assertNotIn("kept the previous file", out.stdout)
+        self.assertIn("vendor/a-tee", backup.read_text())
+        self.assertIn("Your model is `vendor/c-tee`", path.read_text())
+        self.assertTrue(path.read_text().endswith("\nBelow.\n"))
+
+    def test_instructions_write_path_is_careful(self):
+        """R3: no symlink is replaced or followed, the file's mode is kept, and a bad target is one line."""
+        home, _ = self.home()
+        real = home / "real.md"
+        real.write_text("Mine.\n")
+        link = home / "AGENTS.md"
+        link.symlink_to(real)
+        out = self.instructions(home, link)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("check failed: %s is a symbolic link" % link, out.stderr)
+        self.assertTrue(link.is_symlink())
+        self.assertEqual(real.read_text(), "Mine.\n")
+        folder = home / "folder.md"
+        folder.mkdir()
+        binary = home / "binary.md"
+        binary.write_bytes(b"\xff\xfe\x00 not text")
+        for bad in (folder, binary):
+            out = self.instructions(home, bad)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertTrue(out.stderr.startswith("check failed: "), out.stderr)
+            self.assertNotIn("Traceback", out.stderr)
+            self.assertEqual(len(out.stderr.strip().splitlines()), 1)
+        self.assertEqual(binary.read_bytes(), b"\xff\xfe\x00 not text")
+        # A new file is 600; an existing file keeps its mode.
+        new = home / "new" / "AGENTS.md"
+        self.assertEqual(self.instructions(home, new).returncode, 0)
+        self.assertEqual(new.stat().st_mode & 0o777, 0o600)
+        shared = home / "shared.md"
+        shared.write_text("Mine.\n")
+        shared.chmod(0o644)
+        self.assertEqual(self.instructions(home, shared).returncode, 0)
+        self.assertEqual(shared.stat().st_mode & 0o777, 0o644)
+        self.assertEqual((home / "shared.md.before-kubetee").stat().st_mode & 0o777, 0o600)
+        # A link left where the temporary file goes is removed, not written through.
+        victim = home / "victim"
+        victim.write_text("untouched\n")
+        (home / "shared.md.kubetee-new").symlink_to(victim)
+        self.assertEqual(self.instructions(home, shared, "vendor/b-tee").returncode, 0)
+        self.assertEqual(victim.read_text(), "untouched\n")
+        self.assertFalse(shared.is_symlink())
+        self.assertIn("vendor/b-tee", shared.read_text())
+        text = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
+        self.assertEqual(text.count("os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW"), 2)
+        self.assertNotIn("O_TRUNC", text)
+
+    def test_hermes_soul_keeps_the_users_lines_in_place(self):
+        """R4: neither writer moves or drops a line the user added around the two sections."""
+        soul = self.block('python3 - "$HOME_DIR/SOUL.md"')
+        skills = self.block('kubetee-instructions.py" hermes "$HOME_DIR/SOUL.md"')
+        save = self.block('cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<')
+        home, env = self.home()
+        model = home / "model"
+        model.write_text("vendor/h-tee")
+        (home / "bin" / "hermes").write_text(
+            '#!/bin/sh\ncase "$*" in\n  *"config env-path") echo "$HOME/.hermes/profiles/kubetee-tee/.env" ;;\n'
+            '  *"config get model --json") printf \'{"default": "%s", "provider": "custom:kubetee"}\\n\' "$(cat "$HOME/model")" ;;\nesac\n')
+        (home / "bin" / "hermes").chmod(0o755)
+        profile = home / ".hermes" / "profiles" / "kubetee-tee"
+        profile.mkdir(parents=True)
+        (home / ".config" / "kubetee").mkdir(parents=True)
+        (home / ".config" / "kubetee" / "kubetee-hub-sync.py").write_text("")
+        pre = "PROFILE=kubetee-tee\n"
+        self.sh(save, env)
+        self.assertEqual(self.sh(pre + soul, env).returncode, 0)
+        out = self.sh(pre + skills, env)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        path = profile / "SOUL.md"
+        first = path.read_text()
+        rule, rest = first.split("<!-- kubetee-confidential-rule end -->\n", 1)
+        rule += "<!-- kubetee-confidential-rule end -->\n"
+        self.assertTrue(rest.startswith("\n<!-- kubetee-instructions begin"))
+        mine = "Top line of mine.\n\n" + rule + "\nBetween: mine too.\n" + rest + "\nLast line of mine.\n"
+        path.write_text(mine)
+        # Same model: nothing changes. A new model: only the model line changes, every line stays in place.
+        self.assertIn("confidential rule already in", self.sh(pre + soul, env).stdout)
+        self.sh(pre + skills, env)
+        self.assertEqual(path.read_text(), mine)
+        model.write_text("vendor/i-tee")
+        out = self.sh(pre + skills, env)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("confidential rule already in", self.sh(pre + soul, env).stdout)
+        self.assertEqual(path.read_text(), mine.replace("vendor/h-tee", "vendor/i-tee"))
+        self.assertEqual((profile / "SOUL.md.before-kubetee").read_text(), mine)
+        # A rule written before the end marker existed is replaced in place too, with what follows it kept.
+        old_rule = rule.replace("<!-- kubetee-confidential-rule end -->\n", "").replace("Never switch", "Do not switch")
+        path.write_text(old_rule + "\nA line of mine after the old rule.\n")
+        out = self.sh(pre + soul, env)
+        self.assertIn("confidential rule written to", out.stdout)
+        self.assertNotIn("saved the previous SOUL.md", out.stdout)
+        self.assertEqual(path.read_text(), rule + "\nA line of mine after the old rule.\n")
+
+    def test_verification_tests_that_cargo_runs(self):
+        install = self.block("cargo install --locked")
+        self.assertNotIn("command -v cargo", install)
+        home, env = self.home()
+        (home / "bin" / "cargo").write_text("#!/bin/sh\necho 'error: rustup could not choose a version of cargo' >&2\nexit 1\n")
+        (home / "bin" / "cargo").chmod(0o755)
+        out = self.sh(install, env)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertIn("cargo does not work here", out.stdout)
+        fix = self.block("rustup default stable")
+        self.assertIn('sh "$F" -y --profile minimal', fix)
+        # R5: `rustup default stable` only when rustup has no default toolchain; else the cargo error and a stop.
+        log = home / "rustup-calls"
+        for answer, changed in (('echo "error: no default toolchain is configured" >&2; exit 1', True),
+                                ('echo "no default toolchain configured"', True),
+                                ('echo "1.90.0-aarch64-apple-darwin (default)"', False),
+                                ('echo "nightly-x86_64-unknown-linux-gnu (default)"', False)):
+            with self.subTest(answer=answer):
+                (home / "bin" / "rustup").write_text(
+                    '#!/bin/sh\necho "$*" >> "$HOME/rustup-calls"\ntest "$*" = default && { %s; }\nexit 0\n' % answer)
+                (home / "bin" / "rustup").chmod(0o755)
+                log.write_text("")
+                out = self.sh(fix, env)
+                self.assertEqual("default stable" in log.read_text().splitlines(), changed)
+                self.assertNotEqual(out.returncode, 0)  # the fake cargo still fails
+                if not changed:
+                    self.assertIn("rustup already has a default toolchain, so nothing was changed", out.stdout)
+                    self.assertIn("rustup could not choose a version of cargo", out.stderr)
+                self.assertNotIn("sh.rustup.rs", out.stdout + out.stderr)
+
+    def test_small_fixes(self):
+        update = self.block('cat > "$HOME/.config/kubetee/kubetee-cli-update.py"')
+        self.assertIn('chmod 600 "$HOME/.config/kubetee/kubetee-cli-update.py"', update)
+        start = self.doc.split("## Start here", 1)[1].split("### Quick check", 1)[0]
+        row = next(l for l in start.splitlines() if l.startswith("| A Bittensor hotkey that already has KubeTEE credit"))
+        for needle in ("Step 0", "Step 1", "Step 4", "the agent's part file", "**Where each agent's setup is**"):
+            self.assertIn(needle, row)
+        other = self.doc.split("### Other agents", 1)[1].split("### Without a key", 1)[0]
+        for needle in ("| Base URL | `https://llm.kubetee.ai/v1`", "| MCP server URL | `https://llm.kubetee.ai/mcp`",
+                       "| MCP header | `Authorization: Bearer", "| Model id |", "cannot use the gateway",
+                       "One key per agent means"):
+            self.assertIn(needle, other)
+        wallet = self.doc.split("## Step 2 — wallet", 1)[1].split("### Create a new wallet", 1)[0]
+        self.assertIn("`BT_WALLET_PATH`", wallet)
+        kimi = self.doc.split("#### Check and record (Kimi Code)", 1)[1].split("**Undo (Kimi Code).**", 1)[0]
+        self.assertIn("resume with `kimi-kubetee -r <id>`", kimi)
+        self.assertIn("reasoning on standard error", kimi)
+        before = self.doc.split("### Before the form", 1)[1].split("```bash", 1)[0]
+        self.assertNotIn("It changes nothing", before)
+        self.assertIn("It writes no file", before)
+
+
+class CatalogDrivenTest(unittest.TestCase):
+    """The onboarding and llms.txt say where the live lists are and copy none: adding, renaming or
+    removing a model, an MCP server or tool, or a Hub skill needs no edit here."""
+
+    @classmethod
+    def setUpClass(cls):
+        parts = sorted((ROOT / ".well-known/skills/kubetee/parts").glob("*.md"))
+        cls.files = [ROOT / "SKILL.md", ROOT / "llms.txt"] + parts
+        cls.doc = full_skill()
+
+    def hits(self, pattern, flags=0):
+        found = []
+        for path in self.files:
+            for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                for m in re.finditer(pattern, line, flags):
+                    found.append("%s:%d:%s" % (path.name, n, m.group(0)))
+        return found
+
+    def test_no_mcp_server_tool_or_product_is_named(self):
+        self.assertGreater(len(self.files), 6)
+        self.assertEqual(self.hits(CATALOG_NAMES, re.IGNORECASE), [])
+
+    def test_no_model_id_is_written(self):
+        # Placeholders such as <vendor>/<model> or <model id from the list> do not match.
+        self.assertEqual(self.hits(MODEL_ID), [])
+        self.assertEqual(self.hits(r"minimax h\d|reax-\d|kimi-k\d|glm-\d", re.IGNORECASE), [])
+
+    def test_no_hub_skill_is_named(self):
+        # The onboarding skill itself is `kubetee`; the Hub skills (kubetee-<topic>) are read from the Hub.
+        own = ("kubetee-hub", "kubetee-tee", "kubetee-onboarding", "kubetee-attestation-verifier", "kubetee-instructions",
+               "kubetee-cli-update", "kubetee-update", "kubetee-changes", "kubetee-privacy-check", "kubetee-key-alias",
+               "kubetee-record", "kubetee-helper", "kubetee-launcher", "kubetee-managed", "kubetee-new", "kubetee-SKILL",
+               "kubetee-confidential-rule", "kubetee-ai", "kubetee-skills", "kubetee-model-choices")
+        text = "\n".join(p.read_text(encoding="utf-8") for p in self.files)
+        names = set(re.findall(r"(?<![\w./-])kubetee-(?:model-discovery|gateway-quickstart|request-troubleshooting|"
+                               r"attestation-verification|image-generation|video-generation|decisions)\b", text))
+        self.assertEqual(names, set())
+        del own
+
+    def test_no_fixed_count_of_models_or_tools(self):
+        self.assertEqual(self.hits(r"\b\d+ (?:tools|models|skills)\b(?! apart)"), [])
+        self.assertEqual(self.hits(r"models: \d+ listed"), [])
+
+    def test_the_customer_has_one_mcp_server(self):
+        """The agent sees one MCP server, `kubetee`, and its tools: never several KubeTEE servers."""
+        self.assertEqual(self.hits(r"MCP servers of this key|tools from <|<server>-<tool>|"
+                                   r"prices, MCP servers|server is named after|servers change", re.IGNORECASE), [])
+        self.assertIn("mcp: <number> tools from the kubetee MCP server", self.doc)
+        self.assertIn("named `kubetee`", (ROOT / "llms.txt").read_text(encoding="utf-8"))
+        # "MCP servers" (plural) is only ever said of servers that are not KubeTEE's: the user's own or a project's.
+        for hit in self.hits(r".*MCP servers.*"):
+            line = hit.split(":", 2)[2].lower()
+            self.assertRegex(line, r"other mcp servers|own mcp servers|user's|no hooks, mcp servers|sets mcp servers|"
+                                   r"with tools:", hit)
+
+    def test_the_live_lists_are_named(self):
+        llms = (ROOT / "llms.txt").read_text(encoding="utf-8")
+        self.assertIn("https://llm.kubetee.ai/gamma/pricing.json", llms)
+        self.assertIn("chat, embeddings, image, video, decisions", llms)
+        for needle in ("https://llm.kubetee.ai/gamma/pricing.json", "https://llm.kubetee.ai/public/model_hub",
+                       "https://llm.kubetee.ai/public/skill_hub", "/v1/models"):
+            self.assertIn(needle, self.doc)
+        # The per-agent exception table stays, empty, and says where the list comes from.
+        for needle in ('NOT_ACTIVE_YET = {}\ndef public_rows', 'NOT_ACTIVE_YET = {}\nNEEDS_FAST'):
+            block = self.doc.split(needle, 1)[0].rsplit("\n", 4)
+            self.assertIn("The list of models comes only from the gateway", "\n".join(block[-4:]))
+        # The stored model list is a snapshot: said where the daily job is offered.
+        form = " ".join(self.doc.split("### The onboarding form", 1)[-1].split())
+        self.assertIn("The model list each agent stores is a snapshot from its last setup: it is refreshed when the "
+                      "setup is run again, so a model the gateway removed disappears then, not with the daily job.", form)
+

@@ -1,6 +1,6 @@
 # KubeTEE onboarding: OpenCode
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -197,7 +197,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 2.1.0 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 2.2.0 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -252,7 +252,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.1.0 opencode
+# kubetee-launcher 2.2.0 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -332,6 +332,10 @@ unset OPENCODE_API_KEY OPENCODE_CONSOLE_TOKEN OPENCODE_MODELS_URL OPENCODE_MODEL
 unset OPENCODE_EXPERIMENTAL OPENCODE_ENABLE_EXA OPENCODE_EXPERIMENTAL_EXA EXA_API_KEY
 unset OPENCODE_ENABLE_PARALLEL OPENCODE_EXPERIMENTAL_PARALLEL OPENCODE_WEBSEARCH_PROVIDER
 unset $(awk 'BEGIN { for (k in ENVIRON) if (k ~ /^OTEL_/) print k }')
+if ! command -v "${OPENCODE_BIN:-opencode}" > /dev/null 2>&1; then
+  echo "opencode-kubetee: OpenCode is not installed (no '${OPENCODE_BIN:-opencode}' on PATH): install it, for example with npm install -g opencode-ai, then run this again" >&2
+  exit 1
+fi
 exec "${OPENCODE_BIN:-opencode}" "$@"
 EOF
 chmod 755 "$L.new" && mv "$L.new" "$L"
@@ -375,6 +379,8 @@ d, mode = sys.argv[1:3]
 def lines(name):
     return [re.sub(r"\x1b\[[0-9;]*m", "", l).strip() for l in open(os.path.join(d, name))]
 tools, text = [], ""
+if os.path.getsize(os.path.join(d, "out.json")) == 0:
+    sys.exit("check failed, nothing recorded: OpenCode did not run or gave no answer (see the lines above)")
 for line in open(os.path.join(d, "out.json")):
     try:
         part = json.loads(line).get("part") or {}
@@ -416,7 +422,9 @@ fi
 
 `✗ kubetee failed` in `mcp list` means the gateway did not list its tools in
 time: wait a minute and run the check again. Tell the user that
-`opencode-kubetee` does not read the project's `opencode.json`, `.opencode/`
+`opencode-kubetee` reads its own instructions in
+`~/.config/opencode-kubetee/config/opencode/AGENTS.md` (written by **KubeTEE
+instructions (coding CLIs)**) but not the project's `opencode.json`, `.opencode/`
 or `AGENTS.md`, does not start in a project with OpenCode plugins (use plain
 `opencode` there, or remove the plugins), and asks before each shell command.
 
