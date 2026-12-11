@@ -4,7 +4,7 @@ Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
 ## 2.2.1 (2026-12-11)
 
-Codex does not receive the KubeTEE MCP tools yet: a gateway limitation, fixed with a gateway release, nothing to do. Its check now says so and shows yes once it works. Hermes: your own lines around the rule pass the privacy check. Key names get 4 random characters. Small fixes.
+Codex: the KubeTEE tools are listed in exec and interactively; in exec a tool call is refused because approval cannot be asked there, so use the interactive codex-kubetee. Its check now tests what the model sees. Hermes: your own lines around the rule pass the privacy check. Small fixes.
 
 - Run again for hermes: Confidential settings (Hermes, strict only); KubeTEE Hub skills: the sync script; KubeTEE skills (Hermes); Privacy check (Hermes).
 - Run again for claude-code: KubeTEE Hub skills: the sync script; claude-kubetee launcher (Claude Code); KubeTEE instructions (coding CLIs); Check and record (Claude Code).

@@ -3577,10 +3577,14 @@ class Onboarding220Test(unittest.TestCase):
         for gone in ("lists its tools from the first turn", "the tools are listed but a call is refused",
                      "`/mcp` and `/skills` list the KubeTEE tools"):
             self.assertNotIn(gone, codex)
-        for needle in ("inside one tool group of the type `namespace`, named `mcp__kubetee`",
-                       "not in `exec` and not in the interactive session", "Do not change the approval setting",
-                       "`MCP tools the model sees in codex exec`", "**Today the answer is `no`.**",
-                       "The fix comes with a gateway release; the user has nothing to do",
+        for gone in ("gateway limitation", "gateway release", "does not receive", "not in the interactive session"):
+            self.assertNotIn(gone, codex)
+        self.assertNotRegex(codex, r"\$\s?\d|USD")
+        for needle in ("inside one tool group of the type `namespace`",
+                       "`MCP tools the model sees in codex exec`", "The expected answer is `yes`",
+                       "`MCP tool call cancelled: interactive approval is unavailable in exec mode`",
+                       "Use the interactive `codex-kubetee` for work that needs KubeTEE tools",
+                       "Do not turn the approval off", "about 390,000 input tokens, two thirds of them cached",
                        "a claim without such a name counts as `no`"):
             self.assertIn(needle, codex)
         check = self.block("mcpServerStatus/list")
@@ -3884,15 +3888,16 @@ elif "exec" in args:
         self.assertNotIn("sk-fake", out.stdout + out.stderr)
         # 3: the Codex exception is said where it matters, and Codex is not told to keep searching.
         log0 = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]["summary"]
-        self.assertIn("Codex does not receive the KubeTEE MCP tools yet", log0)
-        self.assertIn("nothing to do", log0)
-        self.assertIn("Codex does not receive them yet", (ROOT / "llms.txt").read_text())
+        self.assertIn("in exec a tool call is refused because approval cannot be asked there", log0)
+        self.assertIn("in `codex exec` they are listed but a call is refused", (ROOT / "llms.txt").read_text())
+        for text in (log0, (ROOT / "llms.txt").read_text(), self.doc):
+            self.assertNotRegex(text, r"(?i)gateway limitation|does not receive the|gateway update is coming")
         for agent, rel in (("codex", "c.md"), ("claude-code", "d.md")):
             self.assertEqual(self.instructions(home, home / rel, agent=agent).returncode, 0)
         codex, claude = (home / "c.md").read_text(), (home / "d.md").read_text()
-        self.assertIn("In Codex they can be absent until a gateway", codex)
-        self.assertIn("do not search for them", codex)
-        self.assertNotIn("search or list your tools again", codex)
+        self.assertIn("In `codex exec` a call of one of them is", codex)
+        self.assertIn("Do not try to turn the approval off", codex)
+        self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
         kimi = self.block("kubetee-launcher 2.2.1 kimi-code")

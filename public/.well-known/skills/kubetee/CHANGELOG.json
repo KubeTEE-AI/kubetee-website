@@ -2,7 +2,7 @@
  {
   "version": "2.2.1",
   "date": "2026-12-11",
-  "summary": "Codex does not receive the KubeTEE MCP tools yet: a gateway limitation, fixed with a gateway release, nothing to do. Its check now says so and shows yes once it works. Hermes: your own lines around the rule pass the privacy check. Key names get 4 random characters. Small fixes.",
+  "summary": "Codex: the KubeTEE tools are listed in exec and interactively; in exec a tool call is refused because approval cannot be asked there, so use the interactive codex-kubetee. Its check now tests what the model sees. Hermes: your own lines around the rule pass the privacy check. Small fixes.",
   "apply": {
    "hermes": [
     "Confidential settings (Hermes, strict only)",

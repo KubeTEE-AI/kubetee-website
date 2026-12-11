@@ -488,9 +488,8 @@ print("MCP server, as Codex lists it (no model call):", " ".join("%s=%d tools" %
 print("MCP tools the model sees in codex exec (the model's own answer):", sees)
 if sees != "yes":
     print("NOTE: Codex is connected to the kubetee MCP server, but the model did not confirm that it was given the "
-          "server's tools. Tell the user: Codex does not receive the KubeTEE MCP tools yet, in exec and in the "
-          "interactive session alike, because of a gateway limitation; the fix comes with a gateway release and "
-          "needs no action. Chat, shell commands and skills work now, and the other KubeTEE agents have the tools.")
+          "server's tools. The expected answer is yes: run this check once more, and if it stays so, tell the "
+          "user that the model in Codex may not have the KubeTEE MCP tools (chat, shell commands and skills work).")
 print("skills listed:", " ".join(n for n in ["kubetee"] + hub if "- %s: " % n in prompt) or "none")
 problems = []
 if not (ran and reply and reply[-1] == "KubeTEE OK"):
@@ -528,25 +527,21 @@ only the second is what the user gets:
   setup is recorded in each case; on `no` or `unclear`, give the user the
   `NOTE` line.
 
-**Today the answer is `no`.** The gateway does not yet pass that tool group
-on to the model, so Codex does not receive the KubeTEE MCP tools, in `exec`
-or interactively. The fix comes with a gateway release; the user has nothing
-to do, and this check shows `yes` once it works. Chat, shell commands, skills
-and the catalog work now.
+The expected answer is `yes` (tested with Codex 0.177.1): the KubeTEE tools
+are listed for the model, as `mcp__kubetee__<tool>`, in `codex-kubetee exec`
+and in the interactive session. Codex sends them inside one tool group of the
+type `namespace`, for few tools and for many, with every approval setting.
 
-Why they can differ (tested with Codex 0.177.1, no setting changes it): Codex
-sends every MCP tool to the model inside one tool group of the type
-`namespace`, named `mcp__kubetee`, in the Responses request. It does so for
-few tools and for many, with every approval setting, in `exec` and in the
-interactive session, and Codex has no other request format. A model sees the
-tools only if the gateway passes that tool group on to it. When the answer is
-`no`, the model gets Codex's plain tools only (shell, files, MCP resources),
-and no KubeTEE MCP tool can be called from Codex: not in `exec` and not in the
-interactive session, although `/mcp` lists the tools there. Do not change the
-approval setting to fix this: it has no effect on what the model sees, and it
-would let tool calls run without the user's yes. When the answer is `yes`,
-`exec` still refuses each MCP tool call, because a call needs the user's
-approval: use the interactive `codex-kubetee` for MCP tools.
+A tool call is different. In `codex-kubetee exec` each call is refused with
+`MCP tool call cancelled: interactive approval is unavailable in exec mode`:
+the launcher makes every KubeTEE tool call ask the user first, and `exec`
+cannot ask. Use the interactive `codex-kubetee` for work that needs KubeTEE
+tools. Do not turn the approval off to make `exec` call tools: calls would
+then run without the user's yes.
+
+Cost: Codex sends every tool definition with each request, so a session with
+the tools uses many input tokens. A two-step test run used about 390,000
+input tokens, two thirds of them cached.
 **KubeTEE instructions (coding CLIs)** writes
 `~/.codex-kubetee/AGENTS.md`; Codex reads that file although the launcher
 turns project `AGENTS.md` files off. Restart any running Codex

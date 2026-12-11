@@ -272,9 +272,9 @@ SKILLS = {"claude-code": "`~/.claude-kubetee/skills`", "codex": "`~/.codex-kubet
 # What to do when no tool of the server is in the tool list.
 ABSENT = dict.fromkeys(START, "They may load on demand: if you see none,\n  search or list your tools again "
                               "before you say there are none.")
-# Codex does not receive them until a gateway update: it must not keep searching for tools it cannot have.
-ABSENT["codex"] = ("In Codex they can be absent until a gateway\n  update: if you see none, do not search for them; "
-                   "say so once. Your skills,\n  the models and the catalog work now.")
+# Codex lists them in every mode, but `codex exec` cannot ask the user to approve a call.
+ABSENT["codex"] = ("In `codex exec` a call of one of them is\n  refused, because approval cannot be asked there: "
+                   "say so, and that the\n  interactive session can call them. Do not try to turn the approval off.")
 BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
 END = "<!-- kubetee-instructions end -->"
 TEXT = """# Using KubeTEE
