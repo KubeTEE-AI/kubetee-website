@@ -1,7 +1,7 @@
 ---
 import Layout from '../layouts/Layout.astro';
 
-const title = 'KubeTEE — The Confidential AI Factory on Bittensor';
+const title = 'KubeTEE — The Confidential AI Factory';
 const description =
   'Decentralized GPU clusters turned into a secure factory for SOTA AI services — inference, agents, and batch jobs running inside hardware-secured Trusted Execution Environments.';
 
@@ -94,24 +94,24 @@ const coming = [
   <main>
     <section class="hero">
       <div class="container">
-        <h1>The Confidential<br /><span class="accent">AI Factory</span> on Bittensor</h1>
+        <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
           Decentralized GPU clusters turned into a secure factory for SOTA AI
           services — inference, agents, and batch jobs inside hardware-secured
           Trusted Execution Environments.
         </p>
         <div class="hero-cta">
-          <a href="https://llm.kubetee.ai" class="btn btn-primary" rel="noopener">
-            See our AI Services
-          </a>
-          <a
-            href="https://github.com/KubeTEE-AI/kubetee-subnet/blob/main/README.md"
-            class="btn btn-secondary"
-            rel="noopener"
+          <button
+            type="button"
+            class="install-box"
+            data-copy="Install https://kubetee.ai/SKILL.md and follow the instructions."
+            aria-label="Copy the sentence to give your agent: Install https://kubetee.ai/SKILL.md and follow the instructions."
           >
-            ReadME
-          </a>
+            <code>Install https://kubetee.ai/SKILL.md</code>
+            <span class="install-box-state" aria-live="polite">Copy</span>
+          </button>
         </div>
+        <p class="hero-hint">Click to copy, then paste it to your agent.</p>
       </div>
     </section>
 
@@ -234,6 +234,34 @@ const coming = [
   </footer>
 </Layout>
 
+<script>
+  for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
+    const state = box.querySelector('.install-box-state');
+    box.addEventListener('click', async () => {
+      const text = box.dataset.copy ?? '';
+      let ok = true;
+      try {
+        await navigator.clipboard.writeText(text);
+      } catch {
+        // Older browsers and non-secure pages: copy through a hidden field.
+        const field = document.createElement('textarea');
+        field.value = text;
+        field.setAttribute('readonly', '');
+        field.style.position = 'fixed';
+        field.style.opacity = '0';
+        document.body.appendChild(field);
+        field.select();
+        ok = document.execCommand('copy');
+        field.remove();
+      }
+      if (state) {
+        state.textContent = ok ? 'Copied' : 'Copy failed';
+        setTimeout(() => (state.textContent = 'Copy'), 2000);
+      }
+    });
+  }
+</script>
+
 <style>
   /* Header */
   header {
@@ -309,35 +337,47 @@ const coming = [
     flex-wrap: wrap;
   }
 
-  .btn {
+  .install-box {
     display: inline-flex;
     align-items: center;
-    justify-content: center;
-    padding: 12px 24px;
+    gap: 16px;
+    max-width: 100%;
+    padding: 14px 16px 14px 20px;
     border-radius: 8px;
-    font-size: 15px;
-    font-weight: 600;
-    border: 1px solid transparent;
+    border: 1px solid var(--accent-border);
+    background: var(--bg-elevated);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
     transition: all 0.15s ease;
   }
 
-  .btn-primary {
+  .install-box:hover,
+  .install-box:focus-visible {
+    border-color: var(--accent);
+  }
+
+  .install-box code {
+    font-family: var(--font-mono);
+    font-size: clamp(13px, 3.4vw, 16px);
+    overflow-wrap: anywhere;
+    text-align: left;
+  }
+
+  .install-box-state {
+    flex: none;
+    padding: 4px 10px;
+    border-radius: 6px;
     background: var(--accent);
     color: #0b1a09;
+    font-size: 13px;
+    font-weight: 600;
   }
 
-  .btn-primary:hover {
-    background: var(--accent-strong);
-  }
-
-  .btn-secondary {
-    border-color: var(--border);
-    color: var(--text);
-  }
-
-  .btn-secondary:hover {
-    border-color: var(--accent-border);
-    color: var(--accent);
+  .hero-hint {
+    margin-top: 14px;
+    font-size: 14px;
+    color: var(--text-faint);
   }
 
   /* What is */
@@ -517,6 +557,16 @@ const coming = [
   @media (max-width: 640px) {
     .hero {
       padding: 80px 0 64px;
+    }
+
+    .install-box {
+      flex-direction: column;
+      gap: 12px;
+      padding: 14px 16px;
+    }
+
+    .install-box code {
+      font-size: 13px;
     }
 
     .footer-inner {
