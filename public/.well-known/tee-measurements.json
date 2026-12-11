@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 117,
+  "version": 118,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -165,6 +165,27 @@
       ]
     },
     {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.22@sha256:0daf91c8bc547ea20f0197e5943f3436cf983eff84212647a7bffb76e10f0aed",
+      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
+      "host_data": "c1f4787c6a1c284f62399792ade460fbdf69f16f7e7358b59fe9d4db135ae039",
+      "measured_at": "2026-12-11T15:14:23Z",
+      "pods": [
+        "litellm-5d4bb48cc5-6d948",
+        "litellm-5d4bb48cc5-l7nr7",
+        "litellm-5d4bb48cc5-zw99z"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "f9c449c6356cecd3fe1c2c226be2470654f596c52710cca28a12791b5b4c8633",
+        "staging_measured_at": "2026-12-11T15:14:23Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "658a10f7d03d36fd5db115cf898f46329b55e212",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 48811630117,
+        "derived_at": "2026-12-11T15:17:06Z"
+      }
+    },
+    {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.21@sha256:544024ef17baa53b6c213283bba24b21147019d72169ed3b892597f52bd897f1",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "8509b8c63755f17c723449af660abf16014d15e0cffa519e925977788a141402",
@@ -233,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "60AmZw8r8FP9o_INuTfLO-6pxVWb79xiTFhqcWdD5cJVGqyTi-1UFICVuDRGFX9nfMCtRgPYPlzE4PELrD4kAA"
+    "sig": "O7PWkrb7IcS6DG4WWObg55Qa45KAm8WUjVe47pxy1clbb64nPGZbJ8ShIA8FOSbc7-IJOBEAijq6elWWrP7LAg"
   }
 }
