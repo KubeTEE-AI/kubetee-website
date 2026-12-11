@@ -2953,11 +2953,11 @@ class SimpleFlowTest(unittest.TestCase):
             with self.subTest(cli=cli):
                 result, calls = self.install_cli(cli)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                # The package is named without a version: npm takes the release its latest tag names.
-                self.assertIn("install --global --no-fund --no-audit --tag=latest --allow-scripts=%s %s\n" % (name, name),
+                # The package is named with the latest tag and no version.
+                self.assertIn("install --global --no-fund --no-audit --engine-strict=false --allow-scripts=%s %s@latest\n" % (name, name),
                               calls)
                 self.assertNotRegex(calls, re.escape(name) + r"@\d")
-                self.assertNotIn(name + "@", script.replace(name + '@latest", "engines.node"', ""))
+                self.assertNotRegex(script, r"@\d+\.\d+")          # no version after any package name
                 self.assertIn("installed %s:" % name, result.stdout)
                 self.assertIn("(1.2.3)", result.stdout)
                 self.assertIn("this skill was tested with %s " % cmd, result.stdout)
@@ -2971,20 +2971,40 @@ class SimpleFlowTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("npm did not return the latest release", result.stderr)
             self.assertNotIn("install", calls)
-        with self.subTest(case="the release names the Node.js it needs"):
+        with self.subTest(case="below the floor: refused, whatever the release asks for"):
+            for engines in ("", ">=24.15.0", ">=16"):
+                result, calls = self.install_cli("kimi-code", node="v22.18.0", engines=engines)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("Node.js v22.18.0 is too old for kimi: Node.js 22.19 or newer with npm is needed", result.stderr)
+                self.assertNotIn("install", calls)
+        with self.subTest(case="between the floor and what the release asks for: installed, with the warning"):
             result, calls = self.install_cli("kimi-code", node="v22.22.3", engines=">=24.15.0")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Node.js v22.22.3 is too old for kimi 1.2.3: Node.js 24.15 or newer with npm is needed", result.stderr)
-            self.assertNotIn("install", calls)
-            result, calls = self.install_cli("kimi-code", node="v24.15.0", engines=">=24.15.0")
             self.assertEqual(result.returncode, 0, result.stderr)
-            result, _ = self.install_cli("codex", node="v16.20.0", engines=">=16")
-            self.assertEqual(result.returncode, 0, result.stderr)
-        with self.subTest(case="no engines: the table's Node.js"):
-            result, calls = self.install_cli("kimi-code", node="v22.18.0")
-            self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Node.js v22.18.0 is too old for kimi 1.2.3: Node.js 22.19 or newer with npm is needed", result.stderr)
-            self.assertNotIn("install", calls)
+            self.assertIn("--engine-strict=false", calls)
+            line = ("NODE WARNING: kimi 1.2.3 asks for Node.js 24.15 or newer; this computer has 22.22.3. It was "
+                    "installed; if its check fails, update Node.js and run this again.")
+            self.assertEqual(result.stdout.count("NODE WARNING:"), 1)
+            self.assertIn(line + "\n", result.stdout)
+            self.assertIn("installed @moonshot-ai/kimi-code:", result.stdout)
+            stored = (result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines()
+            self.assertEqual(stored[1], line)
+            # A second run finds the CLI installed and keeps the warning for the check's message.
+            npm = result.home / "bin" / "npm"
+            npm.write_text(npm.read_text().replace("ls) echo '{}'", "ls) echo '%s'" % json.dumps(
+                {"dependencies": {"@moonshot-ai/kimi-code": {"version": "1.2.3"}}})))
+            script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
+            again = subprocess.run([sys.executable, "-I", "-c", script, "kimi-code", ""], capture_output=True, text=True,
+                                   env={"HOME": str(result.home), "PATH": "%s:/usr/bin:/bin" % (result.home / "bin")})
+            self.assertIn("kimi 1.2.3 is already installed", again.stdout)
+            self.assertEqual((result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines(),
+                             ["1.2.3 2.9.0", line])
+        with self.subTest(case="at or above what the release asks for: installed, no warning"):
+            for node, engines in (("v24.15.0", ">=24.15.0"), ("v25.1.0", ">=24.15.0"), ("v22.22.3", ">=16"), ("v22.22.3", "")):
+                result, calls = self.install_cli("kimi-code", node=node, engines=engines)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("NODE WARNING", result.stdout + result.stderr)
+                stored = (result.home / ".config" / "kubetee" / "kimi-code.cli-version").read_text().splitlines()
+                self.assertEqual(len(stored), 1)
         with self.subTest(case="no npm"):
             result, _ = self.install_cli("codex", have_npm=False)
             self.assertNotEqual(result.returncode, 0)
@@ -3033,7 +3053,7 @@ class SimpleFlowTest(unittest.TestCase):
         # The yes.
         result, calls = self.install_cli("codex", installed="1.0.0", latest="1.2.3", update="yes")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("--tag=latest --allow-scripts=@openai/codex @openai/codex\n", calls)
+        self.assertIn("--engine-strict=false --allow-scripts=@openai/codex @openai/codex@latest\n", calls)
         self.assertIn("installed @openai/codex:", result.stdout)
         self.assertIn("echo 1.2.3", result.target.read_text())
         # Current, or newer than the latest tag: nothing, with or without a yes. Never a downgrade.
@@ -3070,6 +3090,7 @@ class SimpleFlowTest(unittest.TestCase):
             self.assertEqual(len(hits), 1, cli)
             self.assertIn('" (this is %s " + seen + "; this skill was tested with " + tested' % label, hits[0])
             self.assertIn('"check failed, nothing recorded: " + "; ".join(problems) + note)', hits[0])
+            self.assertIn('note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))', hits[0])
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]

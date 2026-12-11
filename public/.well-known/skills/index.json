@@ -18,14 +18,14 @@
       "sha256": "f0aa833949266a6079b883c829b554da75dc25436b102ca6b0638ad085dfe5b1",
       "file_sha256": {
         "SKILL.md": "f0aa833949266a6079b883c829b554da75dc25436b102ca6b0638ad085dfe5b1",
-        "parts/claude-code.md": "8620389311238235d007a171efcf024c084a6ef3d7f4ebdab6603b7d8fdcd4f4",
-        "parts/codex.md": "d8098b461bb22e9fa8a4dab95e58e011ff451fa94a036313f2482e57ad318a85",
-        "parts/coding-clis.md": "3e60648bd200a46ba5ef33467318a427765ecade11735ec33815bbc26bc1820f",
+        "parts/claude-code.md": "51514eadfa88516a08669d6183cbc617e5cd5eaacae8e261045509699671307d",
+        "parts/codex.md": "67f65949742662dd6a87f2edfe53f9c4ab58062b641d81bceace05431555a939",
+        "parts/coding-clis.md": "d3474e3886bbfdf8d969559dd0b4a22d9812bbc282d8eb3ce1e11be7ca96c96c",
         "parts/first-time.md": "ae8105bc914f9ff21997bed5c55afff4ffe3c58626d26e9f3ac61a9d03e363e8",
         "parts/hermes.md": "ddf110ff320eee484db71f91992a967cd594c8abf0c02ffe6ef8470405fe89c9",
         "parts/hub-skills.md": "8d26a0e5a1a1d18e04f726cdedea26c5931602ade6f47aeb37d730a389ecead7",
-        "parts/kimi-code.md": "7c90553cff6f12918df4702ab927d232f8cde82113a9b13158a1f81f5213ce3c",
-        "parts/opencode.md": "b0c0d429f01cd4f21b8691e0a3ec198fab24c95cfdf21adbb683b0c49891a5f0"
+        "parts/kimi-code.md": "0856c832322f6232d8c44dd0d55e9839e483605252bdc7f2633453cc7bc35b86",
+        "parts/opencode.md": "eecf30d9634f6278d9adadff8f470c2a447eb8768d4c58c3259e94f286a5a3f3"
       },
       "canonical_url": "https://kubetee.ai/SKILL.md"
     }

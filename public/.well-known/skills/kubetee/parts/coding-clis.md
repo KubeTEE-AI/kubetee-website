@@ -220,7 +220,7 @@ UPDATE=
 python3 - "$CLI" "$UPDATE" <<'EOF'
 import json, os, re, shutil, subprocess, sys
 cli, update = sys.argv[1], sys.argv[2]
-# command, npm package, the version this skill was tested with, oldest Node.js when the package names none
+# command, npm package, the version this skill was tested with, oldest Node.js it is known to run on
 PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code", "2.1.332", (22, 0)),
        "codex": ("codex", "@openai/codex", "0.177.1", (18, 0)),
        "opencode": ("opencode", "opencode-ai", "1.19.6", (18, 0)),
@@ -239,17 +239,24 @@ def out(args):
                               text=True, timeout=120).stdout.strip()
     except (OSError, subprocess.TimeoutExpired):
         return ""
-def record(version):
-    """The installed version and the tested one, for the message of a check that fails."""
+def record(version, warning=""):
+    """The installed version and the tested one (and a Node.js warning), for the message of a check that fails."""
     conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
     path = os.path.join(conf, cli + ".cli-version")
     os.makedirs(conf, mode=0o700, exist_ok=True)
     if os.path.lexists(path):
+        try:  # the same version as before: its Node.js warning still holds
+            with open(path) as f:
+                was = f.read().splitlines()
+            if not warning and len(was) > 1 and was[0].split()[:1] == [version]:
+                warning = was[1]
+        except OSError:
+            pass
         os.remove(path)
     if version:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "w") as f:
-            f.write("%s %s\n" % (version, tested))
+            f.write("%s %s\n%s" % (version, tested, warning + "\n" if warning else ""))
 found, npm, node = shutil.which(cmd), shutil.which("npm"), shutil.which("node")
 latest = out([npm, "view", name, "dist-tags.latest"]) if npm else ""
 if not re.fullmatch(r"\d+\.\d+\.\d+", latest):     # a pre-release is never taken as the latest
@@ -283,20 +290,26 @@ if not npm or not node:
 if not latest:
     sys.exit("npm did not return the latest release of %s (see npm view %s dist-tags.latest): nothing installed"
              % (name, name))
-# The Node.js this release needs, from the package itself; the table above only when it names none.
-m = re.match(r">=\s*(\d+)(?:\.(\d+))?", out([npm, "view", name + "@latest", "engines.node"]))
-if m:
-    need = (int(m.group(1)), int(m.group(2) or 0))
-want = "Node.js %d.%d or newer with npm" % need
+# Two levels, like npm: below the Node.js the table names, nothing is installed. At or above it but below
+# what the latest release asks for (its engines.node), the CLI is installed with one NODE WARNING line.
 ver = out([node, "--version"])
 m = re.match(r"v(\d+)\.(\d+)", ver)
-if not m or (int(m.group(1)), int(m.group(2))) < need:
-    sys.exit("Node.js %s is too old for %s %s: %s is needed" % (ver or "?", cmd, latest, want))
-# No version in the package name: npm installs the release its latest tag names. npm 12 and later run a
+have_node = (int(m.group(1)), int(m.group(2))) if m else None
+if have_node is None or have_node < need:
+    sys.exit("Node.js %s is too old for %s: Node.js %d.%d or newer with npm is needed" % ((ver or "?", cmd) + need))
+m = re.match(r">=\s*(\d+)(?:\.(\d+))?", out([npm, "view", name + "@latest", "engines.node"]))
+asks = (int(m.group(1)), int(m.group(2) or 0)) if m else None
+warning = ""
+if asks and have_node < asks:
+    warning = ("NODE WARNING: %s %s asks for Node.js %d.%d or newer; this computer has %s. It was installed; if its "
+               "check fails, update Node.js and run this again." % ((cmd, latest) + asks + (ver.lstrip("v"),)))
+# No version in the package name, only the latest tag. The tag is named: with a bare package name npm
+# picks an older release when the latest asks for a newer Node.js. npm 12 and later run a
 # package's install script (which fetches the native binary of Claude Code and OpenCode) only when allowed;
 # older npm ignores the option.
-r = subprocess.run([npm, "install", "--global", "--no-fund", "--no-audit", "--tag=latest",
-                    "--allow-scripts=" + name, name], stdin=subprocess.DEVNULL)
+# --engine-strict=false: a strict setting in the user's npm config must not turn the warning into an error.
+r = subprocess.run([npm, "install", "--global", "--no-fund", "--no-audit", "--engine-strict=false",
+                    "--allow-scripts=" + name, name + "@latest"], stdin=subprocess.DEVNULL)
 if r.returncode:
     sys.exit("npm could not install %s (see its error above). If it says EACCES, npm's global directory "
              "belongs to another user: tell the user; never run npm as root" % name)
@@ -314,15 +327,21 @@ except (OSError, subprocess.TimeoutExpired) as e:
 if not ver:
     sys.exit("%s was installed but prints no version: tell the user" % found)
 got = ".".join(str(x) for x in num(ver[0])) if num(ver[0]) else ""
-record(got)
+record(got, warning)
 print("installed %s: %s (%s)" % (name, found, ver[0]))
+if warning:
+    print(warning)
 if got and got != tested:
     print("this skill was tested with %s %s: if a check fails, report both versions" % (cmd, tested))
 EOF
 ```
 
 It must end with `installed <package>: <path> (<version>)`, `already
-installed`, or `UPDATE AVAILABLE:`. The daily update job never installs or
+installed`, or `UPDATE AVAILABLE:`. A Node.js older than the one this skill
+knows the CLI runs on stops the install. A Node.js that is new enough for
+that, but older than the latest release asks for, does not: the CLI is
+installed and the block prints one `NODE WARNING:` line. Repeat that line to
+the user; the CLI's check then decides. The daily update job never installs or
 updates a CLI. **Undo:** `npm uninstall --global <package>` (for example
 `npm uninstall --global @openai/codex`), after the CLI's own Undo.
 

@@ -434,11 +434,13 @@ if others:
 if problems:
     try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
         with open(os.path.expanduser("~/.config/kubetee/claude-code.cli-version")) as f:
-            seen, tested = f.read().split()[:2]
-    except (OSError, ValueError):
-        seen = tested = ""
+            lines = f.read().splitlines()
+        seen, tested = lines[0].split()[:2]
+    except (OSError, ValueError, IndexError):
+        seen, tested, lines = "", "", []
     note = "" if seen == tested else (" (this is Claude Code " + seen + "; this skill was tested with " + tested
                                       + ": report both versions)")
+    note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))
     sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   rc=$?
