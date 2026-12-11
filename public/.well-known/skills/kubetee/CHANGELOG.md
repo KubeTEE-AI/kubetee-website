@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.7 (2026-12-11)
+
+The agents card can no longer be skipped: Before the form prints one AGENT OPTION line per agent (create, or install and create), and the agent must ask every line, as one card or as one yes/no card per line. No setup part changed.
+
 ## 2.0.6 (2026-12-11)
 
 Hermes: a card asks whether to set up KubeTEE in the new kubetee-tee profile only or in all profiles, default included. The record block prints NOT DONE with the parts a profile still needs, so MCP tools cannot be skipped unnoticed. No setup part changed.

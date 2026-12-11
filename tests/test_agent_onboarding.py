@@ -300,7 +300,7 @@ class OnboardingSkillTest(unittest.TestCase):
                        "**Install a missing CLI (coding CLIs)**"):
             self.assertIn(needle, choose)
         self.assertIn("offer only the agents the block above found installed", self.doc)
-        detect = self.block('("Codex", "codex")')
+        detect = self.block('("Codex", "codex", "codex-kubetee")')
         self.assertIn("shutil.which(cmd)", detect)
         # Detecting runs no CLI: `codex --version` writes into ~/.codex.
         self.assertNotIn("--version", detect)
