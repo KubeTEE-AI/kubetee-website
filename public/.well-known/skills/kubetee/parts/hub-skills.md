@@ -1,6 +1,6 @@
 # KubeTEE onboarding: the Hub sync script and the agent's instructions
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -269,6 +269,12 @@ SKILLS = {"claude-code": "`~/.claude-kubetee/skills`", "codex": "`~/.codex-kubet
           "kimi-code": "`~/.kimi-code-kubetee/skills`",
           # Hermes keeps its own skills in the same `skills` directory: name the two KubeTEE places only.
           "hermes": "`skills/kubetee-hub` of this Hermes profile, plus the `kubetee` skill in `skills/kubetee`"}
+# What to do when no tool of the server is in the tool list.
+ABSENT = dict.fromkeys(START, "They may load on demand: if you see none,\n  search or list your tools again "
+                              "before you say there are none.")
+# Codex lists them in every mode, but `codex exec` cannot ask the user to approve a call.
+ABSENT["codex"] = ("In `codex exec` a call of one of them is\n  refused, because approval cannot be asked there: "
+                   "say so, and that the\n  interactive session can call them. Do not try to turn the approval off.")
 BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
 END = "<!-- kubetee-instructions end -->"
 TEXT = """# Using KubeTEE
@@ -283,13 +289,13 @@ with `{start}`.
 - The public catalog, https://llm.kubetee.ai/gamma/pricing.json (no key),
   lists the models, the skills, the services behind your tools and what each
   costs. Read it before you name a model, a price or a service. Never answer
-  those from memory.
+  those from memory. Its `mcp_servers` entries are the services behind the
+  tools of your one `kubetee` server, not more MCP servers.
 - Your KubeTEE skills are the folders in {skills}. Each one describes when to
   use it.
 - You have one KubeTEE MCP server, `kubetee`. The `kubetee` MCP server gives
   you tools; each tool's name starts with the name of the service behind it
-  and carries its own description. They may load on demand: if you see none,
-  search or list your tools again before you say there are none. A tool sends
+  and carries its own description. {absent} A tool sends
   its query to that service, outside the model's confidential path: keep
   confidential content out of tool queries.
 - Keys, credit, a model change and updates of this setup: the `kubetee` skill.
@@ -305,7 +311,7 @@ def main():
     agent, path, model = sys.argv[1:4]
     if not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):
         sys.exit("no usable model id: run the agent's model part first")
-    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model, skills=SKILLS[agent]), END)
+    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model, skills=SKILLS[agent], absent=ABSENT[agent]), END)
     if os.path.islink(path):
         fail("%s is a symbolic link; nothing written. Make it a regular file, then run this again" % path)
     old, mode = "", 0o600

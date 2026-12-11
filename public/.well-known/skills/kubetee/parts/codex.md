@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Codex
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -17,7 +17,7 @@ Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md
 [//]: # (begin setup)
 ### Codex
 
-Codex (0.174 tested) uses the gateway's Responses route
+Codex (0.177 tested) uses the gateway's Responses route
 (`https://llm.kubetee.ai/v1/responses`). Default adds a `kubetee` provider and
 the MCP server to `~/.codex/config.toml` (or `$CODEX_HOME`) and keeps the
 rest, telemetry included. Confidential installs `codex-kubetee` with its own home
@@ -28,10 +28,18 @@ Parts: check Codex (below), then the shared order above with `CLI=codex`, with
 **Helper file (Codex)** before the setup part, **Default codex (Codex)** or
 **codex-kubetee launcher (Codex)**. Effort `max` becomes `xhigh`.
 
-**Check Codex.** This needs Codex 0.174 or later:
+**Check Codex.** This needs Codex 0.174 or later. `codex --version` creates
+`~/.codex` in a home where Codex never ran, so the block then gives it an
+empty read-only directory as home, where it can write nothing:
 
 ```bash
-command -v codex && codex --version
+if ! command -v codex; then
+  echo "codex is not installed"
+elif test -d "${CODEX_HOME:-$HOME/.codex}"; then
+  codex --version
+else
+  T="$(mktemp -d)" && chmod 555 "$T" && CODEX_HOME="$T" codex --version 2> /dev/null; rmdir "$T"
+fi
 ```
 
 If Codex is missing or older, ask the user first, then install it with `npm
@@ -48,7 +56,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 2.2.0 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 2.2.1 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -70,7 +78,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -205,7 +213,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 2.2.0 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 2.2.1 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -228,7 +236,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.0 codex
+# kubetee-launcher 2.2.1 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -336,8 +344,10 @@ command -v codex-kubetee > /dev/null || echo "add ~/.local/bin to PATH"
 prints `Codex is not installed`, run **Install a missing CLI (coding CLIs)**
 with `CLI=codex` first (ask the user). `required = true`, set only in this
 `codex-kubetee` config and never in the user's own `~/.codex/config.toml`,
-makes Codex wait for the KubeTEE MCP server before the first turn, so
-`codex-kubetee exec` sees the tools too. The launcher therefore does not start
+makes Codex wait for the KubeTEE MCP server before the first turn, so Codex
+has the server's tool list from the first turn, in `codex-kubetee exec` too.
+Whether the model then sees those tools is tested by **Check and record
+(Codex)**. The launcher therefore does not start
 while the gateway cannot be reached or refuses the key: plain `codex` is not
 affected.
 If the
@@ -382,6 +392,14 @@ out = subprocess.run(pre + [run, "exec", "--skip-git-repo-check", "-s", "read-on
                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
 prompt = subprocess.run(pre + [run, "debug", "prompt-input", "list skills"], cwd=check,
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
+# What the model is given, not what Codex is connected to: Codex sends MCP tools to the model as one tool
+# group named mcp__<server>, and only the model can say whether that group reached it.
+probe = ("Do not run any command and do not call any tool. Look only at the tools you were given for this turn. "
+         "If at least one of them is in a tool group named mcp__kubetee, or has a name that starts with "
+         "mcp__kubetee, reply with exactly KUBETEE-TOOL: followed by the full name of one such tool, and nothing "
+         "else. Otherwise reply with exactly KUBETEE-TOOLS-MISSING and nothing else.")
+seen = subprocess.run(pre + [run, "exec", "--skip-git-repo-check", "-s", "read-only", "--json", probe], cwd=check,
+                      stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
 os.remove(os.path.join(check, "kubetee-check.txt"))
 os.rmdir(check)
 if not out.strip() and not prompt.strip():
@@ -413,7 +431,12 @@ def mcp_tools():
         rows = []
     finally:
         p.kill()
+    for r in rows:
+        if isinstance(r, dict) and r.get("name") == "kubetee":
+            t = r.get("tools") or {}
+            names.update(t if isinstance(t, dict) else [x.get("name") for x in t if isinstance(x, dict)])
     return {r.get("name"): len(r.get("tools") or {}) for r in rows if isinstance(r, dict)}
+names = set()  # the kubetee server's tool names, as Codex lists them
 servers = mcp_tools()
 if not servers.get("kubetee"):
     servers = mcp_tools()  # the gateway was slow to list its tools: ask once more
@@ -447,7 +470,26 @@ hub = sorted(n for n in (os.listdir(skills) if os.path.isdir(skills) else [])
              if os.path.exists(os.path.join(skills, n, ".hub-digest")))
 print("reply:", reply[-1] if reply else "none")
 print("provider:", " ".join(sorted(providers)) or "none", "/ models:", " ".join(sorted(models)) or "none")
-print("MCP tools:", " ".join("%s=%d" % kv for kv in sorted(servers.items())) or "no MCP server answered")
+said = ""
+for l in seen.splitlines():
+    try:
+        e = json.loads(l)
+    except ValueError:
+        continue
+    if isinstance(e, dict) and e.get("type") == "item.completed" and (e.get("item") or {}).get("type") == "agent_message":
+        said = (e["item"].get("text") or "").strip()
+# "yes" only when the model names a tool that the server really has: a bare claim does not count.
+norm = lambda s: "".join(c if c.isalnum() else "_" for c in str(s).lower())
+named = norm(said.split("KUBETEE-TOOL:", 1)[1]) if "KUBETEE-TOOL:" in said else ""
+sees = "yes" if named and any(n and norm(n) in named for n in names) else (
+    "no" if named or "KUBETEE-TOOLS-MISSING" in said else "unclear")
+print("MCP server, as Codex lists it (no model call):", " ".join("%s=%d tools" % kv for kv in sorted(servers.items()))
+      or "no MCP server answered")
+print("MCP tools the model sees in codex exec (the model's own answer):", sees)
+if sees != "yes":
+    print("NOTE: Codex is connected to the kubetee MCP server, but the model did not confirm that it was given the "
+          "server's tools. The expected answer is yes: run this check once more, and if it stays so, tell the "
+          "user that the model in Codex may not have the KubeTEE MCP tools (chat, shell commands and skills work).")
 print("skills listed:", " ".join(n for n in ["kubetee"] + hub if "- %s: " % n in prompt) or "none")
 problems = []
 if not (ran and reply and reply[-1] == "KubeTEE OK"):
@@ -467,19 +509,44 @@ fi
 ```
 
 Expected: `Auth Unknown` in `codex mcp list` (the helper file gives the
-header) and approval `WARNING` lines. `codex-kubetee exec` waits for the
-KubeTEE MCP server (`required = true`) and lists its tools from the first
-turn; there, a line `MCP server unavailable … startup still pending; omitted
-from this turn` means the config has no `required = true`: run the launcher
-part again. Plain `codex` (Default setup) has no `required` line, so that
-`codex` still starts when the gateway is down; `codex exec` can then print
-that line and run a turn without the tools. In
-`codex-kubetee exec` the tools are listed but a call is refused, because each
-call needs the user's approval: use the interactive `codex-kubetee` for MCP
-tools. **KubeTEE instructions (coding CLIs)** writes
+header) and approval `WARNING` lines. In `codex-kubetee`, a line `MCP server
+unavailable … startup still pending; omitted from this turn` means the config
+has no `required = true`: run the launcher part again. Plain `codex` (Default
+setup) has no `required` line, so that `codex` still starts when the gateway
+is down; `codex exec` can then print that line.
+
+**What the check says about MCP tools.** It prints two different things, and
+only the second is what the user gets:
+
+- `MCP server, as Codex lists it`: Codex connected to the `kubetee` server and
+  read its tool list. No model is involved. The setup is not recorded without
+  it.
+- `MCP tools the model sees in codex exec`: one more model call asks the model
+  to name one `mcp__kubetee` tool it was given. `yes` means it named a tool
+  the server really has; a claim without such a name counts as `no`. The
+  setup is recorded in each case; on `no` or `unclear`, give the user the
+  `NOTE` line.
+
+The expected answer is `yes` (tested with Codex 0.177.1): the KubeTEE tools
+are listed for the model, as `mcp__kubetee__<tool>`, in `codex-kubetee exec`
+and in the interactive session. Codex sends them inside one tool group of the
+type `namespace`, for few tools and for many, with every approval setting.
+
+A tool call is different. In `codex-kubetee exec` each call is refused with
+`MCP tool call cancelled: interactive approval is unavailable in exec mode`:
+the launcher makes every KubeTEE tool call ask the user first, and `exec`
+cannot ask. Use the interactive `codex-kubetee` for work that needs KubeTEE
+tools. Do not turn the approval off to make `exec` call tools: calls would
+then run without the user's yes.
+
+Cost: Codex sends every tool definition with each request, so a session with
+the tools uses many input tokens. A two-step test run used about 390,000
+input tokens, two thirds of them cached.
+**KubeTEE instructions (coding CLIs)** writes
 `~/.codex-kubetee/AGENTS.md`; Codex reads that file although the launcher
 turns project `AGENTS.md` files off. Restart any running Codex
-session; in the TUI, `/mcp` and `/skills` list the KubeTEE tools and skills.
+session; in the TUI, `/mcp` lists the tools Codex read from the server and
+`/skills` the skills.
 
 **Privacy notes.** In `codex-kubetee`, Codex itself sends prompts, files and
 tool output only to `llm.kubetee.ai`. KubeTEE MCP tools pass their queries on

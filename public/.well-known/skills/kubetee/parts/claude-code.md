@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -23,13 +23,20 @@ key. **Default** puts KubeTEE in the plain `claude` (`~/.claude/settings.json`)
 and is only for users who sign in with a Claude Console API key, or not at
 all: with a Claude subscription it would stop using the subscription, so the
 form does not offer it and its block refuses. This block shows how plain
-`claude` signs in (no secret, email or organization is printed):
+`claude` signs in (no secret, email or organization is printed). A `claude`
+that was never started here creates `~/.claude` and `~/.claude.json` the
+first time one of its commands runs, so the block asks it only when one of
+them already exists:
 
 ```bash
 CLAUDE_CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
-command -v claude > /dev/null || echo "claude is not installed"
-claude --version
-claude auth status --json < /dev/null 2> /dev/null | python3 -c '
+if ! command -v claude > /dev/null; then
+  echo "claude is not installed"
+elif test ! -d "$CLAUDE_CFG" && test ! -e "$HOME/.claude.json"; then
+  echo "claude is installed but was never started here: no login (claude signs in with: none)"
+else
+  claude --version
+  claude auth status --json < /dev/null 2> /dev/null | python3 -c '
 import json, sys
 try:
     d = json.load(sys.stdin)
@@ -40,6 +47,7 @@ print("claude signs in with:", how, "/ key from:", d.get("apiKeySource", "-"),
       "/ provider:", d.get("apiProvider", "-"), "/ plan:", d.get("subscriptionType", "-"))
 if how in ("claude.ai", "oauth_token"):
     print("uses a Claude subscription: only Confidential claude-kubetee; Default is not offered")'
+fi
 grep -q llm.kubetee.ai "$CLAUDE_CFG/settings.json" 2> /dev/null && echo "the default claude already uses KubeTEE"
 head -2 "$HOME/.local/bin/claude-kubetee" 2> /dev/null | grep kubetee-launcher || true
 ```
@@ -106,7 +114,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.0 claude-code
+# kubetee-launcher 2.2.1 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -221,9 +229,12 @@ on. The launcher:
   and the `-tee` model ids this key may use, whatever a project sets;
 - turns off telemetry (OpenTelemetry included), error reports and update
   checks;
-- loads only `~/.claude-kubetee/settings.json` (no project settings or
-  `CLAUDE.md`), only the KubeTEE MCP server, this skill and the Hub skills
-  (no plugins, hooks or skill shell commands);
+- loads only the user-scope settings of its own config directory
+  `~/.claude-kubetee` and the KubeTEE instruction file there
+  (`~/.claude-kubetee/CLAUDE.md`); a project's settings and a project's
+  instruction files (`CLAUDE.md`) are not loaded;
+- loads only the KubeTEE MCP server, this skill and the Hub skills (no
+  plugins, hooks or skill shell commands);
 - denies Claude Code's file tools `~/.config/kubetee` (an approved shell
   command can still read it);
 - turns off `WebSearch` and `WebFetch` (the KubeTEE MCP tools search the

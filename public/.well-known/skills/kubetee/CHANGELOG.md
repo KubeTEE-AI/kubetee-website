@@ -2,6 +2,16 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.1 (2026-12-11)
+
+Codex: the KubeTEE tools are listed in exec and interactively; in exec a tool call is refused because approval cannot be asked there, so use the interactive codex-kubetee. Its check now tests what the model sees. Hermes: your own lines around the rule pass the privacy check. Small fixes.
+
+- Run again for hermes: Confidential settings (Hermes, strict only); KubeTEE Hub skills: the sync script; KubeTEE skills (Hermes); Privacy check (Hermes).
+- Run again for claude-code: KubeTEE Hub skills: the sync script; claude-kubetee launcher (Claude Code); KubeTEE instructions (coding CLIs); Check and record (Claude Code).
+- Run again for codex: KubeTEE Hub skills: the sync script; codex-kubetee launcher (Codex); KubeTEE instructions (coding CLIs); Check and record (Codex).
+- Run again for opencode: KubeTEE Hub skills: the sync script; opencode-kubetee launcher (OpenCode); KubeTEE instructions (coding CLIs); Check and record (OpenCode).
+- Run again for kimi-code: KubeTEE Hub skills: the sync script; kimi-kubetee launcher (Kimi Code); KubeTEE instructions (coding CLIs); Check and record (Kimi Code).
+
 ## 2.2.0 (2026-12-11)
 
 Each KubeTEE agent gets written instructions: its model and where its tools, skills and models are listed. No model, tool or skill name is copied. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI, the cargo check, prices after credit.

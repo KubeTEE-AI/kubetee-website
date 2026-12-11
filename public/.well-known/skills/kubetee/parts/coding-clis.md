@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -134,7 +134,9 @@ for cli, mode, e in setups:
             parts.append(part)
         services += [clean(s) for s in c.get("new_services") or [] if clean(s) not in services]
     for part in parts:
-        print("RERUN %s %s: %s" % (cli, mode, clean(part, 80)))
+        # This heading holds two blocks: say so, or the second one is missed.
+        two = " (both blocks: the sync script and the instructions script)" if part.endswith(": the sync script") else ""
+        print("RERUN %s %s: %s%s" % (cli, mode, clean(part, 80), two))
         pending = True
     if not parts and text and ver(published["version"]) >= ver(newer[-1]["version"]):
         e["version"], changed = newer[-1]["version"], True
@@ -206,7 +208,7 @@ import os, re, shutil, subprocess, sys
 cli = sys.argv[1]
 # command, npm package at the tested version, oldest Node.js it runs on
 PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code@2.1.332", (22, 0)),
-       "codex": ("codex", "@openai/codex@0.174.0", (18, 0)),
+       "codex": ("codex", "@openai/codex@0.177.1", (18, 0)),
        "opencode": ("opencode", "opencode-ai@1.19.6", (18, 0)),
        "kimi-code": ("kimi", "@moonshot-ai/kimi-code@2.9.0", (22, 19))}
 if cli not in PKG:
@@ -468,7 +470,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")

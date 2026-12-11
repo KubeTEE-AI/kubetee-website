@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "public"
 sys.path.insert(0, str(ROOT.parent / "scripts"))
 import skill_parts  # noqa: E402
+
+
+def confidential_rule(doc):
+    """The section the Hermes confidential block writes into SOUL.md, built from that block's own text."""
+    src = doc.split('MARK = "# KubeTEE confidential agent"', 1)[1].split("def read(p):", 1)[0]
+    scope = {}
+    exec('MARK = "# KubeTEE confidential agent"' + src, scope)
+    return scope["RULE"]
 
 
 def full_skill():
@@ -2073,8 +2082,9 @@ class HermesChangesTest(unittest.TestCase):
         result, _ = self.run_changes("kubetee-tee", {"version": "2.1.0", "mode": "kubetee", "policy": "strict",
                                                      "parts": ["profile", "hub"]})
         reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
-        self.assertEqual(reruns, ["Confidential settings (Hermes, strict only)", "KubeTEE Hub skills: the sync script",
-                                  "KubeTEE skills (Hermes)"])
+        self.assertEqual(reruns, ["Confidential settings (Hermes, strict only)",
+                                  "KubeTEE Hub skills: the sync script (both blocks: the sync script and the "
+                                  "instructions script)", "KubeTEE skills (Hermes)", "Privacy check (Hermes)"])
 
     def test_a_relaxed_profile_skips_the_strict_and_the_daily_parts(self):
         log = [dict(self.log[0], version="9.9.9", apply={"hermes": [
@@ -2384,7 +2394,7 @@ class HermesVersionsTest(unittest.TestCase):
         (bin_dir / "hermes").chmod(0o755)
         (home / "settings.yaml").write_text("")
         (home / ".env").write_text("KUBETEE_API_KEY=sk-fake-not-a-key\n")
-        (home / "SOUL.md").write_text("# KubeTEE confidential agent\n")
+        (home / "SOUL.md").write_text(confidential_rule(self.doc))
         (home / ".no-bundled-skills").write_text("")
         if env_bak:
             (home / ".env.bak-20261208T234134Z").write_text("KUBETEE_API_KEY=sk-fake-not-a-key\n")
@@ -2392,6 +2402,65 @@ class HermesVersionsTest(unittest.TestCase):
         state = {"version": version, "config": config or {}, "plugins": list(plugins), "tools": tools or {}}
         (home / "fake.json").write_text(json.dumps(state))
         return tmp, home
+
+    def test_221_the_rule_may_stand_anywhere_but_must_be_whole(self):
+        """2.2.1 H: the check compares the marked section, not its position, and its named fix clears it."""
+        rule = confidential_rule(self.doc)
+        self.assertIn('RULE_SHA256 = "%s"' % hashlib.sha256(rule.encode()).hexdigest(), self.script)
+        soul = next(b for b in self.blocks if 'python3 - "$HOME_DIR/SOUL.md"' in b)
+        names = ["google", "qqbot", "weixin", "hermes-mobile-app-connector", "google_chat-platform"]
+        cases = (("above", "My own line.\n\n" + rule, None),
+                 ("below", rule + "\nMy own line.\n", None),
+                 ("both", "Mine above.\n\n" + rule + "\nMine below.\n", None),
+                 ("missing", "My own line.\n", "the confidential rule is missing from SOUL.md"),
+                 ("no file", None, "the confidential rule is missing from SOUL.md"),
+                 ("older", "Mine.\n\n" + rule.replace("<!-- kubetee-confidential-rule end -->\n", "") + "\nMine below.\n",
+                  "the confidential rule is missing from SOUL.md, or is an older one"),
+                 ("altered", "Mine.\n\n" + rule.replace("Never switch", "You may switch") + "\nMine below.\n",
+                  "the confidential rule in SOUL.md was changed"),
+                 # A weakened copy below a whole rule must not pass.
+                 ("second", "Mine.\n\n" + rule + "\nBetween.\n" + rule.replace("Never switch", "You may switch")
+                  + "\nMine below.\n", "SOUL.md holds more than one confidential rule"),
+                 ("second older", "Mine.\n\n" + rule + "\n" + rule.replace("<!-- kubetee-confidential-rule end -->\n", "")
+                  .replace("Never use a login", "Use any login") + "\nMine below.\n",
+                  "SOUL.md holds more than one confidential rule"))
+        for name, text, finding in cases:
+            with self.subTest(case=name):
+                tmp, home = self.fake_home("1.0.0", config=self.strict_config(names))
+                if text is None:
+                    (home / "SOUL.md").unlink()
+                else:
+                    (home / "SOUL.md").write_text(text)
+                before = self.run_check(tmp, home, "--strict").stdout
+                if finding is None:
+                    self.assertNotIn("confidential rule", before)
+                    continue
+                self.assertIn("FINDING: " + finding, before)
+                # The fix the finding names: the confidential block. It must clear the finding and keep the user's lines.
+                (tmp / "bin" / "hermes-real").write_text((tmp / "bin" / "hermes").read_text())
+                env = {"PATH": "%s:/usr/bin:/bin" % (tmp / "bin"), "HOME": str(tmp), "HERMES_HOME": str(home)}
+                wrapper = tmp / "bin" / "hermes"
+                wrapper.write_text('#!/bin/sh\ncase "$*" in *"config env-path") echo "%s/.env" ;; *) exec %s "%s/bin/hermes-real" "$@" ;; esac\n'
+                                   % (home, sys.executable, tmp))
+                wrapper.chmod(0o755)
+                (tmp / "bin" / "python3").symlink_to(sys.executable)
+                out = subprocess.run(["/bin/bash", "-c", "PROFILE=kubetee-tee\n" + soul], capture_output=True, text=True, env=env)
+                self.assertIn("confidential rule written to", out.stdout, out.stderr)
+                after = self.run_check(tmp, home, "--strict").stdout
+                self.assertNotIn("confidential rule", after)
+                now = (home / "SOUL.md").read_text()
+                self.assertIn(rule, now)
+                self.assertEqual(now.count("# KubeTEE confidential agent"), 1)
+                self.assertNotIn("You may switch", now)
+                self.assertNotIn("Use any login", now)
+                if name == "second":
+                    self.assertIn("\nBetween.\n", now)
+                if name in ("older", "altered", "second", "second older"):
+                    self.assertTrue(now.startswith("Mine.\n\n# KubeTEE confidential agent"))
+                    self.assertTrue(now.endswith("\nMine below.\n"))
+                    self.assertIn("saved the previous SOUL.md as", out.stdout)
+                if name == "missing":
+                    self.assertEqual((home / "SOUL.md.before-kubetee").read_text(), "My own line.\n")
 
     def run_check(self, tmp, home, *args):
         env = {"PATH": "%s:/usr/bin:/bin" % (tmp / "bin"), "HOME": str(tmp), "HERMES_HOME": str(home)}
@@ -2847,7 +2916,7 @@ class SimpleFlowTest(unittest.TestCase):
         return result, calls
 
     def test_a_missing_cli_is_installed_with_npm_at_the_tested_version(self):
-        for cli, pkg in (("claude-code", "@anthropic-ai/claude-code@2.1.332"), ("codex", "@openai/codex@0.174.0"),
+        for cli, pkg in (("claude-code", "@anthropic-ai/claude-code@2.1.332"), ("codex", "@openai/codex@0.177.1"),
                          ("opencode", "opencode-ai@1.19.6"), ("kimi-code", "@moonshot-ai/kimi-code@2.9.0")):
             with self.subTest(cli=cli):
                 result, calls = self.install_cli(cli)
@@ -3304,9 +3373,10 @@ class Onboarding220Test(unittest.TestCase):
         for needle in ("{model}", "{skills}", "`GET https://llm.kubetee.ai/v1/models`",
                        "https://llm.kubetee.ai/gamma/pricing.json", "You have one KubeTEE MCP server, `kubetee`.",
                        "each tool's name starts with the name of the service behind it",
-                       "load on demand", "updates of this setup: the `kubetee` skill",
+                       "{absent}", "updates of this setup: the `kubetee` skill",
                        "built into this agent, not provided by\nKubeTEE"):
             self.assertIn(needle, guide)
+        self.assertIn("They may load on demand", text.split("ABSENT = ", 1)[1].split("BEGIN = ", 1)[0])
         # It copies no list: no Hub skill name, no MCP server or tool name, no product name.
         self.assertNotRegex(guide, r"kubetee-[a-z]|`[a-z]+-[A-Za-z_]+`")
         self.assertNotRegex(guide.lower(), CATALOG_NAMES)
@@ -3430,7 +3500,15 @@ class Onboarding220Test(unittest.TestCase):
                              capture_output=True, text=True, env=env)
         self.assertEqual(out.returncode, 0, out.stderr)
         alias = (keydir / "alias").read_text()
-        self.assertRegex(alias, r"^claude-code-[0-9a-f]{6}-\d{6}$")
+        self.assertRegex(alias, r"^claude-code-[0-9a-f]{6}-\d{6}-[0-9a-f]{4}$")
+        # D: a second setup of the same agent on the same computer and day gets another name.
+        shutil.rmtree(keydir)
+        subprocess.run([sys.executable, "-I", "-c", script, "w", "h", "claude-code", "", str(keydir)],
+                       capture_output=True, text=True, env=env)
+        second = (keydir / "alias").read_text()
+        self.assertEqual(second[:-4], alias[:-4])
+        self.assertNotEqual(second, alias)
+        alias = second
         import socket
         self.assertNotIn(socket.gethostname().split(".")[0].lower() or "-", alias.replace("claude-code", ""))
         self.assertIn("--key-alias %s " % alias, (home / "btcli-calls").read_text())
@@ -3443,12 +3521,12 @@ class Onboarding220Test(unittest.TestCase):
         self.assertNotIn("list-keys", cli)
         step5 = self.doc.split("## Step 5 ", 1)[1].split("## Errors", 1)[0]
         self.assertIn("`~/.config/kubetee/<CLI>.alias`", step5)
-        self.assertIn("a key created before version 2.2.0 is named plainly after its agent", step5)
+        self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.0 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.0 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.0 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.1 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.1 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.1 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3477,7 +3555,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.0 codex")
+        launcher = self.block("kubetee-launcher 2.2.1 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3488,10 +3566,83 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("The launcher therefore does not start while the gateway cannot be reached", flat)
         codex = self.doc.split("#### Check and record (Codex)", 1)[1].split("**Undo (Codex).**", 1)[0]
         self.assertNotIn("the tools arrive next turn", codex)
-        self.assertIn("lists its tools from the first", " ".join(codex.split()))
         newest = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]
         self.assertNotIn("Default codex (Codex)", newest["apply"]["codex"])
         self.assertIn("codex-kubetee launcher (Codex)", newest["apply"]["codex"])
+
+    def test_codex_check_tests_what_the_model_sees(self):
+        """2.2.1 A: Codex sends MCP tools as one `namespace` tool group. The count Codex itself lists says
+        nothing about what the model was given, so the check asks the model and reports both."""
+        codex = " ".join(self.doc.split("#### Check and record (Codex)", 1)[1].split("**Undo (Codex).**", 1)[0].split())
+        for gone in ("lists its tools from the first turn", "the tools are listed but a call is refused",
+                     "`/mcp` and `/skills` list the KubeTEE tools"):
+            self.assertNotIn(gone, codex)
+        for gone in ("gateway limitation", "gateway release", "does not receive", "not in the interactive session"):
+            self.assertNotIn(gone, codex)
+        self.assertNotRegex(codex, r"\$\s?\d|USD")
+        for needle in ("inside one tool group of the type `namespace`",
+                       "`MCP tools the model sees in codex exec`", "The expected answer is `yes`",
+                       "`MCP tool call cancelled: interactive approval is unavailable in exec mode`",
+                       "Use the interactive `codex-kubetee` for work that needs KubeTEE tools",
+                       "Do not turn the approval off", "about 390,000 input tokens, two thirds of them cached",
+                       "a claim without such a name counts as `no`"):
+            self.assertIn(needle, codex)
+        check = self.block("mcpServerStatus/list")
+        self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
+        self.assertNotIn('print("MCP tools:"', check)
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.1 codex").split("default_tools_approval_mode", 1)[1][:20])
+        # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
+        fake = r'''#!%s
+import json, os, sys
+args = sys.argv[1:]
+if "app-server" in args:
+    for line in sys.stdin:
+        m = json.loads(line)
+        if m.get("method") == "mcpServerStatus/list":
+            print(json.dumps({"id": m["id"], "result": {"data": [{"name": "kubetee", "tools": {"svc-tool" + str(i): {} for i in range(41)}}]}}), flush=True)
+        elif "id" in m:
+            print(json.dumps({"id": m["id"], "result": {}}), flush=True)
+elif "debug" in args:
+    print("- kubetee: x\n- hub-one: y")
+elif "exec" in args:
+    home = os.path.join(os.path.expanduser("~"), ".codex-kubetee")
+    if "KUBETEE-TOOLS-MISSING" in args[-1]:
+        print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": open(os.path.join(os.path.expanduser("~"), "answer")).read()}}))
+    else:
+        d = os.path.join(home, "sessions", "2026", "12", "11"); os.makedirs(d, exist_ok=True)
+        open(os.path.join(d, "rollout-x-T1.jsonl"), "w").write(json.dumps({"model": "vendor/a-tee", "model_provider": "kubetee"}) + "\n")
+        print(json.dumps({"type": "thread.started", "thread_id": "T1"}))
+        print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 0}}))
+        print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "KubeTEE OK"}}))
+''' % sys.executable
+        # A claim counts only with the name of a tool the server really has.
+        for answer, sees, note in (("KUBETEE-TOOL: mcp__kubetee.svc_tool7", "yes", False),
+                                   ("KUBETEE-TOOL: mcp__kubetee__svc-tool40", "yes", False),
+                                   ("KUBETEE-TOOL: list_mcp_resources", "no", True),
+                                   ("KUBETEE-TOOL: mcp__kubetee", "no", True),
+                                   ("KUBETEE-TOOLS-VISIBLE", "unclear", True),
+                                   ("KUBETEE-TOOLS-MISSING", "no", True),
+                                   ("I see list_mcp_resources only.", "unclear", True)):
+            with self.subTest(answer=answer):
+                home, env = self.home()
+                (home / ".local" / "bin").mkdir(parents=True)
+                (home / ".local" / "bin" / "codex-kubetee").write_text(fake)
+                (home / ".local" / "bin" / "codex-kubetee").chmod(0o755)
+                (home / "answer").write_text(answer)
+                conf = home / ".config" / "kubetee"
+                conf.mkdir(parents=True)
+                (conf / "codex.models").write_text("vendor/a-tee\n")
+                (conf / "kubetee-record.py").write_text("print('recorded')\n")
+                skills = home / ".codex-kubetee" / "skills" / "hub-one"
+                skills.mkdir(parents=True)
+                (skills / ".hub-digest").write_text("x")
+                out = self.sh(check.replace("MODE=\n", "MODE=kubetee\n", 1), env)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                self.assertIn("MCP server, as Codex lists it (no model call): kubetee=41 tools", out.stdout)
+                self.assertIn("MCP tools the model sees in codex exec (the model's own answer): " + sees, out.stdout)
+                self.assertEqual("NOTE: Codex is connected to the kubetee MCP server, but the model did not confirm"
+                                 in out.stdout, note)
+                self.assertIn("recorded", out.stdout)
 
     def instructions(self, home, path, model="vendor/a-tee", agent="codex"):
         script = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
@@ -3626,7 +3777,7 @@ class Onboarding220Test(unittest.TestCase):
         path.write_text(old_rule + "\nA line of mine after the old rule.\n")
         out = self.sh(pre + soul, env)
         self.assertIn("confidential rule written to", out.stdout)
-        self.assertNotIn("saved the previous SOUL.md", out.stdout)
+        self.assertIn("saved the previous SOUL.md", out.stdout)  # the user's line is there: one copy kept
         self.assertEqual(path.read_text(), rule + "\nA line of mine after the old rule.\n")
 
     def test_verification_tests_that_cargo_runs(self):
@@ -3658,6 +3809,108 @@ class Onboarding220Test(unittest.TestCase):
                     self.assertIn("rustup already has a default toolchain, so nothing was changed", out.stdout)
                     self.assertIn("rustup could not choose a version of cargo", out.stderr)
                 self.assertNotIn("sh.rustup.rs", out.stdout + out.stderr)
+
+    def test_221_no_agent_command_runs_in_a_home_never_used(self):
+        """2.2.1 B, E, I: status blocks start no agent that has no home yet."""
+        home, env = self.home()
+        for name in ("claude", "codex", "hermes"):
+            (home / "bin" / name).write_text('#!/bin/sh\necho "$0 $*" >> "$HOME/calls"\nmkdir -p "$HOME/.made-by-%s"\n'
+                                             'test -w "${CODEX_HOME:-/}" && touch "$CODEX_HOME/tmpfile"\necho "v1"\n' % name)
+            (home / "bin" / name).chmod(0o755)
+        claude = self.block('CLAUDE_CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"\nif ! command -v claude')
+        out = self.sh(claude, env)
+        self.assertIn("claude is installed but was never started here", out.stdout)
+        hermes = self.block('HH="${HERMES_HOME:-$HOME/.hermes}"\nif ! command -v hermes')
+        out = self.sh(hermes, env)
+        self.assertIn("was never started here", out.stdout)
+        self.assertIn("first onboarding, go to Step 1", out.stdout)
+        self.assertFalse((home / "calls").exists())
+        codex = self.block('CODEX_HOME="$T" codex --version')
+        self.assertNotRegex(codex, r"rm\s+-")
+        out = self.sh(codex, env)
+        self.assertIn("v1", out.stdout)
+        self.assertEqual((home / "calls").read_text().count("--version"), 1)
+        self.assertFalse((home / ".codex").exists())
+        # With a home, each is asked.
+        (home / ".claude").mkdir()
+        (home / ".hermes").mkdir()
+        (home / ".codex").mkdir()
+        self.sh(claude, env); self.sh(hermes, env); self.sh(codex, env)
+        calls = (home / "calls").read_text()
+        for needle in ("claude --version", "claude auth status", "hermes profile list"):
+            self.assertIn(needle, calls)
+        update = " ".join(self.doc.split())
+        self.assertNotIn("from the URL or a file, run `hermes profile list`", update)
+        self.assertIn("its first command creates the Hermes home (`~/.hermes`), installs several hundred MB", update)
+        self.assertIn("Run no Hermes command before the user chose Hermes Agent in the form", update)
+        bullets = " ".join(self.doc.split("#### claude-kubetee launcher (Claude Code)", 1)[1].split("#### Default claude", 1)[0].split())
+        self.assertNotIn("loads only `~/.claude-kubetee/settings.json`", bullets)
+        self.assertIn("the KubeTEE instruction file there (`~/.claude-kubetee/CLAUDE.md`)", bullets)
+        self.assertIn("a project's instruction files (`CLAUDE.md`) are not loaded", bullets)
+
+    def test_221_update_path_and_small_fixes(self):
+        """2.2.1 C, E, F."""
+        log = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())
+        self.assertEqual(log[0]["version"], frontmatter(self.doc).split("version: ", 1)[1].split("\n", 1)[0])
+        # Every launcher carries the version, so every release from 2.2.1 on runs each launcher part again.
+        for entry in log:
+            if tuple(int(x) for x in entry["version"].split(".")) < (2, 2, 1):
+                break
+            for cli, part in (("claude-code", "claude-kubetee launcher (Claude Code)"), ("codex", "codex-kubetee launcher (Codex)"),
+                              ("opencode", "opencode-kubetee launcher (OpenCode)"), ("kimi-code", "kimi-kubetee launcher (Kimi Code)")):
+                self.assertIn(part, entry["apply"][cli], entry["version"])
+        for script in (heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-cli-update.py" <<\'EOF\''),
+                       heredoc(self.doc, 'cat > "$HOME_DIR/scripts/kubetee-changes.py" <<\'EOF\'')):
+            self.assertIn("(both blocks: the sync script and the instructions script)", script)
+        step5 = " ".join(self.doc.split("## Step 5 ", 1)[1].split("## Errors", 1)[0].split())
+        self.assertIn("its alias is exactly the agent's name", step5)
+        self.assertIn("an update does not rename it", step5)
+        self.assertNotIn("If one key has that alias, that is the agent's key", step5)
+        self.assertIn("never pick a key to block or delete by its alias alone", step5)
+        self.assertLess(len((ROOT / "SKILL.md").read_bytes()), 60000)
+        # The stored key is matched to the listing by its SHA-256, never printed; no match: the user chooses.
+        find = heredoc(self.doc, 'python3 - "$KEY_FILE" 3< <(B list-keys -w "$WALLET" -H "$HOTKEY" --json) <<\'EOF\'')
+        home, env = self.home()
+        (home / "k").write_text("# note\nKUBETEE_API_KEY=sk-fake-one\n")
+        digest = hashlib.sha256(b"sk-fake-one").hexdigest()
+        (home / "find.py").write_text(find)
+        def listing(rows):
+            (home / "listing.json").write_text(json.dumps({"status": 200, "body": {"keys": rows}}))
+            return subprocess.run(["/bin/bash", "-c", 'exec "$0" -I "$1" "$2" 3< "$3"', sys.executable,
+                                   str(home / "find.py"), str(home / "k"), str(home / "listing.json")],
+                                  capture_output=True, text=True, env=env)
+        out = listing([{"key_alias": "codex", "token": "f" * 64}, {"key_alias": "codex", "token": digest}])
+        self.assertEqual(out.stdout.strip(), "this agent's key: alias codex token " + digest)
+        out = listing([{"key_alias": "codex", "token": "f" * 64, "spend": 1.5}])
+        self.assertIn("no listed key could be matched to the stored key", out.stdout)
+        self.assertIn("never by the alias alone", out.stdout)
+        self.assertIn("alias codex / created None / spend 1.5", out.stdout)
+        self.assertNotIn("sk-fake", out.stdout + out.stderr)
+        # 3: the Codex exception is said where it matters, and Codex is not told to keep searching.
+        log0 = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]["summary"]
+        self.assertIn("in exec a tool call is refused because approval cannot be asked there", log0)
+        self.assertIn("in `codex exec` they are listed but a call is refused", (ROOT / "llms.txt").read_text())
+        for text in (log0, (ROOT / "llms.txt").read_text(), self.doc):
+            self.assertNotRegex(text, r"(?i)gateway limitation|does not receive the|gateway update is coming")
+        for agent, rel in (("codex", "c.md"), ("claude-code", "d.md")):
+            self.assertEqual(self.instructions(home, home / rel, agent=agent).returncode, 0)
+        codex, claude = (home / "c.md").read_text(), (home / "d.md").read_text()
+        self.assertIn("In `codex exec` a call of one of them is", codex)
+        self.assertIn("Do not try to turn the approval off", codex)
+        self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
+        self.assertIn("search or list your tools again", claude)
+        self.assertNotIn("Codex", claude)
+        kimi = self.block("kubetee-launcher 2.2.1 kimi-code")
+        self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
+        self.assertNotIn("doctor|help)", kimi)
+        self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
+        self.assertNotRegex(self.doc, r"0\.0\d \((Codex|Kimi Code|Claude Code|OpenCode)\)")
+        self.assertIn("A setup check costs a few cents at most", self.doc)
+        self.assertIn("Codex 0.177.1", frontmatter(self.doc))
+        text = heredoc(self.doc, 'cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<\'EOF\'')
+        self.assertIn("Its `mcp_servers` entries are the services behind the\n  tools of your one `kubetee` server", text)
+        other = " ".join(self.doc.split("### Other agents", 1)[1].split("### Without a key", 1)[0].split())
+        self.assertIn("The entries of that `mcp_servers` field are those services, not MCP servers to add", other)
 
     def test_small_fixes(self):
         update = self.block('cat > "$HOME/.config/kubetee/kubetee-cli-update.py"')
@@ -3733,7 +3986,7 @@ class CatalogDrivenTest(unittest.TestCase):
         # "MCP servers" (plural) is only ever said of servers that are not KubeTEE's: the user's own or a project's.
         for hit in self.hits(r".*MCP servers.*"):
             line = hit.split(":", 2)[2].lower()
-            self.assertRegex(line, r"other mcp servers|own mcp servers|user's|no hooks, mcp servers|sets mcp servers|"
+            self.assertRegex(line, r"other mcp servers|own mcp servers|user's|no hooks, mcp servers|sets mcp servers|not mcp servers|not more mcp servers|"
                                    r"with tools:", hit)
 
     def test_the_live_lists_are_named(self):

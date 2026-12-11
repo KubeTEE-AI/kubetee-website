@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -23,10 +23,27 @@ a Hermes `skills/` directory, read the profile from its path (`~` is `$HOME`):
   each Hermes block in a subshell, `( export HERMES_HOME=<DIR>; <the block>
   )`, so the home does not stay set
 
-If you read this copy from the URL or a file, run `hermes profile list`.
+If you read this copy from the URL or a file, do not run a Hermes command
+yet. On a computer where Hermes never ran, its first command creates the
+Hermes home (`~/.hermes`), installs several hundred MB of dependencies and
+can start a gateway for the default profile. This block asks Hermes for its
+profiles only when its home already exists:
+
+```bash
+HH="${HERMES_HOME:-$HOME/.hermes}"
+if ! command -v hermes > /dev/null 2>&1; then
+  echo "Hermes Agent is not installed: first onboarding, go to Step 1"
+elif test ! -d "$HH"; then
+  echo "Hermes Agent is installed but was never started here (no $HH): first onboarding, go to Step 1"
+else
+  hermes profile list
+fi
+```
+
 `kubetee-tee` is the confidential agent; ask the user whether another profile
-has KubeTEE too. If none does, this is a first onboarding: go to Step 1.
-Otherwise set `PROFILE` and continue here.
+has KubeTEE too. If none does, or the block said `first onboarding`, go to
+Step 1 and run no other Hermes block of this step. Otherwise set `PROFILE`
+and continue here.
 
 Show what this profile has and what changed since it was set up. The block
 saves itself in the profile's `scripts/` (the daily update uses it) and
@@ -129,7 +146,8 @@ skip = [h for h, _ in PARTS if h in rerun and (
     or (NAMES[h] == "confidential" and record.get("policy") == "relaxed"))]
 todo = [h for h, _ in PARTS if h in rerun and h not in skip]
 for h in todo:
-    print("RERUN:", h)
+    # This heading holds two blocks: say so, or the second one is missed.
+    print("RERUN:", h + (" (both blocks: the sync script and the instructions script)" if h.endswith(": the sync script") else ""))
 if not todo:
     print("RERUN: none")
 if not todo and not unknown:
@@ -252,6 +270,11 @@ The installer is saved to a file first and its size and SHA-256 are printed
 whether to add it to their shell file, and add it only on a yes. A fresh
 install has no model in its default profile; this skill leaves that profile
 alone and sets up only `kubetee-tee`, unless the user chose all profiles.
+Run no Hermes command before the user chose Hermes Agent in the form. The
+first Hermes command on a computer (here: the installer's own check, or
+**Profile (Hermes)** when Hermes was installed but never started) creates the
+Hermes home `~/.hermes` and installs its dependencies, several hundred MB:
+tell the user before it runs.
 
 Most steps are the same for every Hermes version. Where they differ, a line
 starts with `Hermes 1.0.0 and later:` or `Before Hermes 1.0.0:`; follow only
@@ -561,6 +584,17 @@ def read(p):
             return f.read()
     except OSError:
         return None
+def keep_copy():
+    backup, n = path + ".before-kubetee", 1
+    while os.path.exists(backup):
+        n += 1
+        backup = path + ".before-kubetee.%d" % n
+    shutil.copy2(path, backup)
+    print("saved the previous SOUL.md as", backup)
+def tail_of(t):
+    """The KubeTEE instructions section (written by KubeTEE skills (Hermes)), or nothing."""
+    m = re.search(r"(?s)<!-- kubetee-instructions begin.*?<!-- kubetee-instructions end -->\n?", t)
+    return m.group(0) if m else "\0"
 current = read(path)
 text = current or ""
 found = re.search(r"(?m)^# KubeTEE confidential agent$", text)
@@ -574,10 +608,25 @@ if found:
     else:
         j = text.find("<!-- kubetee-instructions begin", i)
         j = len(text) if j < 0 else j
-    new = text[:i] + RULE + text[j:]
+    # One rule only: a second marked rule further down (a changed copy, for example) is removed.
+    def end_of(t, start):
+        for end in (END, LAST):
+            if end in t[start:]:
+                return t.index(end, start) + len(end)
+        k = t.find("<!-- kubetee-instructions begin", start)
+        return len(t) if k < 0 else k
+    rest = text[j:]
+    while True:
+        more = re.search(r"(?m)^# KubeTEE confidential agent$", rest)
+        if not more:
+            break
+        rest = rest[:more.start()] + rest[end_of(rest, more.start()):]
+    new = text[:i] + RULE + rest
     if new == text:
         print("confidential rule already in", path)
     else:
+        if (text[:i] + rest).replace(tail_of(text), "").strip() or rest != text[j:]:
+            keep_copy()  # the user's own lines are in this file: keep one copy before the change
         with open(path, "w") as f:
             f.write(new)
         print("confidential rule written to", path)
@@ -589,12 +638,7 @@ tail = mark + tail
 # same text as the SOUL.md of the main Hermes home (a new profile starts with Hermes's own text).
 template = read(os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(path))), "SOUL.md"))
 if current is not None and current.strip() and current != template:
-    backup, n = path + ".before-kubetee", 1
-    while os.path.exists(backup):
-        n += 1
-        backup = path + ".before-kubetee.%d" % n
-    shutil.copy2(path, backup)
-    print("saved the previous SOUL.md as", backup)
+    keep_copy()
 with open(path, "w") as f:
     f.write(RULE + ("\n" + tail if tail else ""))
 print("confidential rule written to", path)
@@ -792,7 +836,8 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   cat > "$HOME_DIR/scripts/kubetee-privacy-check.py" <<'EOF'
 """Report, and with --apply fix, where this Hermes profile can send content outside KubeTEE."""
-import json, os, re, shlex, subprocess, sys
+import hashlib, json, os, re, shlex, subprocess, sys
+RULE_SHA256 = "98e421cca847448adea808e1fcdc7818a59b3425a6fe520a327236533bf130fe"
 home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 args = sys.argv[1:]
 quiet, apply = "--if-changed" in args, "--apply" in args
@@ -942,10 +987,23 @@ if strict:
                 *[("config", "set", "providers.%s.enabled" % p, "false") for p in on])
     if not os.path.exists(os.path.join(home, ".no-bundled-skills")):
         finding("Hermes's bundled skills are installed in this profile", ("skills", "opt-out", "--remove", "--yes"))
-    soul = os.path.join(home, "SOUL.md")
-    with open(soul) if os.path.exists(soul) else open(os.devnull) as f:
-        if not f.read().startswith("# KubeTEE confidential agent"):
-            finding("the confidential rule is missing from SOUL.md: run the confidential settings block of Step 4")
+    # The rule may stand anywhere in SOUL.md (the user's own lines can be above or below it): it must be
+    # there, whole and unchanged. RULE_SHA256 is the SHA-256 of the section the confidential block writes.
+    try:
+        with open(os.path.join(home, "SOUL.md"), encoding="utf-8") as f:
+            soul = f.read()
+    except (OSError, UnicodeDecodeError):
+        soul = ""
+    rule = re.search(r"(?ms)^# KubeTEE confidential agent\n.*?^<!-- kubetee-confidential-rule end -->\n", soul)
+    if len(re.findall(r"(?m)^# KubeTEE confidential agent$", soul)) > 1:
+        finding("SOUL.md holds more than one confidential rule: run the confidential settings block of Step 4 "
+                "(it keeps one whole rule, removes the others and keeps one copy of the file)")
+    elif not rule:
+        finding("the confidential rule is missing from SOUL.md, or is an older one without its end line: run "
+                "the confidential settings block of Step 4 (it writes the rule and keeps the user's own lines)")
+    elif hashlib.sha256(rule.group(0).encode()).hexdigest() != RULE_SHA256:
+        finding("the confidential rule in SOUL.md was changed: run the confidential settings block of Step 4 "
+                "(it writes the rule again in place and keeps one copy of the file)")
 if apply:
     failed = 0
     for text, fixes, ask in todo:
@@ -1114,7 +1172,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.0"
+VERSION = "2.2.1"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
