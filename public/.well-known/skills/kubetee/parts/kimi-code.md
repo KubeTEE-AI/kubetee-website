@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.7 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.8 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -20,6 +20,16 @@ Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md
 Kimi Code 2.9.0 was tested. Parts: the shared order above with
 `CLI=kimi-code`; the setup part is **Default kimi (Kimi Code)** or
 **kimi-kubetee launcher (Kimi Code)**. Model aliases are `kubetee/<model id>`.
+
+Both setups give the model every MCP tool with each request. Kimi Code can
+also load tool definitions on demand, but through the gateway a definition
+loaded that way does not reach the model, which then cannot call the tool: so
+the model entries this skill writes do not claim that ability
+(`dynamically_loaded_tools`). Tell the user the cost in one sentence: every
+request carries the definitions of all KubeTEE tools, about 33,000 more input
+tokens when measured; after the first request of a session the gateway
+reported most of them as cached input, which the public model list prices
+lower.
 
 #### Default kimi (Kimi Code)
 
@@ -102,7 +112,9 @@ else:
 out += ["[providers.kubetee]", 'type = "openai"', 'base_url = "https://llm.kubetee.ai/v1"',
         "api_key = " + json.dumps(key), ""]
 for name, i in sorted(info.items()):
-    caps = ["thinking", "tool_use", "dynamically_loaded_tools"] + (["image_in"] if i["vision"] else [])
+    # No "dynamically_loaded_tools": through the gateway a tool definition loaded on demand does not reach the
+    # model, so every tool is declared with the request.
+    caps = ["thinking", "tool_use"] + (["image_in"] if i["vision"] else [])
     out += ["[models.%s]" % alias(name), 'provider = "kubetee"', "model = " + json.dumps(name),
             "max_context_size = %d" % i["context"],
             "capabilities = " + json.dumps(caps),
@@ -204,10 +216,12 @@ out = ["# Written by the KubeTEE skill (kimi-kubetee, confidential mode).",
        # A session waits for the KubeTEE tool list before it starts, at most 90 s (Kimi Code's default is 2 s).
        "[mcp]", "startup_wait_ms = 90000", "",
        "[tools]",
-       "enabled = " + json.dumps(["Agent", "AgentSwarm", "AskUserQuestion", "Bash", "CreateGoal", "CronCreate", "CronDelete", "CronList", "Edit", "ExitPlanMode", "GetGoal", "Glob", "Grep", "NotifyUser", "Read", "ReadMediaFile", "SetGoalBudget", "Skill", "TaskList", "TaskOutput", "TaskStop", "TodoList", "UpdateGoal", "WaitFor", "Write", "select_tools", "mcp__kubetee__*"]),
+       "enabled = " + json.dumps(["Agent", "AgentSwarm", "AskUserQuestion", "Bash", "CreateGoal", "CronCreate", "CronDelete", "CronList", "Edit", "ExitPlanMode", "GetGoal", "Glob", "Grep", "NotifyUser", "Read", "ReadMediaFile", "SetGoalBudget", "Skill", "TaskList", "TaskOutput", "TaskStop", "TodoList", "UpdateGoal", "WaitFor", "Write", "mcp__kubetee__*"]),
        'disabled = ["WebSearch", "FetchURL"]', ""]
 for name, i in sorted(info.items()):
-    caps = ["thinking", "tool_use", "dynamically_loaded_tools"] + (["image_in"] if i["vision"] else [])
+    # No "dynamically_loaded_tools": through the gateway a tool definition loaded on demand does not reach the
+    # model, so every tool is declared with the request.
+    caps = ["thinking", "tool_use"] + (["image_in"] if i["vision"] else [])
     for e in i["efforts"]:
         out += ["[models.%s]" % json.dumps("kubetee/%s:%s" % (name, e)), 'provider = "kubetee"',
                 "model = " + json.dumps(name), "display_name = " + json.dumps("%s (%s)" % (name, e)),
@@ -233,7 +247,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.7 kimi-code
+# kubetee-launcher 2.2.8 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -311,7 +325,8 @@ Then run **KubeTEE skills (coding CLIs)** and the check with `MODE=kubetee`.
 
 The call must use Kimi Code's `Read` tool and answer `KubeTEE OK`. The saved
 session must name only KubeTEE models, show the MCP tools
-(`mcp.tools_discovered`) and offer this skill and the Hub skills;
+(`mcp.tools_discovered`), give them to the model with its first request
+(`llm.tools_snapshot`) and offer this skill and the Hub skills;
 `kimi-kubetee`'s `provider list` must show only `kubetee`.
 
 Kimi Code starts a conversation after waiting at most 2 seconds for the MCP
@@ -354,7 +369,7 @@ wires = glob.glob(os.path.join(kh, "sessions", "*", "session_*", "agents", "main
 if not wires:
     sys.exit("check failed, nothing recorded: no Kimi Code session found in " + kh)
 tools, models, servers, skills = [], set(), set(), []
-start = listed = failed = None
+start = listed = failed = given = None
 for line in open(max(wires, key=os.path.getmtime)):
     try:
         e = json.loads(line)
@@ -363,6 +378,8 @@ for line in open(max(wires, key=os.path.getmtime)):
     t, ev = e.get("type"), e.get("event") or {}
     if start is None and isinstance(e.get("time"), (int, float)):
         start = e["time"]
+    if t == "llm.tools_snapshot" and given is None:  # the tools declared to the model with its first request
+        given = sum(1 for x in e.get("tools") or [] if str((x or {}).get("name", "")).startswith("mcp__kubetee__"))
     if e.get("serverName") == "kubetee" and t == "mcp.tools_discovered" and listed is None:
         listed = e.get("time")
     elif e.get("serverName") == "kubetee" and t == "mcp.server_failed":
@@ -389,6 +406,7 @@ reply = reply.splitlines()[-1].lstrip("\u2022 ").strip()  # print mode starts th
 print("reply:", reply or "none", "/ tools used:", " ".join(tools) or "none")
 print("models:", " ".join(sorted(models)) or "none", "/ MCP servers with tools:", " ".join(sorted(servers)) or "none")
 print("skills:", " ".join(skills) or "none")
+print("KubeTEE tools given to the model with its first request:", given if given is not None else "none")
 problems = []
 if "Read" not in tools or not reply.endswith("KubeTEE OK"):
     problems.append("the Read tool or the reply KubeTEE OK is missing")
@@ -406,6 +424,9 @@ if "kubetee" in servers:
               % ("%d seconds" % took if took is not None else "a long time",
                  "In a new session the tools may appear only after that time" if stage == "waited" else
                  "A new session waits for them, so it starts that much later"))
+    if not given:
+        problems.append("the KubeTEE tools were listed but not given to the model, which cannot call them: run "
+                        "this CLI's setup part again (Default kimi or the kimi-kubetee launcher), then this check")
 elif failed is not None:
     problems.append("Kimi Code could not use the KubeTEE MCP server: " + failed
                     + ((". " + advice) if "imed out" in failed else ""))

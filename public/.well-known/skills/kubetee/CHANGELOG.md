@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.8 (2026-12-12)
+
+Kimi Code can now call the KubeTEE MCP tools: the model gets every tool with each request, because tools loaded on demand did not reach it through the gateway. Requests are larger (about 33,000 more input tokens). The check now fails when the tools are listed but not given to the model.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: Default kimi (Kimi Code); kimi-kubetee launcher (Kimi Code); Check and record (Kimi Code).
+
 ## 2.2.7 (2026-12-12)
 
 Kimi Code now waits for the KubeTEE tool list before a session starts, at most 90 seconds (it was 2): startup_wait_ms is set in the kimi-kubetee config, and in your own Kimi Code config only when you set none. Where the list is fast, the start is not slower.

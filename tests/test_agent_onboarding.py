@@ -3678,9 +3678,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.7 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.7 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.7 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.8 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.8 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.8 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3709,7 +3709,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.7 codex")
+        launcher = self.block("kubetee-launcher 2.2.8 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3744,7 +3744,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.7 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.8 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4054,7 +4054,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.7 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.8 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4484,6 +4484,11 @@ rows = [{"type": "metadata"}, {"type": "environment.set_binding", "time": t0},
         {"type": "profile.bind", "time": t0 + 13,
          "systemPrompt": "x\nCurrent available skills:\n- kubetee: a\n- kubetee-gateway-quickstart: b\n### Built-in\n- other: c"}]
 rows += [dict(r, serverName=r.get("serverName", "kubetee"), time=t0 + r.pop("after_ms", 400)) for r in mcp]
+given = plan.get("given", 41) if any(r.get("type") == "mcp.tools_discovered" for r in mcp) else 0
+rows += [{"type": "llm.tools_snapshot", "time": t0 + 450, "tools": [{"name": "Read"}, {"name": "mcp__other__x"}]
+          + [{"name": "mcp__kubetee__tool-%d" % i} for i in range(given)]},
+         # a later snapshot does not count: only the first request's tools do
+         {"type": "llm.tools_snapshot", "time": t0 + 480, "tools": [{"name": "mcp__kubetee__late"}]}]
 rows += [{"type": "context.append_loop_event", "time": t0 + 500, "event": {"type": "tool.call", "name": "Read"}},
          {"type": "usage.record", "time": t0 + 600, "model": "kubetee/vendor/some-model:high"}]
 with open(os.path.join(d, "wire.jsonl"), "w") as f:
@@ -4498,7 +4503,7 @@ print("\u2022 KubeTEE OK")
         assert len(blocks) == 1
         cls.block = blocks[0].replace("MODE=\n", "MODE=kubetee\n", 1)
 
-    def check(self, first, waited=()):
+    def check(self, first, waited=(), given=41):
         home = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, home, True)
         conf, b = home / ".config" / "kubetee", home / "bin"
@@ -4507,7 +4512,7 @@ print("\u2022 KubeTEE OK")
         (b / "python3").symlink_to(sys.executable)
         (b / "kimi-kubetee").write_text(self.FAKE_KIMI.replace("PYTHON", sys.executable))
         (b / "kimi-kubetee").chmod(0o755)
-        (home / "kimi-plan.json").write_text(json.dumps({"first": list(first), "waited": list(waited)}))
+        (home / "kimi-plan.json").write_text(json.dumps({"first": list(first), "waited": list(waited), "given": given}))
         (conf / "kimi-code.models").write_text("vendor/some-model\n")
         (conf / "kubetee-record.py").write_text("import sys\nprint('recorded', *sys.argv[1:3])\n")
         out = subprocess.run(["bash", "-c", self.block], capture_output=True, text=True,
@@ -4715,6 +4720,64 @@ class KimiStartupWaitTest(unittest.TestCase):
                        "A new session waits for them, so it starts that much later"):
             self.assertIn(needle, flat)
         entry = changelog_entry("2.2.7")
+        for part in ("Default kimi (Kimi Code)", "kimi-kubetee launcher (Kimi Code)", "Check and record (Kimi Code)"):
+            self.assertIn(part, entry["apply"]["kimi-code"])
+        self.assertLessEqual(len(entry["summary"]), 300)
+
+
+class KimiToolsCallableTest(unittest.TestCase):
+    """2.2.8: the model gets the KubeTEE MCP tools with each request, and the check proves it."""
+
+    def test_no_model_entry_claims_tools_loaded_on_demand(self):
+        t = KimiStartupWaitTest("home")
+        KimiStartupWaitTest.setUpClass()
+        self.addCleanup(t.doCleanups)
+        import tomllib
+        home = t.home()
+        _, text, conf = t.run_default(home)
+        self.assertEqual(conf["models"]["kubetee/vendor/some-model"]["capabilities"], ["thinking", "tool_use"])
+        out = subprocess.run([sys.executable, "-I", "-c", t.kubetee], capture_output=True, text=True,
+                             env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+        self.assertEqual(out.returncode, 0, out.stderr)
+        kubetee = (home / ".kimi-code-kubetee" / "config.toml").read_text()
+        conf = tomllib.loads(kubetee)
+        self.assertEqual(len(conf["models"]), 2)                 # one entry for each effort
+        for entry in conf["models"].values():
+            self.assertEqual(entry["capabilities"], ["thinking", "tool_use"])
+        self.assertNotIn("select_tools", conf["tools"]["enabled"])
+        self.assertIn("mcp__kubetee__*", conf["tools"]["enabled"])
+        for written in (text, kubetee):
+            self.assertNotIn("dynamically_loaded_tools", written)
+        self.assertNotIn('"deferred"', full_skill())
+
+    def test_the_check_fails_when_the_tools_are_listed_but_not_given_to_the_model(self):
+        t = KimiCheckWaitsForMcpTest("check")
+        KimiCheckWaitsForMcpTest.setUpClass()
+        self.addCleanup(t.doCleanups)
+        out, calls, _ = t.check([t.LISTED], given=0)
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("KubeTEE tools given to the model with its first request: 0", out.stdout)
+        self.assertIn("check failed, nothing recorded: the KubeTEE tools were listed but not given to the model, which "
+                      "cannot call them", out.stderr)
+        self.assertNotIn("recorded kimi-code", out.stdout)
+        out, calls, _ = t.check([t.LISTED], given=41)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("KubeTEE tools given to the model with its first request: 41", out.stdout)
+        self.assertIn("recorded kimi-code kubetee", out.stdout)
+        # Listed only in the waiting call: that call's first request is the one that counts.
+        out, calls, _ = t.check([], [dict(t.LISTED, after_ms=30962)], given=3)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIn("with its first request: 3", out.stdout)
+
+    def test_the_text_says_the_cost(self):
+        flat = " ".join(full_skill().split())
+        for needle in ("every request carries the definitions of all KubeTEE tools, about 33,000 more input tokens when "
+                       "measured",
+                       "through the gateway a definition loaded that way does not reach the model",
+                       "give them to the model with its first request (`llm.tools_snapshot`)"):
+            self.assertIn(needle, flat)
+        entry = changelog_entry("2.2.8")
         for part in ("Default kimi (Kimi Code)", "kimi-kubetee launcher (Kimi Code)", "Check and record (Kimi Code)"):
             self.assertIn(part, entry["apply"]["kimi-code"])
         self.assertLessEqual(len(entry["summary"]), 300)
