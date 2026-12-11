@@ -1,5 +1,41 @@
 [
   {
+    "version": "2.2.0",
+    "date": "2026-12-11",
+    "summary": "Each KubeTEE agent gets written instructions: its model, the MCP tools, which skill for what. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI is said clearly, the cargo check, prices after credit, Before the form starts no agent.",
+    "apply": {
+      "hermes": [
+        "KubeTEE Hub skills: the sync script",
+        "KubeTEE skills (Hermes)"
+      ],
+      "claude-code": [
+        "KubeTEE Hub skills: the sync script",
+        "KubeTEE instructions (coding CLIs)",
+        "Check and record (Claude Code)"
+      ],
+      "codex": [
+        "KubeTEE Hub skills: the sync script",
+        "Default codex (Codex)",
+        "codex-kubetee launcher (Codex)",
+        "KubeTEE instructions (coding CLIs)",
+        "Check and record (Codex)"
+      ],
+      "opencode": [
+        "KubeTEE Hub skills: the sync script",
+        "opencode-kubetee launcher (OpenCode)",
+        "KubeTEE instructions (coding CLIs)",
+        "Check and record (OpenCode)"
+      ],
+      "kimi-code": [
+        "KubeTEE Hub skills: the sync script",
+        "kimi-kubetee launcher (Kimi Code)",
+        "KubeTEE instructions (coding CLIs)",
+        "Check and record (Kimi Code)"
+      ]
+    },
+    "new_services": []
+  },
+  {
     "version": "2.1.0",
     "date": "2026-12-11",
     "summary": "First card asks new or experienced; a new user gets wallet, TAO, alpha and gamma explained in plain words. Every onboarding now ends with After setup: the Skills Hub skills listed as what you can do now, and the attestation check always run. No setup part changed.",

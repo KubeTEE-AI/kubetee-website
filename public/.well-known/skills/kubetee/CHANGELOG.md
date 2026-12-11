@@ -2,6 +2,16 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.0 (2026-12-11)
+
+Each KubeTEE agent gets written instructions: its model, the MCP tools, which skill for what. Key names carry a computer hash and the date. Fixed: Codex exec gets the MCP tools, a missing CLI is said clearly, the cargo check, prices after credit, Before the form starts no agent.
+
+- Run again for hermes: KubeTEE Hub skills: the sync script; KubeTEE skills (Hermes).
+- Run again for claude-code: KubeTEE Hub skills: the sync script; KubeTEE instructions (coding CLIs); Check and record (Claude Code).
+- Run again for codex: KubeTEE Hub skills: the sync script; Default codex (Codex); codex-kubetee launcher (Codex); KubeTEE instructions (coding CLIs); Check and record (Codex).
+- Run again for opencode: KubeTEE Hub skills: the sync script; opencode-kubetee launcher (OpenCode); KubeTEE instructions (coding CLIs); Check and record (OpenCode).
+- Run again for kimi-code: KubeTEE Hub skills: the sync script; kimi-kubetee launcher (Kimi Code); KubeTEE instructions (coding CLIs); Check and record (Kimi Code).
+
 ## 2.1.0 (2026-12-11)
 
 First card asks new or experienced; a new user gets wallet, TAO, alpha and gamma explained in plain words. Every onboarding now ends with After setup: the Skills Hub skills listed as what you can do now, and the attestation check always run. No setup part changed.

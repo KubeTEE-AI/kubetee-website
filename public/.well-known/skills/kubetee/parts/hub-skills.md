@@ -1,6 +1,6 @@
-# KubeTEE onboarding: the Hub sync script
+# KubeTEE onboarding: the Hub sync script and the agent's instructions
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -241,5 +241,109 @@ installs the others, removes nothing and exits non-zero. A run with no change
 prints nothing. An installed skill whose scan stops passing stays but is not
 updated. `HTTP 401`: the key is wrong or blocked; `HTTP 403`: the key may not
 download skills. Tell the user.
+
+**The agent's instructions.** A KubeTEE agent also needs to know what it runs
+on. This block saves `~/.config/kubetee/kubetee-instructions.py`, the one
+text every Confidential setup writes into the file its agent reads at the
+start of each session (the agent's part names the file). The text names the
+agent's model, where the live model list is, what the KubeTEE MCP tools do
+and which skill to use for what. It holds no price and no limit. A re-run
+replaces only its own marked section, so the model line follows the stored
+choice:
+
+```bash
+mkdir -p "$HOME/.config/kubetee"
+chmod 700 "$HOME/.config/kubetee"
+cat > "$HOME/.config/kubetee/kubetee-instructions.py" <<'EOF'
+"""Write the KubeTEE instructions into the file an agent reads at the start of every session.
+
+usage: kubetee-instructions.py <agent> <file> <model id>
+agent: claude-code, codex, opencode, kimi-code or hermes. Only the marked section is replaced.
+"""
+import os, re, sys
+START = {"claude-code": "claude-kubetee", "codex": "codex-kubetee", "opencode": "opencode-kubetee",
+         "kimi-code": "kimi-kubetee", "hermes": "hermes -p kubetee-tee"}
+BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
+END = "<!-- kubetee-instructions end -->"
+TEXT = """# Using KubeTEE
+
+You run on KubeTEE: AI inference inside hardware trusted execution
+environments, reached through https://llm.kubetee.ai. The user starts you
+with `{start}`.
+
+## Your model
+
+- Your model is `{model}`, unless the user started you with another id.
+  Asked which model you are, answer with that id, not with a name from memory.
+- The models served today: https://llm.kubetee.ai/public/model_hub (public,
+  no key). Read it, or use the `kubetee-model-discovery` skill, before you
+  name a model, a price or a limit. Never answer those from memory.
+- To change your model, use the `kubetee` skill. Only ids ending in `-tee`.
+
+## KubeTEE tools (the MCP server `kubetee`)
+
+One MCP server, `kubetee`, gives you these tools. Each tool name carries the
+name of its service:
+
+- `firecrawl`: web search and web page scraping. Use it for anything on the web.
+- `desearch`: search of X and other social networks.
+- `taostats`: Bittensor chain, subnet and wallet data.
+- `deepwiki`: questions about public GitHub repositories.
+- `huggingface`: models, datasets and files on Hugging Face.
+
+The tools can load on demand: if you see none, search or list your tools
+again before you say there are none. Each tool sends its query to its
+service, outside the model's confidential path: keep confidential content
+out of tool queries.
+
+## KubeTEE skills
+
+- `kubetee`: keys, credit, a model change and updates of this setup.
+- `kubetee-model-discovery`: which models are served and which one fits.
+- `kubetee-gateway-quickstart`: a first request and a check of the access.
+- `kubetee-request-troubleshooting`: a request that fails.
+- `kubetee-attestation-verification`: check the confidential computing evidence.
+- `kubetee-image-generation` and `kubetee-video-generation`: images and video.
+- `kubetee-decisions`: yes/no, choice and score questions about a text.
+
+The Skills Hub can add or drop a skill: your skill list is the current one.
+Only these skills and the `kubetee` MCP tools are KubeTEE services. Other
+tools and skills you see are built into this agent, not provided by KubeTEE.
+"""
+def main():
+    if len(sys.argv) != 4 or sys.argv[1] not in START:
+        sys.exit("usage: kubetee-instructions.py <%s> <file> <model id>" % "|".join(START))
+    agent, path, model = sys.argv[1:4]
+    if not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):
+        sys.exit("no usable model id: run the agent's model part first")
+    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model), END)
+    try:
+        with open(path, encoding="utf-8") as f:
+            old = f.read()
+    except FileNotFoundError:
+        old = ""
+    rest = re.sub(r"(?s)\n*<!-- kubetee-instructions begin.*?<!-- kubetee-instructions end -->\n?", "\n", old).strip("\n")
+    new = (rest + "\n\n" if rest else "") + section
+    if new == old:
+        print("instructions already current in", path)
+        return
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    fd = os.open(path + ".new", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as f:
+        f.write(new)
+    os.replace(path + ".new", path)
+    print("instructions for %s (model %s) written to %s" % (agent, model, path))
+if __name__ == "__main__":
+    main()
+EOF
+chmod 600 "$HOME/.config/kubetee/kubetee-instructions.py"
+python3 -c 'import ast, sys; ast.parse(open(sys.argv[1]).read())' "$HOME/.config/kubetee/kubetee-instructions.py" && echo "instructions script saved"
+```
+
+It must print `instructions script saved`. The coding CLIs run it in
+**KubeTEE instructions (coding CLIs)**, Hermes in **KubeTEE skills (Hermes)**.
+A Default setup gets no such file: this skill does not edit the user's own
+instruction file, and the installed `kubetee` skill and Hub skills carry the
+guidance there.
 
 [//]: # (end sync)

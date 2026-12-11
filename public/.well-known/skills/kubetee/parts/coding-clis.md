@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -150,6 +150,7 @@ if changed:
         f.write("\n")
     os.replace(path + ".new", path)
 EOF
+chmod 600 "$HOME/.config/kubetee/kubetee-cli-update.py" &&
 python3 "$HOME/.config/kubetee/kubetee-cli-update.py"
 ```
 
@@ -177,8 +178,8 @@ The shared order for each coding CLI: **Install a missing CLI (coding CLIs)**
 (only for a CLI the user chose to install), **Agent key (all agents)** with the CLI's
 name as key name,
 **Key, model and effort (coding CLIs)**, the CLI's setup part, the Hub sync
-script (if not saved yet), **KubeTEE skills (coding CLIs)**, then the CLI's
-**Check and record**. Set `CLI` to `claude-code`, `codex`, `opencode` or
+script (if not saved yet), **KubeTEE skills (coding CLIs)**, **KubeTEE
+instructions (coding CLIs)**, then the CLI's **Check and record**. Set `CLI` to `claude-code`, `codex`, `opencode` or
 `kimi-code`, and `MODE` to `default` (normal CLI) or `kubetee` (`*-kubetee`).
 Every part can run again and replaces only what it wrote.
 
@@ -259,9 +260,9 @@ Set `CLI` and `MODE`. The block moves the key from `$KEYDIR/key` to
 `~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one. Default
 setups list every chat id returned by the gateway. Confidential setups list every
 and only the chat ids ending in `-tee`. Confidential refuses a requested or stored
-non-`-tee` main or fast/small model. A model that is not active yet for Claude
-Code and Codex (see Errors) is refused as their main or fast/small model, and
-stays in the catalog. Set `MODEL` and `EFFORT` to the user's answers from
+non-`-tee` main or fast/small model. A model the block lists as not active
+yet for a CLI is refused as that CLI's main or fast/small model, and stays in
+the catalog; today no model is. Set `MODEL` and `EFFORT` to the user's answers from
 **Model choices (all agents)** (on an update, the values the user kept or
 chose there). For Claude Code and OpenCode, an empty `FAST` means the same
 model as `MODEL` (or the stored fast/small model on an update); set it only
@@ -286,9 +287,9 @@ if mode not in ("default", "kubetee"):
     sys.exit("set MODE to default or kubetee")
 if not keydir.endswith("/kubetee-onboarding"):
     sys.exit("KEYDIR must be $HOME/.config/kubetee-onboarding")
-# Listed by the gateway but not active yet for these CLIs (see Errors): refused as main or
-# fast/small model, kept in <cli>.models so it works once it is active.
-NOT_ACTIVE_YET = {"claude-code": {"qwen/qwen3.8-27b-tee"}, "codex": {"qwen/qwen3.8-27b-tee"}}
+# {cli: {model ids}} the gateway lists but that are not active yet for that CLI: refused as main
+# or fast/small model, kept in <cli>.models so they work once active. Empty: every model is active.
+NOT_ACTIVE_YET = {}
 NEEDS_FAST = {"claude-code", "opencode"}
 EFFORTS = ("low", "medium", "high", "max")
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
@@ -313,9 +314,11 @@ if os.path.isfile(new):
         key = f.read().strip()
     source = "the new key"
     try:
-        print("key name:", open(os.path.join(keydir, "alias")).read().strip())
+        alias = open(os.path.join(keydir, "alias")).read().strip()
     except OSError:
-        pass
+        alias = ""
+    if alias:
+        print("key name:", alias)
 elif read(cli + ".key"):
     key, source = read(cli + ".key"), None
 else:
@@ -387,8 +390,7 @@ if fast:
                  % (cli, fast, " ".join(sorted(info))))
 for kind, name in (("MODEL", model), ("FAST", fast)):
     if name in NOT_ACTIVE_YET.get(cli, set()):
-        sys.exit("%s %s is not active yet for Claude Code and Codex (see Errors); ask the user for another %s"
-                 % (kind, name, kind))
+        sys.exit("%s %s is not active yet for %s; ask the user for another %s" % (kind, name, cli, kind))
 # Only an explicitly answered or previously stored fast/small model reaches this point.
 def tag_report(name):
     if not name.endswith("-tee"):
@@ -407,6 +409,8 @@ if fast and fast != model:
 if source:
     write(cli + ".key", key)
     print("key stored in", path(cli + ".key"), "from", source)
+    if alias:
+        write(cli + ".alias", alias + "\n")
 write(cli + ".model", model + "\n")
 write(cli + ".effort", effort + "\n")
 if fast:
@@ -426,7 +430,8 @@ print("available:", " ".join(sorted(info)))
 EOF
 ```
 
-It writes `<CLI>.model`, `<CLI>.effort`, `<CLI>.models` (every id allowed by the
+It writes `<CLI>.alias` (the name of a new key, so Step 5 can tell which
+listed key is this CLI's), `<CLI>.model`, `<CLI>.effort`, `<CLI>.models` (every id allowed by the
 setup), `<CLI>.windows` and `<CLI>.info.json` (context, output limit, image
 support and advertised effort levels) next to the key. For Claude Code and
 OpenCode it also writes `<CLI>.fast`. To change any choice later, ask the user
@@ -462,7 +467,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.1.0"
+VERSION = "2.2.0"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -547,6 +552,57 @@ fi
 
 It prints each Hub skill it installs, updates or removes, and `this skill: …
 in <directory>`. The skills load in new sessions of the CLI.
+
+#### KubeTEE instructions (coding CLIs)
+
+Save the instructions script first (it is in `parts/hub-skills.md`, after the
+Hub sync script). Set `CLI` and `MODE`. For a Confidential setup
+(`MODE=kubetee`) the block writes the KubeTEE instructions, with the model
+stored in `<CLI>.model`, into the file that CLI reads in every session of its
+KubeTEE home. Run it again after a model change. For `MODE=default` it writes
+nothing: this skill never edits the user's own instruction file, and the
+installed `kubetee` skill and Hub skills carry the guidance there.
+
+| CLI | File the KubeTEE agent reads |
+|---|---|
+| Claude Code | `~/.claude-kubetee/CLAUDE.md` |
+| Codex | `~/.codex-kubetee/AGENTS.md` (read although project `AGENTS.md` files are off) |
+| OpenCode | `~/.config/opencode-kubetee/config/opencode/AGENTS.md` |
+| Kimi Code | `~/.kimi-code-kubetee/AGENTS.md` |
+
+```bash
+CLI=
+MODE=
+case "$CLI" in
+  claude-code) FILE="$HOME/.claude-kubetee/CLAUDE.md" ;;
+  codex) FILE="$HOME/.codex-kubetee/AGENTS.md" ;;
+  opencode) FILE="$HOME/.config/opencode-kubetee/config/opencode/AGENTS.md" ;;
+  kimi-code) FILE="$HOME/.kimi-code-kubetee/AGENTS.md" ;;
+  *) FILE="" ;;
+esac
+if test -z "$FILE"; then
+  echo "CLI must be claude-code, codex, opencode or kimi-code"; false
+elif test "$MODE" = default; then
+  echo "$CLI default: no instruction file written; the kubetee skill and the Hub skills carry the guidance"
+elif test "$MODE" != kubetee; then
+  echo "set MODE to kubetee or default"; false
+elif test ! -f "$HOME/.config/kubetee/kubetee-instructions.py"; then
+  echo "save the instructions script first (parts/hub-skills.md)"; false
+elif test ! -s "$HOME/.config/kubetee/$CLI.model"; then
+  echo "no stored model: run Key, model and effort (coding CLIs) first"; false
+else
+  # opencode-kubetee keeps its settings directory read-only between runs.
+  if test "$CLI" = opencode; then mkdir -p "$(dirname "$FILE")" && chmod 755 "$(dirname "$FILE")"; fi
+  python3 "$HOME/.config/kubetee/kubetee-instructions.py" "$CLI" "$FILE" "$(cat "$HOME/.config/kubetee/$CLI.model")"
+  rc=$?
+  if test "$CLI" = opencode; then chmod 555 "$(dirname "$FILE")"; fi
+  test "$rc" -eq 0
+fi
+```
+
+It must print `instructions for <CLI> (model <id>) written to <file>`,
+`instructions already current`, or the `default` line. A file of the user's at
+that place keeps its other content: only the marked section is replaced.
 
 [//]: # (end setup)
 
