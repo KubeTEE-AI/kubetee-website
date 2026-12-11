@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.5 (2026-12-11)
+
+The Strict policy is now called the Confidential profile (the stored value stays strict). The agents card also offers to install Codex, OpenCode, Kimi Code or Claude Code when missing, each with its KubeTEE agent. No setup part changed.
+
 ## 2.0.4 (2026-12-10)
 
 The first-time form is at most four question cards with selectable answers: wallet (a new one is created at once), credit ($5, $10, $25 or another amount), agents, and model with context size and price per 1M tokens. Everything else is a stated default. No setup part changed.

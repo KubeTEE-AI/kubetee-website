@@ -294,7 +294,7 @@ class OnboardingSkillTest(unittest.TestCase):
 
     def test_step4_offers_default_or_strict_per_agent(self):
         choose = self.section("### The two setups")
-        for needle in ("Default: KubeTEE in the agent the user already uses", "Strict: a new confidential KubeTEE agent",
+        for needle in ("Default: KubeTEE in the agent the user already uses", "Confidential profile: a new confidential KubeTEE agent",
                        "`kubetee-tee`", "`claude-kubetee`", "`codex-kubetee`", "`opencode-kubetee`",
                        "`kimi-kubetee`", "Claude Code with a Claude subscription", "<file>.before-kubetee",
                        "**Install a missing CLI (coding CLIs)**"):
@@ -2475,7 +2475,7 @@ class HermesVersionsTest(unittest.TestCase):
         self.assertEqual(names_1, ["google-ai-ultra", "google-account"])
         self.assertEqual(len(names), len(set(names)))
         self.assertIn("# Hermes 1.0.0 and later: the Google AI Ultra login", self.script)
-        # Strict mode asks for every name on 1.0.0, and for the 1.0.0 names only there.
+        # Confidential mode asks for every name on 1.0.0, and for the 1.0.0 names only there.
         for version, want in (("Hermes Agent v1.0.0 (2026.9.24)", names + names_1),
                               ("Hermes Agent v0.23.6 (2026.9.24)", names)):
             tmp, home = self.fake_home(version, self.strict_config([]))
@@ -2749,13 +2749,13 @@ MODEL_CHOICES = 'python3 - "$WALLET" "$HOTKEY" "$SETUPS" "$MODEL" "${PROFILE:-}"
 
 
 class SimpleFlowTest(unittest.TestCase):
-    """1.5.0: three pauses, one form up front, one money confirmation, Default or Strict per agent."""
+    """1.5.0: three pauses, one form up front, one money confirmation, Default or Confidential per agent."""
 
     SHELLS = ("/bin/bash", "/bin/zsh")
     FORM = (
         "Create a new\n   dedicated wallet without a password, or use an existing wallet (which\n   one)?",
         "How much KubeTEE\n   credit do you want to buy now?",
-        "Which agents do you want a KubeTEE agent for?",
+        "Which KubeTEE agents do you want?",
         "Which model for your KubeTEE agents?",
         "Pay with TAO, or by burning SN90 alpha stake on validator\n  `<validator hotkey>`?",
         "keep it once as `<name>.before-kubetee` and replace it, or skip that\n  agent?",
@@ -2781,13 +2781,13 @@ class SimpleFlowTest(unittest.TestCase):
     def test_the_kubetee_agent_is_always_strict_and_the_users_agent_gets_a_notice(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
         flat = " ".join(form.split())
-        self.assertIn("gets a new, separate KubeTEE agent under the Strict Confidential Computing (TEE) policy",
+        self.assertIn("gets a new, separate KubeTEE agent under the Confidential profile (Confidential Computing, TEE)",
                       flat)
-        self.assertIn("the Strict policy is not applied there", flat)
+        self.assertIn("the Confidential profile is not applied there", flat)
         self.assertIn("Never offer the agent the user already uses on its own", flat)
         self.assertNotIn("Default: add KubeTEE", form)
         pause3 = " ".join(self.doc.split("### Pause 3", 1)[1].split("## Rules", 1)[0].split())
-        self.assertIn("the Strict Confidential Computing (TEE) policy is not applied", pause3)
+        self.assertIn("the Confidential profile (Confidential Computing, TEE) is not applied", pause3)
         self.assertIn("list the privacy check's `FINDING` lines under it as information, without asking", pause3)
         self.assertNotIn("Apply all", self.doc)
         self.assertNotIn("which ones?", self.doc)
@@ -2858,8 +2858,7 @@ class SimpleFlowTest(unittest.TestCase):
             result, _ = self.install_cli("cursor")
             self.assertNotEqual(result.returncode, 0)
         form = " ".join(self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0].split())
-        self.assertIn("| CLIs that are not installed | not installed | |", form)
-        self.assertIn("installing a missing CLI with npm with its KubeTEE agent", form)
+        self.assertIn("as **Install and create**: this skill installs the CLI with npm, only with its KubeTEE agent", form)
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
@@ -2909,10 +2908,10 @@ class SimpleFlowTest(unittest.TestCase):
     def test_claude_subscription_users_get_only_strict(self):
         form = self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0]
         self.assertIn("for Claude Code with a Claude subscription\nonly the new command is offered", form)
-        before = self.block('print("claude uses a Claude subscription: offer only Strict claude-kubetee')
+        before = self.block('print("claude uses a Claude subscription: offer only Confidential claude-kubetee')
         self.assertIn('if how in ("claude.ai", "oauth_token"):', before)
         claude = self.doc.split("### Claude Code\n", 1)[1].split("#### claude-kubetee launcher", 1)[0]
-        self.assertIn("uses a Claude subscription: only Strict claude-kubetee; Default is not offered", claude)
+        self.assertIn("uses a Claude subscription: only Confidential claude-kubetee; Default is not offered", claude)
         block = self.block('CLAUDE_CFG="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"\npython3 - "$CLAUDE_CFG"')
         for shell in self.SHELLS:
             for how, refused in (("oauth_token", True), ("claude.ai", True), ("none", False), ("api_key", False)):
@@ -3029,7 +3028,7 @@ class SimpleFlowTest(unittest.TestCase):
                 out = result.stdout
                 self.assertIn("Claude Code: %s/bin/claude" % home, out)
                 self.assertIn("Codex: not installed", out)
-                self.assertIn("claude uses a Claude subscription: offer only Strict claude-kubetee", out)
+                self.assertIn("claude uses a Claude subscription: offer only Confidential claude-kubetee", out)
                 self.assertIn("codex-kubetee: exists, not written by this skill", out)
                 self.assertIn("wallet kubetee-agent: hotkeys default", out)
                 self.assertIn("SN90 stake: wallet kubetee-agent, validator 5Validator: 12.5 alpha available", out)
@@ -3186,7 +3185,7 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertEqual(form.returncode, 0, form.stderr)
         self.assertIn("chat models (public list): vendor/a-tee (1000 tokens) vendor/b (? tokens) "
                       "qwen/qwen3.8-27b-tee (? tokens)", form.stdout)
-        self.assertIn("KubeTEE agents (Strict): only the ids ending in -tee.", form.stdout)
+        self.assertIn("KubeTEE agents (Confidential): only the ids ending in -tee.", form.stdout)
         self.assertIn("qwen/qwen3.8-27b-tee: not active yet for Claude Code", form.stdout)
         self.assertNotIn("minilm", form.stdout)
         self.assertFalse((home / "btcli-calls").exists())

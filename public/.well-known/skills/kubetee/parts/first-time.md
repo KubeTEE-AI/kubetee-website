@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -51,7 +51,7 @@ if shutil.which("claude"):
     how = status.get("authMethod", "unknown") if isinstance(status, dict) else "unknown"
     print("claude signs in with:", how)
     if how in ("claude.ai", "oauth_token"):
-        print("claude uses a Claude subscription: offer only Strict claude-kubetee for Claude Code "
+        print("claude uses a Claude subscription: offer only Confidential claude-kubetee for Claude Code "
               "(Default would take plain claude off the subscription)")
 for launcher in ("claude-kubetee", "codex-kubetee", "opencode-kubetee", "kimi-kubetee"):
     p = os.path.join(home, ".local", "bin", launcher)
@@ -124,13 +124,25 @@ blocks are simulated answers, not defaults of this skill.
    credit, **none for now**. Do not call it a transfer: the user sends TAO
    (or SN90 alpha) to their own wallet, and the wallet buys the credit.
 3. **Agents.** *Each agent you choose gets a new, separate KubeTEE agent
-   under the Strict Confidential Computing (TEE) policy: it uses only
+   under the Confidential profile (Confidential Computing, TEE): it uses only
    KubeTEE, `-tee` models and KubeTEE's tools. The agent you already use is
-   not changed.* Ask: **"Which agents do you want a KubeTEE agent for?"**
-   Offer one selectable answer per installed agent (several can be chosen):
-   Hermes Agent (profile `kubetee-tee`), Claude Code (`claude-kubetee`),
-   Codex (`codex-kubetee`), OpenCode (`opencode-kubetee`), Kimi Code
-   (`kimi-kubetee`). With one agent installed, do not ask: use it and say so.
+   not changed.* Ask: **"Which KubeTEE agents do you want?"** Offer one
+   selectable answer per agent, several can be chosen:
+   - each installed agent, as **Create**: Hermes Agent (profile
+     `kubetee-tee`), Claude Code (`claude-kubetee`), Codex
+     (`codex-kubetee`), OpenCode (`opencode-kubetee`), Kimi Code
+     (`kimi-kubetee`);
+   - each of Claude Code, Codex, OpenCode and Kimi Code that Before the form
+     printed as `not installed`, as **Install and create**: this skill
+     installs the CLI with npm, only with its KubeTEE agent; the plain
+     command it installs is left unconfigured. If Node.js or npm is missing
+     or older than that CLI needs (Before the form prints both), say so in
+     the answer's text: the user installs Node.js first (https://nodejs.org
+     or their package manager), or leaves that CLI out.
+   Always show this card, even with one agent installed. Every agent runs
+   the model of the next card; for Kimi Code say that the Kimi model on the
+   list (the id ending in `kimi-k3.1-pro-tee`, when listed) is its usual
+   choice, and offer it as a different model for that agent.
 4. **Model.** *One model for every agent you chose.* Show the lines of
    `model options` that **Model choices (all agents)** printed and ask:
    **"Which model for your KubeTEE agents?"** Offer one answer per line that
@@ -160,16 +172,14 @@ these changed."* Change one only when the user says so:
 | Effort | `medium`; if a block says the model does not support it, ask | `EFFORT=medium` |
 | Fast/small model | the same model | `FAST` empty |
 | Daily update job (no model, no credit) | on | |
-| The agent the user already uses | left as it is | `<agent>:strict` only |
-| CLIs that are not installed | not installed | |
+| The agent the user already uses | left as it is | `<agent>:strict` only (`strict` is the stored name of the Confidential profile) |
 
 On request only (the user asks, or says "change"): adding KubeTEE to the
 agent they already use (`<agent>:default`; its old settings are kept once as
-`.before-kubetee`, and the Strict policy is not applied there: its other
+`.before-kubetee`, and the Confidential profile is not applied there: its other
 providers, plugins, telemetry, memory and tools stay as they are and can
 send content outside KubeTEE; for Claude Code with a Claude subscription
-only the new command is offered), installing a missing CLI with npm with its
-KubeTEE agent (needs Node.js and npm, as Before the form prints), a
+only the new command is offered), a
 different model or effort for one agent, a cap, or no daily update job. Never
 offer the agent the user already uses on its own: it comes only with the new
 KubeTEE agent.
@@ -211,10 +221,10 @@ Then the report, per agent: what was set up (command, model, effort, key
 name and cap, MCP tools, Hub skills, daily job), its **Undo** line, and where
 the wallet's recovery phrases are (the files, never their content). For each
 agent the user already used (Default), add this notice: **"On your
-`<agent>`, the Strict Confidential Computing (TEE) policy is not applied: its
+`<agent>`, the Confidential profile (Confidential Computing, TEE) is not applied: its
 other providers, plugins, telemetry, memory and tools stay as they are and can
 send content outside KubeTEE. Use `<KubeTEE agent>` for work that needs the
-Strict policy."** For a default Hermes profile, list the privacy check's
+Confidential profile."** For a default Hermes profile, list the privacy check's
 `FINDING` lines under it as information, without asking; apply a fix only
 when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
@@ -223,7 +233,7 @@ is named after, outside the model's confidential path (web search and pages,
 public X and social posts, Hugging Face, Bittensor data), so keep
 confidential content out of tool queries; anything
 added later (a plugin, an MCP server, a provider) can send content outside
-KubeTEE. For Strict Hermes, add: the main profile's logins stay readable by
+KubeTEE. For Confidential Hermes, add: the main profile's logins stay readable by
 `kubetee-tee` under its rule (`hermes auth logout <provider>` in the default
 profile removes one from every profile).
 
