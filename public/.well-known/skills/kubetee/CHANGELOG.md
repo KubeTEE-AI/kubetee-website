@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.6 (2026-12-11)
+
+Kimi Code check: when Kimi Code has not listed the KubeTEE tools by the end of the short check call, the check asks once more and waits up to 90 seconds for them, instead of failing. It then says whether the tools were listed (and how slowly), failed with Kimi Code's reason, or did not finish.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code); Check and record (Kimi Code).
+
 ## 2.2.5 (2026-12-11)
 
 With two or more agents, the setup asks: a key for each agent, or one key for all (simpler, but spend and cap count for all together). Coding CLIs are installed at their latest release; an older installed CLI or rustup stable Rust is updated only on your yes. Existing setups keep their keys.

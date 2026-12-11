@@ -3678,9 +3678,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.5 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.5 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.5 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.6 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.6 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.6 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3709,7 +3709,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.5 codex")
+        launcher = self.block("kubetee-launcher 2.2.6 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3744,7 +3744,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.5 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.6 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4054,7 +4054,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.5 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.6 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4460,3 +4460,123 @@ class RustToolchainTest(unittest.TestCase):
         self.assertIn("follow **Rust for the verifier** in `parts/hub-skills.md`: it asks the user before it installs "
                       "or updates Rust, and never changes the pin above.", core)
         self.assertIn("rustup stable Rust is updated only on your yes", changelog_entry("2.2.5")["summary"])
+
+
+class KimiCheckWaitsForMcpTest(unittest.TestCase):
+    """2.2.6: the Kimi Code check does not depend on the model turn outlasting MCP tool discovery."""
+
+    FAKE_KIMI = r'''#!PYTHON
+import json, os, sys, time
+home = os.path.expanduser("~")
+plan = json.load(open(os.path.join(home, "kimi-plan.json")))
+waited = os.getenv("KIMI_MCP_STARTUP_WAIT_MS", "")
+with open(os.path.join(home, "kimi-calls"), "a") as f:
+    f.write("%s wait=%s\n" % (" ".join(sys.argv[1:3]), waited))
+if sys.argv[1:3] == ["provider", "list"]:
+    print("kubetee  type=openai-compatible")
+    raise SystemExit(0)
+mcp = plan["waited" if waited else "first"]
+n = len(os.listdir(home)) + int(time.time() * 1000)
+d = os.path.join(home, ".kimi-code-kubetee", "sessions", "p", "session_%d" % n, "agents", "main")
+os.makedirs(d)
+t0 = 1797025083926
+rows = [{"type": "metadata"}, {"type": "environment.set_binding", "time": t0},
+        {"type": "profile.bind", "time": t0 + 13,
+         "systemPrompt": "x\nCurrent available skills:\n- kubetee: a\n- kubetee-gateway-quickstart: b\n### Built-in\n- other: c"}]
+rows += [dict(r, serverName=r.get("serverName", "kubetee"), time=t0 + r.pop("after_ms", 400)) for r in mcp]
+rows += [{"type": "context.append_loop_event", "time": t0 + 500, "event": {"type": "tool.call", "name": "Read"}},
+         {"type": "usage.record", "time": t0 + 600, "model": "kubetee/vendor/some-model:high"}]
+with open(os.path.join(d, "wire.jsonl"), "w") as f:
+    f.write("".join(json.dumps(r) + "\n" for r in rows))
+print("\u2022 KubeTEE OK")
+'''
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        blocks = [b for b in re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL) if "KIMI_MCP_STARTUP_WAIT_MS" in b]
+        assert len(blocks) == 1
+        cls.block = blocks[0].replace("MODE=\n", "MODE=kubetee\n", 1)
+
+    def check(self, first, waited=()):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        conf, b = home / ".config" / "kubetee", home / "bin"
+        conf.mkdir(parents=True)
+        b.mkdir()
+        (b / "python3").symlink_to(sys.executable)
+        (b / "kimi-kubetee").write_text(self.FAKE_KIMI.replace("PYTHON", sys.executable))
+        (b / "kimi-kubetee").chmod(0o755)
+        (home / "kimi-plan.json").write_text(json.dumps({"first": list(first), "waited": list(waited)}))
+        (conf / "kimi-code.models").write_text("vendor/some-model\n")
+        (conf / "kubetee-record.py").write_text("import sys\nprint('recorded', *sys.argv[1:3])\n")
+        out = subprocess.run(["bash", "-c", self.block], capture_output=True, text=True,
+                             env={"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % b})
+        calls = [c for c in (home / "kimi-calls").read_text().splitlines() if c.startswith("-p ")]
+        slow = conf / "kimi-code.mcp-slow"
+        return out, calls, (slow.read_text().strip() if slow.exists() else None)
+
+    LISTED = {"type": "mcp.tools_discovered"}
+
+    def test_tools_listed_in_the_first_call_pass_at_once(self):
+        out, calls, slow = self.check([self.LISTED])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(len(calls), 1)                         # the fast path is one call, as before
+        self.assertTrue(calls[0].endswith("wait="))
+        self.assertIn("MCP servers with tools: kubetee", out.stdout)
+        self.assertIn("recorded kimi-code kubetee", out.stdout)
+        self.assertNotIn("MCP TOOLS SLOW", out.stdout)
+        self.assertIsNone(slow)
+
+    def test_tools_listed_only_after_the_wait_pass_and_are_said_to_be_slow(self):
+        out, calls, slow = self.check([], [dict(self.LISTED, after_ms=30962)])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual([c.split("wait=")[1] for c in calls], ["", "90000"])
+        self.assertIn("asking once more, waiting up to 90 seconds", out.stdout)
+        self.assertIn("MCP TOOLS SLOW: Kimi Code needed 31 seconds to list the KubeTEE tools on this computer", out.stdout)
+        self.assertIn("recorded kimi-code kubetee", out.stdout)
+        self.assertEqual(slow, "31")
+        # A later check that is fast again forgets the slow record.
+        self.assertNotIn("check failed", out.stdout + out.stderr)
+
+    def test_a_failed_server_fails_with_kimi_codes_reason(self):
+        out, calls, slow = self.check([{"type": "mcp.server_failed", "error": "Streamable HTTP error: 401 sk-abc_DEF-123"}])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(len(calls), 1)                         # a failure is a result: no second call
+        self.assertIn("check failed, nothing recorded: Kimi Code could not use the KubeTEE MCP server: "
+                      "Streamable HTTP error: 401 sk-...", out.stderr)
+        self.assertNotIn("sk-abc", out.stdout + out.stderr)
+        self.assertNotIn("recorded", out.stdout)
+        # A timeout inside the wait is Kimi Code's reason, with what to try.
+        out, calls, slow = self.check([], [{"type": "mcp.server_failed", "error": "Timed out after 90000ms"}])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(len(calls), 2)
+        self.assertIn("could not use the KubeTEE MCP server: Timed out after 90000ms. The gateway answers a direct "
+                      "tool list in a few seconds", out.stderr)
+        self.assertIn("update Node.js or Kimi Code, then run this check again", out.stderr)
+
+    def test_still_pending_after_the_wait_fails_and_says_so(self):
+        out, calls, slow = self.check([], [])
+        self.assertNotEqual(out.returncode, 0)
+        self.assertEqual(len(calls), 2)                         # one waiting call, never a loop
+        self.assertIn("Kimi Code did not finish listing the KubeTEE MCP tools in 90 seconds, and reported no failure. "
+                      "The gateway answers a direct tool list in a few seconds, so the wait is in Kimi Code on this "
+                      "computer: update Node.js or Kimi Code, then run this check again", out.stderr)
+        self.assertNotIn("recorded", out.stdout)
+        self.assertIsNone(slow)
+        # Another server's tools are not the KubeTEE server's.
+        out, calls, _ = self.check([dict(self.LISTED, serverName="other")], [dict(self.LISTED, serverName="other")])
+        self.assertIn("did not finish listing the KubeTEE MCP tools", out.stderr)
+
+    def test_the_text_says_what_the_check_does(self):
+        flat = " ".join(self.doc.split())
+        self.assertNotIn("slow gateway", self.doc)
+        for needle in ("with Kimi Code's own setting `KIMI_MCP_STARTUP_WAIT_MS=90000`, for that run only",
+                       "listed (and it says how long that took when it was slow), failed (with Kimi Code's reason), or "
+                       "not finished in 90 seconds",
+                       "If the block printed `MCP TOOLS SLOW:`, the check passed.",
+                       "so KubeTEE tools may appear some seconds after a session starts"):
+            self.assertIn(needle, flat)
+        entry = changelog_entry("2.2.6")
+        self.assertIn("Check and record (Kimi Code)", entry["apply"]["kimi-code"])
+        self.assertLessEqual(len(entry["summary"]), 300)

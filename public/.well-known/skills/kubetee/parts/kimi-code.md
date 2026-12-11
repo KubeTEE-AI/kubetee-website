@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.6 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -204,7 +204,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.5 kimi-code
+# kubetee-launcher 2.2.6 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -285,6 +285,16 @@ session must name only KubeTEE models, show the MCP tools
 (`mcp.tools_discovered`) and offer this skill and the Hub skills;
 `kimi-kubetee`'s `provider list` must show only `kubetee`.
 
+Kimi Code starts a conversation after waiting at most 2 seconds for the MCP
+tools and goes on listing them in the background. On some computers that
+list takes much longer than the short check call, which then ends with no
+result for the tools: neither listed nor failed. The block does not fail on
+that. It runs the call once more with Kimi Code's own setting
+`KIMI_MCP_STARTUP_WAIT_MS=90000`, for that run only: the session then waits
+for the tools, at most 90 seconds, before it starts. The block ends in one of
+three ways for the tools: listed (and it says how long that took when it was
+slow), failed (with Kimi Code's reason), or not finished in 90 seconds.
+
 ```bash
 MODE=
 case "$MODE" in
@@ -299,11 +309,12 @@ elif test ! -f "$HOME/.config/kubetee/kubetee-record.py"; then
 else
   D="$(mktemp -d)"
   printf 'KubeTEE OK\n' > "$D/kubetee-check.txt"
-  (cd "$D" && "$KIMI" -p "Use your Read tool on the file kubetee-check.txt and reply with exactly its content." < /dev/null > "$D/out.txt" 2> /dev/null)
-  "$KIMI" provider list < /dev/null > "$D/providers.txt" 2>&1
-  python3 - "$D" "$KH" "$MODE" <<'EOF'
+  ask() { (cd "$D" && "$@" "$KIMI" -p "Use your Read tool on the file kubetee-check.txt and reply with exactly its content." < /dev/null > "$D/out.txt" 2> /dev/null); }
+  judge() {
+  python3 - "$D" "$KH" "$MODE" "$1" <<'EOF'
 import glob, json, os, re, sys
-d, kh, mode = sys.argv[1:4]
+d, kh, mode, stage = sys.argv[1:5]
+WAIT = 90  # seconds: KIMI_MCP_STARTUP_WAIT_MS of the second call, and startupTimeoutMs in mcp.json
 reply = open(os.path.join(d, "out.txt")).read().strip()
 if not reply:
     sys.exit("check failed, nothing recorded: Kimi Code did not run or gave no answer; run "
@@ -312,12 +323,19 @@ wires = glob.glob(os.path.join(kh, "sessions", "*", "session_*", "agents", "main
 if not wires:
     sys.exit("check failed, nothing recorded: no Kimi Code session found in " + kh)
 tools, models, servers, skills = [], set(), set(), []
+start = listed = failed = None
 for line in open(max(wires, key=os.path.getmtime)):
     try:
         e = json.loads(line)
     except ValueError:
         continue
     t, ev = e.get("type"), e.get("event") or {}
+    if start is None and isinstance(e.get("time"), (int, float)):
+        start = e["time"]
+    if e.get("serverName") == "kubetee" and t == "mcp.tools_discovered" and listed is None:
+        listed = e.get("time")
+    elif e.get("serverName") == "kubetee" and t == "mcp.server_failed":
+        failed = re.sub(r"sk-[A-Za-z0-9_-]+", "sk-...", str(e.get("error") or "no reason given"))[:200]
     if t == "context.append_loop_event" and ev.get("type") == "tool.call":
         tools.append(ev.get("name"))
     elif t == "usage.record":  # the alias: kubetee/<id> or kubetee/<id>:<effort>
@@ -327,7 +345,13 @@ for line in open(max(wires, key=os.path.getmtime)):
     elif t == "profile.bind":
         listing = e.get("systemPrompt", "").split("Current available skills:")[-1]
         skills = re.findall(r"(?m)^- ([a-z0-9][a-z0-9-]*):", listing.split("### Built-in")[0])
+if stage == "first" and "kubetee" not in servers and failed is None:
+    sys.exit(75)  # the session ended before Kimi Code had a result for the MCP tools: ask once more, waiting
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+took = round((listed - start) / 1000) if isinstance(listed, (int, float)) and start is not None else None
+slow = os.path.join(conf, "kimi-code.mcp-slow")
+if os.path.lexists(slow):
+    os.remove(slow)
 ids = set(open(os.path.join(conf, "kimi-code.models")).read().split())
 providers = re.findall(r"(?m)^(\S+)\s+type=", open(os.path.join(d, "providers.txt")).read())
 reply = reply.splitlines()[-1].lstrip("\u2022 ").strip()  # print mode starts the answer with a bullet
@@ -339,8 +363,21 @@ if "Read" not in tools or not reply.endswith("KubeTEE OK"):
     problems.append("the Read tool or the reply KubeTEE OK is missing")
 if not models or not models <= ids:
     problems.append("a model that is not a KubeTEE model answered")
-if "kubetee" not in servers:
-    problems.append("the KubeTEE MCP server listed no tools (a slow gateway: run the check again)")
+advice = ("The gateway answers a direct tool list in a few seconds, so the wait is in Kimi Code on this computer: "
+          "update Node.js or Kimi Code, then run this check again")
+if "kubetee" in servers:
+    if stage == "waited":  # listed only in the call that waited: slow here
+        fd = os.open(slow, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write("%s\n" % (took if took is not None else ""))
+        print("MCP TOOLS SLOW: Kimi Code needed %s to list the KubeTEE tools on this computer. In a new session "
+              "the tools may appear only after that time" % ("%d seconds" % took if took is not None else "a long time"))
+elif failed is not None:
+    problems.append("Kimi Code could not use the KubeTEE MCP server: " + failed
+                    + ((". " + advice) if "imed out" in failed else ""))
+else:
+    problems.append("Kimi Code did not finish listing the KubeTEE MCP tools in %d seconds, and reported no "
+                    "failure. %s" % (WAIT, advice))
 if mode == "kubetee" and servers - {"kubetee"}:
     problems.append("another MCP server is on in kimi-kubetee")
 if "kubetee" not in skills or len(skills) < 2:
@@ -359,12 +396,25 @@ if problems:
     note += "".join(". " + l for l in lines[1:2] if l.startswith("NODE WARNING:"))
     sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
-  ok=$?
+  }
+  "$KIMI" provider list < /dev/null > "$D/providers.txt" 2>&1
+  ask env
+  judge first; ok=$?
+  if test "$ok" -eq 75; then
+    echo "Kimi Code has no result for the KubeTEE MCP tools yet: asking once more, waiting up to 90 seconds for them"
+    ask env KIMI_MCP_STARTUP_WAIT_MS=90000
+    judge waited; ok=$?
+  fi
   for f in kubetee-check.txt out.txt providers.txt; do rm -f "$D/$f"; done
   rmdir "$D" 2> /dev/null
   test "$ok" -eq 0 && python3 "$HOME/.config/kubetee/kubetee-record.py" kimi-code "$MODE" "$KH/skills"
 fi
 ```
+
+If the block printed `MCP TOOLS SLOW:`, the check passed. Tell the user that
+line in one sentence: Kimi Code's first tool list is slow on this computer,
+so KubeTEE tools may appear some seconds after a session starts. The time is
+kept in `~/.config/kubetee/kimi-code.mcp-slow`.
 
 Tell the user, for `kimi-kubetee`:
 
