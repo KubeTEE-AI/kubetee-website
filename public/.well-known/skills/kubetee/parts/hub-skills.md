@@ -1,6 +1,6 @@
 # KubeTEE onboarding: the Hub sync script
 
-Part of the KubeTEE onboarding skill, version 2.0.8 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.1.0 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
