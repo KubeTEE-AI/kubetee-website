@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.5 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.6 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -156,6 +156,17 @@ blocks are simulated answers, not defaults of this skill.
   wallet: **"Pay with TAO, or by burning SN90 alpha stake on validator
   `<validator hotkey>`?"** (the stake is destroyed, not moved; a small TAO
   network fee still applies). Without SN90 stake the payment is TAO.
+- **Hermes profiles**, only when Hermes Agent was chosen. *The new
+  `kubetee-tee` profile works under the Confidential profile. KubeTEE (its
+  models, MCP tools and skills) can also be added to the Hermes profiles you
+  already have; the Confidential profile is not applied there: their other
+  providers, plugins, memory and tools stay as they are and can send content
+  outside KubeTEE.* Ask: **"Set up KubeTEE in the new `kubetee-tee` profile
+  only, or in all your Hermes profiles, `default` included?"** Offer:
+  **`kubetee-tee` only**; **`kubetee-tee` and all my profiles**; and, when
+  `hermes profile list` shows more than one, **`kubetee-tee` and the
+  profiles I pick**. For each existing profile chosen, run the Hermes parts
+  once more with `MODE=default` and `PROFILE` set to it, MCP tools included.
 - **A file of the user's in the way**, for each launcher Before the form
   printed as `not written by this skill`: **"`~/.local/bin/<name>` is yours:
   keep it once as `<name>.before-kubetee` and replace it, or skip that
@@ -172,10 +183,10 @@ these changed."* Change one only when the user says so:
 | Effort | `medium`; if a block says the model does not support it, ask | `EFFORT=medium` |
 | Fast/small model | the same model | `FAST` empty |
 | Daily update job (no model, no credit) | on | |
-| The agent the user already uses | left as it is | `<agent>:strict` only (`strict` is the stored name of the Confidential profile) |
+| The coding CLI the user already uses (plain `claude`, `codex`, `opencode`, `kimi`) | left as it is | `<agent>:strict` only (`strict` is the stored name of the Confidential profile) |
 
 On request only (the user asks, or says "change"): adding KubeTEE to the
-agent they already use (`<agent>:default`; its old settings are kept once as
+coding CLI they already use (`<agent>:default`; its old settings are kept once as
 `.before-kubetee`, and the Confidential profile is not applied there: its other
 providers, plugins, telemetry, memory and tools stay as they are and can
 send content outside KubeTEE; for Claude Code with a Claude subscription

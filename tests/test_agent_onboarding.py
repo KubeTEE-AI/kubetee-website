@@ -2760,6 +2760,7 @@ class SimpleFlowTest(unittest.TestCase):
         "Pay with TAO, or by burning SN90 alpha stake on validator\n  `<validator hotkey>`?",
         "keep it once as `<name>.before-kubetee` and replace it, or skip that\n  agent?",
         "Tell me if you want any of\nthese changed.",
+        "Set up KubeTEE in the new `kubetee-tee` profile\n  only, or in all your Hermes profiles, `default` included?",
     )
 
     @classmethod
