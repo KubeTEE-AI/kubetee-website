@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.2 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.3 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -194,10 +194,15 @@ blocks are simulated answers, not defaults of this skill.
    different model for that agent.
 4. **Model.** *One model for every agent you chose.* Show the lines of
    `model options` that **Model choices (all agents)** printed and ask:
-   **"Which model for your KubeTEE agents?"** Offer one answer per line that
-   ends in `-tee`, each with its context size and its price in USD per 1M
-   tokens (in / out) exactly as printed. Never ask for a model as an open
-   question, and never leave the prices out.
+   **"Which model for your KubeTEE agents?"** The answers the user selects
+   are the model ids themselves: one answer per line that ends in `-tee`,
+   named by its exact id, with its context size and its price in USD per 1M
+   tokens (in / out) exactly as printed. Never put the list in the question's
+   text and ask the user to type or name one. If your card takes fewer
+   answers than there are lines, go through the lines in the printed order
+   over more than one card: the last answer of a card is **More models**,
+   which opens the next card (this counts as the same question). Never ask
+   for a model as an open question, and never leave the prices out.
 
 **Asked only when it applies** (one extra card each, never otherwise):
 
