@@ -348,7 +348,14 @@ if "kubetee" not in skills or len(skills) < 2:
 if mode == "kubetee" and providers != ["kubetee"]:
     problems.append("kimi-kubetee has providers other than kubetee: " + " ".join(providers))
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/kimi-code.cli-version")) as f:
+            seen, tested = f.read().split()[:2]
+    except (OSError, ValueError):
+        seen = tested = ""
+    note = "" if seen == tested else (" (this is Kimi Code " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   ok=$?
   for f in kubetee-check.txt out.txt providers.txt; do rm -f "$D/$f"; done

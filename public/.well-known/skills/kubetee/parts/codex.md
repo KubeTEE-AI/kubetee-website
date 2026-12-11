@@ -503,7 +503,14 @@ if mode == "kubetee" and any(n != "kubetee" and t for n, t in servers.items()):
 if not hub or any("- %s: " % n not in prompt for n in ["kubetee"] + hub):
     problems.append("this skill or the Hub skills are not listed: run KubeTEE skills (coding CLIs)")
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/codex.cli-version")) as f:
+            seen, tested = f.read().split()[:2]
+    except (OSError, ValueError):
+        seen = tested = ""
+    note = "" if seen == tested else (" (this is Codex " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
 fi
 ```

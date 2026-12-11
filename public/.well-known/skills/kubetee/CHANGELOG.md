@@ -4,7 +4,7 @@ Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
 ## 2.2.5 (2026-12-11)
 
-With two or more agents, the setup now asks: a separate key for each agent, or one key for all. A shared key is simpler, but spend and any cap count for all agents together. Existing setups keep their keys. It also offers to update a rustup stable Rust that is behind, and asks first.
+With two or more agents, the setup asks: a key for each agent, or one key for all (simpler, but spend and cap count for all together). Coding CLIs are installed at their latest release; an older installed CLI or rustup stable Rust is updated only on your yes. Existing setups keep their keys.
 
 - Run again for claude-code: claude-kubetee launcher (Claude Code).
 - Run again for codex: codex-kubetee launcher (Codex).

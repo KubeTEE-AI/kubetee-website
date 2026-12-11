@@ -432,7 +432,14 @@ others = sorted(n for n in mcp if n != "kubetee")
 if others:
     print("other MCP servers in this session:", " ".join(others))
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/claude-code.cli-version")) as f:
+            seen, tested = f.read().split()[:2]
+    except (OSError, ValueError):
+        seen = tested = ""
+    note = "" if seen == tested else (" (this is Claude Code " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   rc=$?
   rm -f "$D/kubetee-check.txt" "$D/mcp.txt" "$D/out.jsonl"; rmdir "$D" 2> /dev/null

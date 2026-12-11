@@ -2913,44 +2913,77 @@ class SimpleFlowTest(unittest.TestCase):
         prose = re.sub(r"```.*?```", "", self.doc, flags=re.DOTALL)
         self.assertNotRegex(prose, r"(?i)\brelaxed\b")
 
-    def install_cli(self, cli, node="v22.22.3", npm_fails=False, on_path=True, have_npm=True, binary=None):
-        """Run Install a missing CLI with fake node and npm: npm 'installs' by writing the command."""
+    PACKAGES = {"claude-code": ("claude", "@anthropic-ai/claude-code"), "codex": ("codex", "@openai/codex"),
+                "opencode": ("opencode", "opencode-ai"), "kimi-code": ("kimi", "@moonshot-ai/kimi-code")}
+
+    def install_cli(self, cli, node="v22.22.3", npm_fails=False, on_path=True, have_npm=True, binary=None,
+                    latest="1.2.3", engines="", installed=None, with_npm=True, update=""):
+        """Run Install a missing CLI with fake node and npm: npm 'installs' by writing the command.
+        installed: the version of a CLI already there (with_npm: npm ls knows it)."""
         home = self.home()
         bin_dir, prefix = home / "bin", home / "npm-global"
         bin_dir.mkdir()
         (prefix / "bin").mkdir(parents=True)
-        cmd = {"claude-code": "claude", "codex": "codex", "opencode": "opencode", "kimi-code": "kimi"}.get(cli, "x")
+        cmd, name = self.PACKAGES.get(cli, ("x", "x"))
         (bin_dir / "node").write_text("#!/bin/sh\necho %s\n" % node)
         target = (bin_dir if on_path else prefix / "bin") / cmd
+        if installed:
+            target.write_text("#!/bin/sh\necho %s\n" % installed)
+        listed = json.dumps({"dependencies": {name: {"version": installed}}} if installed and with_npm else {})
         if have_npm:
             (bin_dir / "npm").write_text(
                 "#!/bin/sh\necho \"$@\" >> %s/npm-calls\n"
-                "case \"$1\" in prefix) echo %s;; install) %s;; esac\n"
-                % (home, prefix, "exit 1" if npm_fails else
-                   "printf '%s' > %s; chmod +x %s" % (binary or "#!/bin/sh\\necho 1.2.3\\n", target, target)))
+                "case \"$1\" in prefix) echo %s;; ls) echo '%s';;\n"
+                " view) case \"$3\" in dist-tags.latest) echo '%s';; engines.node) echo '%s';; esac;;\n"
+                " install) %s;; esac\n"
+                % (home, prefix, listed, latest, engines, "exit 1" if npm_fails else
+                   "printf '%s' > %s; chmod +x %s" % (binary or "#!/bin/sh\\necho %s\\n" % latest, target, target)))
         for f in bin_dir.iterdir():
             f.chmod(0o755)
-        script = heredoc(self.doc, 'python3 - "$CLI" <<\'EOF\'')
+        script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
         env = {"HOME": str(home), "PATH": "%s:/usr/bin:/bin" % bin_dir}
-        result = subprocess.run([sys.executable, "-I", "-c", script, cli], capture_output=True, text=True, env=env)
+        result = subprocess.run([sys.executable, "-I", "-c", script, cli, update], capture_output=True, text=True, env=env)
         calls = (home / "npm-calls").read_text() if (home / "npm-calls").exists() else ""
+        result.home, result.target = home, target
         return result, calls
 
-    def test_a_missing_cli_is_installed_with_npm_at_the_tested_version(self):
-        for cli, pkg in (("claude-code", "@anthropic-ai/claude-code@2.1.332"), ("codex", "@openai/codex@0.177.1"),
-                         ("opencode", "opencode-ai@1.19.6"), ("kimi-code", "@moonshot-ai/kimi-code@2.9.0")):
+    def test_a_missing_cli_is_installed_with_npm_at_the_latest_release(self):
+        script = heredoc(self.doc, 'python3 - "$CLI" "$UPDATE" <<\'EOF\'')
+        for cli, (cmd, name) in self.PACKAGES.items():
             with self.subTest(cli=cli):
                 result, calls = self.install_cli(cli)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                self.assertIn("install --global --no-fund --no-audit --allow-scripts=%s %s" % (pkg.rsplit("@", 1)[0], pkg),
+                # The package is named without a version: npm takes the release its latest tag names.
+                self.assertIn("install --global --no-fund --no-audit --tag=latest --allow-scripts=%s %s\n" % (name, name),
                               calls)
-                self.assertIn("installed %s:" % pkg, result.stdout)
+                self.assertNotRegex(calls, re.escape(name) + r"@\d")
+                self.assertNotIn(name + "@", script.replace(name + '@latest", "engines.node"', ""))
+                self.assertIn("installed %s:" % name, result.stdout)
                 self.assertIn("(1.2.3)", result.stdout)
-                self.assertIn(pkg.rsplit("@", 1)[1], self.doc.split("tested_with:", 1)[1].split("\n", 1)[0])
-        with self.subTest(case="kimi needs Node.js 22.19"):
+                self.assertIn("this skill was tested with %s " % cmd, result.stdout)
+                tested = (result.home / ".config" / "kubetee" / (cli + ".cli-version")).read_text().split()
+                self.assertEqual(tested[0], "1.2.3")
+                self.assertIn(" %s" % tested[1], self.doc.split("tested_with:", 1)[1].split("\n", 1)[0])
+        for word in ("canary", "@next", "@beta", "--tag=next"):
+            self.assertNotIn(word, script)
+        with self.subTest(case="a pre-release is never taken as the latest"):
+            result, calls = self.install_cli("codex", latest="1.3.0-beta.1")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("npm did not return the latest release", result.stderr)
+            self.assertNotIn("install", calls)
+        with self.subTest(case="the release names the Node.js it needs"):
+            result, calls = self.install_cli("kimi-code", node="v22.22.3", engines=">=24.15.0")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("Node.js v22.22.3 is too old for kimi 1.2.3: Node.js 24.15 or newer with npm is needed", result.stderr)
+            self.assertNotIn("install", calls)
+            result, calls = self.install_cli("kimi-code", node="v24.15.0", engines=">=24.15.0")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            result, _ = self.install_cli("codex", node="v16.20.0", engines=">=16")
+            self.assertEqual(result.returncode, 0, result.stderr)
+        with self.subTest(case="no engines: the table's Node.js"):
             result, calls = self.install_cli("kimi-code", node="v22.18.0")
             self.assertNotEqual(result.returncode, 0)
-            self.assertIn("Node.js v22.18.0 is too old for kimi: Node.js 22.19 or newer with npm is needed", result.stderr)
+            self.assertIn("Node.js v22.18.0 is too old for kimi 1.2.3: Node.js 22.19 or newer with npm is needed", result.stderr)
             self.assertNotIn("install", calls)
         with self.subTest(case="no npm"):
             result, _ = self.install_cli("codex", have_npm=False)
@@ -2973,6 +3006,70 @@ class SimpleFlowTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
         form = " ".join(self.doc.split("### Pause 1: the form", 1)[1].split("### Pause 2", 1)[0].split())
         self.assertIn("as **Install and create**: this skill installs the CLI with npm, only with its KubeTEE agent", form)
+        text = " ".join(self.doc.split("#### Install a missing CLI (coding CLIs)", 1)[1].split("```bash", 1)[0].split())
+        for needle in ("at its latest release (npm's `latest` tag: never a beta, canary or `next` release)",
+                       "No version is pinned: the versions in `tested_with`, at the top of `SKILL.md`, are the ones "
+                       "this skill was tested with",
+                       "is never updated without a yes, and never replaced by an older release",
+                       "ask the user once with a question card. Say first",
+                       "Answers: **Update it**; **Keep the installed version**.",
+                       "On a yes run the block again with `UPDATE=yes`; on a no go on"):
+            self.assertIn(needle, text)
+        after = " ".join(self.doc.split("#### Install a missing CLI (coding CLIs)", 1)[1].split("#### Key, model", 1)[0].split())
+        self.assertIn("The daily update job never installs or updates a CLI.", after)
+        for b in self.blocks:
+            if "kubetee-cli-update" in b or "kubetee-update.sh" in b:
+                self.assertNotIn("npm install", b)
+
+    def test_an_installed_cli_that_is_behind_is_updated_only_on_a_yes_and_never_downgraded(self):
+        # Behind: the question, and nothing installed. A no is simply not running it again.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="1.2.3")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("UPDATE AVAILABLE: codex 1.0.0 is installed and the latest release is 1.2.3. Ask the user; "
+                      "a no keeps 1.0.0", result.stdout)
+        self.assertNotIn("install ", calls)
+        self.assertIn("echo 1.0.0", result.target.read_text())
+        self.assertEqual((result.home / ".config" / "kubetee" / "codex.cli-version").read_text().split()[0], "1.0.0")
+        # The yes.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="1.2.3", update="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--tag=latest --allow-scripts=@openai/codex @openai/codex\n", calls)
+        self.assertIn("installed @openai/codex:", result.stdout)
+        self.assertIn("echo 1.2.3", result.target.read_text())
+        # Current, or newer than the latest tag: nothing, with or without a yes. Never a downgrade.
+        for have in ("1.2.3", "1.10.0", "2.0.0"):
+            for update in ("", "yes"):
+                with self.subTest(have=have, update=update):
+                    result, calls = self.install_cli("codex", installed=have, latest="1.2.3", update=update)
+                    self.assertEqual(result.returncode, 0, result.stderr)
+                    self.assertIn("codex %s is already installed" % have, result.stdout)
+                    self.assertIn("The latest release is 1.2.3: nothing to do", result.stdout)
+                    self.assertNotIn("UPDATE AVAILABLE", result.stdout)
+                    self.assertNotIn("install ", calls)
+                    self.assertIn("echo %s" % have, result.target.read_text())
+        # Not installed with npm: left to its own updater, even on a yes.
+        result, calls = self.install_cli("claude-code", installed="1.0.0", with_npm=False, update="yes")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("so this skill does not update it. The latest release is 1.2.3", result.stdout)
+        self.assertNotIn("install ", calls)
+        # The latest release cannot be read: nothing compared, nothing changed.
+        result, calls = self.install_cli("codex", installed="1.0.0", latest="", update="yes")
+        self.assertIn("nothing was compared or changed", result.stdout)
+        self.assertNotIn("install ", calls)
+        # No npm at all: an installed CLI is still reported, and nothing fails.
+        result, _ = self.install_cli("codex", installed="1.0.0", have_npm=False)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("not with npm", result.stdout)
+        bad, _ = self.install_cli("codex", update="maybe")
+        self.assertIn("UPDATE must be empty or yes", bad.stderr)
+
+    def test_a_failed_check_names_the_installed_and_the_tested_version(self):
+        for cli, label in (("claude-code", "Claude Code"), ("codex", "Codex"), ("opencode", "OpenCode"),
+                           ("kimi-code", "Kimi Code")):
+            hits = [b for b in self.blocks if '"~/.config/kubetee/%s.cli-version"' % cli in b]
+            self.assertEqual(len(hits), 1, cli)
+            self.assertIn('" (this is %s " + seen + "; this skill was tested with " + tested' % label, hits[0])
+            self.assertIn('"check failed, nothing recorded: " + "; ".join(problems) + note)', hits[0])
 
     def test_the_first_lines_say_to_download_the_exact_file(self):
         head = self.doc.split("# KubeTEE onboarding\n", 1)[1][:700]
@@ -4137,6 +4234,8 @@ class KeyChoiceTest(unittest.TestCase):
         self.assertIn("not a key another agent still holds", self.flat.split("**Undo (Hermes).**", 1)[1][:200])
         entry = changelog_entry("2.2.5")
         self.assertIn("one key for all", entry["summary"])
+        self.assertIn("installed at their latest release", entry["summary"])
+        self.assertLessEqual(len(entry["summary"]), 300)
 
     def test_a_shared_key_is_created_once_and_every_agent_points_at_it(self):
         self.mint("shared")
@@ -4339,4 +4438,4 @@ class RustToolchainTest(unittest.TestCase):
         core = " ".join((ROOT / "SKILL.md").read_text().split())
         self.assertIn("follow **Rust for the verifier** in `parts/hub-skills.md`: it asks the user before it installs "
                       "or updates Rust, and never changes the pin above.", core)
-        self.assertIn("update a rustup stable Rust that is behind", changelog_entry("2.2.5")["summary"])
+        self.assertIn("rustup stable Rust is updated only on your yes", changelog_entry("2.2.5")["summary"])

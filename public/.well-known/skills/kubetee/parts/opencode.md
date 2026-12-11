@@ -411,7 +411,14 @@ if not mcp or "\u2713" not in mcp[0]:
 if "kubetee" not in skills or len(skills) < 2:
     problems.append("this skill or the Hub skills are missing: run KubeTEE skills (coding CLIs)")
 if problems:
-    sys.exit("check failed, nothing recorded: " + "; ".join(problems))
+    try:  # written by Install a missing CLI: the installed version, and the one this skill was tested with
+        with open(os.path.expanduser("~/.config/kubetee/opencode.cli-version")) as f:
+            seen, tested = f.read().split()[:2]
+    except (OSError, ValueError):
+        seen = tested = ""
+    note = "" if seen == tested else (" (this is OpenCode " + seen + "; this skill was tested with " + tested
+                                      + ": report both versions)")
+    sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   ok=$?
   for f in kubetee-check.txt out.json models.txt mcp.txt skills.json; do rm -f "$D/$f"; done

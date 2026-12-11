@@ -177,7 +177,7 @@ agent asks to read `~/.config/kubetee`, allow it.
 ### Coding CLIs: key, model and skills
 
 The shared order for each coding CLI: **Install a missing CLI (coding CLIs)**
-(only for a CLI the user chose to install), **Agent key (all agents)** with the CLI's
+(it installs a missing CLI, and says when an installed one is behind), **Agent key (all agents)** with the CLI's
 name as key name,
 **Key, model and effort (coding CLIs)**, the CLI's setup part, the Hub sync
 script (if not saved yet), **KubeTEE skills (coding CLIs)**, **KubeTEE
@@ -195,46 +195,112 @@ call replied `KubeTEE OK` and every condition holds.
 
 #### Install a missing CLI (coding CLIs)
 
-Only for a CLI Before the form printed as `not installed` and the user chose
-to install. It installs the version this skill was tested with from the npm
-registry into npm's global directory, as the user (never as root), and checks
-that the command is on `PATH`. The plain command it installs is not set up
-for KubeTEE and has no login; the user runs the `*-kubetee` command. Set `CLI`:
+Run it for every coding CLI the user chose, with `UPDATE` empty. It installs
+a missing CLI from the npm registry at its latest release (npm's `latest`
+tag: never a beta, canary or `next` release) into npm's global directory, as
+the user (never as root), and checks that the command is on `PATH`. No
+version is pinned: the versions in `tested_with`, at the top of `SKILL.md`,
+are the ones this skill was tested with, and a check that fails on another
+version names both. The plain command it installs is not set up for KubeTEE
+and has no login; the user runs the `*-kubetee` command.
+
+A CLI that is already installed is never updated without a yes, and never
+replaced by an older release. When the block prints `UPDATE AVAILABLE:`, ask the
+user once with a question card. Say first, with the two versions from that
+line: *"`<CLI>` `<installed>` is installed and the latest release is
+`<latest>`. Updating it replaces the installed CLI with the latest release;
+your settings stay."* Answers: **Update it**; **Keep the installed version**.
+On a yes run the block again with `UPDATE=yes`; on a no go on, and say in the
+report which version is used. A CLI that is not in npm's global directory
+(installed another way) is left to its own updater: the block says so. Set `CLI`:
 
 ```bash
 CLI=
-python3 - "$CLI" <<'EOF'
-import os, re, shutil, subprocess, sys
-cli = sys.argv[1]
-# command, npm package at the tested version, oldest Node.js it runs on
-PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code@2.1.332", (22, 0)),
-       "codex": ("codex", "@openai/codex@0.177.1", (18, 0)),
-       "opencode": ("opencode", "opencode-ai@1.19.6", (18, 0)),
-       "kimi-code": ("kimi", "@moonshot-ai/kimi-code@2.9.0", (22, 19))}
+UPDATE=
+python3 - "$CLI" "$UPDATE" <<'EOF'
+import json, os, re, shutil, subprocess, sys
+cli, update = sys.argv[1], sys.argv[2]
+# command, npm package, the version this skill was tested with, oldest Node.js when the package names none
+PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code", "2.1.332", (22, 0)),
+       "codex": ("codex", "@openai/codex", "0.177.1", (18, 0)),
+       "opencode": ("opencode", "opencode-ai", "1.19.6", (18, 0)),
+       "kimi-code": ("kimi", "@moonshot-ai/kimi-code", "2.9.0", (22, 19))}
 if cli not in PKG:
     sys.exit("set CLI to claude-code, codex, opencode or kimi-code")
-cmd, pkg, need = PKG[cli]
-if shutil.which(cmd):
-    print("%s is already installed: %s" % (cmd, shutil.which(cmd)))
-    raise SystemExit(0)
-npm, node = shutil.which("npm"), shutil.which("node")
-want = "Node.js %d.%d or newer with npm" % need
+if update not in ("", "yes"):
+    sys.exit("UPDATE must be empty or yes")
+cmd, name, tested, need = PKG[cli]
+def num(v):
+    m = re.search(r"(\d+)\.(\d+)\.(\d+)", v or "")
+    return tuple(int(x) for x in m.groups()) if m else None
+def out(args):
+    try:
+        return subprocess.run(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                              text=True, timeout=120).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        return ""
+def record(version):
+    """The installed version and the tested one, for the message of a check that fails."""
+    conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
+    path = os.path.join(conf, cli + ".cli-version")
+    os.makedirs(conf, mode=0o700, exist_ok=True)
+    if os.path.lexists(path):
+        os.remove(path)
+    if version:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write("%s %s\n" % (version, tested))
+found, npm, node = shutil.which(cmd), shutil.which("npm"), shutil.which("node")
+latest = out([npm, "view", name, "dist-tags.latest"]) if npm else ""
+if not re.fullmatch(r"\d+\.\d+\.\d+", latest):     # a pre-release is never taken as the latest
+    latest = ""
+if found:
+    try:
+        have = json.loads(out([npm, "ls", "--global", "--depth=0", "--json", name]))["dependencies"][name]["version"]
+    except (ValueError, KeyError, TypeError):
+        have = ""
+    record(have)
+    if not have:
+        print("%s is already installed: %s, not with npm (or not in this npm's global directory), so this skill "
+              "does not update it%s"
+              % (cmd, found, ". The latest release is %s: the user can update it with its own updater" % latest
+                 if latest else ""))
+        raise SystemExit(0)
+    if not latest:
+        print("%s %s is already installed: %s. The latest release could not be read from npm, so nothing was "
+              "compared or changed" % (cmd, have, found))
+        raise SystemExit(0)
+    if num(have) is None or num(have) >= num(latest):   # never a downgrade
+        print("%s %s is already installed: %s. The latest release is %s: nothing to do" % (cmd, have, found, latest))
+        raise SystemExit(0)
+    if update != "yes":
+        print("UPDATE AVAILABLE: %s %s is installed and the latest release is %s. Ask the user; a no keeps %s"
+              % (cmd, have, latest, have))
+        raise SystemExit(0)
 if not npm or not node:
-    sys.exit("%s is needed to install %s: install it from https://nodejs.org or the system's package manager, "
-             "then run this block again" % (want, cmd))
-out = subprocess.run([node, "--version"], stdout=subprocess.PIPE, text=True).stdout.strip()
-m = re.match(r"v(\d+)\.(\d+)", out)
+    sys.exit("Node.js %d.%d or newer with npm is needed to install %s: install it from https://nodejs.org or the "
+             "system's package manager, then run this block again" % (need + (cmd,)))
+if not latest:
+    sys.exit("npm did not return the latest release of %s (see npm view %s dist-tags.latest): nothing installed"
+             % (name, name))
+# The Node.js this release needs, from the package itself; the table above only when it names none.
+m = re.match(r">=\s*(\d+)(?:\.(\d+))?", out([npm, "view", name + "@latest", "engines.node"]))
+if m:
+    need = (int(m.group(1)), int(m.group(2) or 0))
+want = "Node.js %d.%d or newer with npm" % need
+ver = out([node, "--version"])
+m = re.match(r"v(\d+)\.(\d+)", ver)
 if not m or (int(m.group(1)), int(m.group(2))) < need:
-    sys.exit("Node.js %s is too old for %s: %s is needed" % (out or "?", cmd, want))
-# npm 12 and later run a package's install script (which fetches the native binary of Claude Code
-# and OpenCode) only when allowed; older npm ignores the option.
-name = pkg.rsplit("@", 1)[0]
-r = subprocess.run([npm, "install", "--global", "--no-fund", "--no-audit", "--allow-scripts=" + name, pkg],
-                   stdin=subprocess.DEVNULL)
+    sys.exit("Node.js %s is too old for %s %s: %s is needed" % (ver or "?", cmd, latest, want))
+# No version in the package name: npm installs the release its latest tag names. npm 12 and later run a
+# package's install script (which fetches the native binary of Claude Code and OpenCode) only when allowed;
+# older npm ignores the option.
+r = subprocess.run([npm, "install", "--global", "--no-fund", "--no-audit", "--tag=latest",
+                    "--allow-scripts=" + name, name], stdin=subprocess.DEVNULL)
 if r.returncode:
     sys.exit("npm could not install %s (see its error above). If it says EACCES, npm's global directory "
-             "belongs to another user: tell the user; never run npm as root" % pkg)
-prefix = subprocess.run([npm, "prefix", "--global"], stdout=subprocess.PIPE, text=True).stdout.strip()
+             "belongs to another user: tell the user; never run npm as root" % name)
+prefix = out([npm, "prefix", "--global"])
 found = shutil.which(cmd)
 if not found:
     sys.exit("%s was installed in %s, which is not on PATH: ask the user to add that directory to PATH, "
@@ -247,14 +313,18 @@ except (OSError, subprocess.TimeoutExpired) as e:
              "and run npm uninstall --global %s" % (found, e, name))
 if not ver:
     sys.exit("%s was installed but prints no version: tell the user" % found)
-print("installed %s: %s (%s)" % (pkg, found, ver[0] if ver else "version unreadable"))
+got = ".".join(str(x) for x in num(ver[0])) if num(ver[0]) else ""
+record(got)
+print("installed %s: %s (%s)" % (name, found, ver[0]))
+if got and got != tested:
+    print("this skill was tested with %s %s: if a check fails, report both versions" % (cmd, tested))
 EOF
 ```
 
-It must end with `installed <package>: <path> (<version>)` or `already
-installed`. **Undo:** `npm uninstall --global <package without the version>`
-(for example `npm uninstall --global @openai/codex`), after the CLI's own
-Undo.
+It must end with `installed <package>: <path> (<version>)`, `already
+installed`, or `UPDATE AVAILABLE:`. The daily update job never installs or
+updates a CLI. **Undo:** `npm uninstall --global <package>` (for example
+`npm uninstall --global @openai/codex`), after the CLI's own Undo.
 
 #### Key, model and effort (coding CLIs)
 
