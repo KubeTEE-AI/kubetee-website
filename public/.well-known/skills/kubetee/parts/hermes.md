@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.0.7 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.8 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -220,6 +220,34 @@ or another named profile, which keeps its other providers, tools and MCP
 servers; the Confidential profile is not applied there, and the report lists the
 privacy findings as information. The same parts update an existing setup in place.
 
+#### Install Hermes Agent (only when it is missing)
+
+Only when Before the form printed `Hermes Agent: not installed` and the user
+chose to install it. This runs Nous Research's official source installer as
+the user (never as root) on macOS, Linux or WSL2. It needs Git, curl and tar,
+installs the latest stable release into `~/.hermes/hermes-agent` with a
+`~/.local/bin/hermes` command, and asks nothing (`--non-interactive`: no
+setup wizard, no login, no gateway). On Windows without WSL2, tell the user
+to install Hermes from https://hermes-agent.nousresearch.com and run the
+onboarding again:
+
+```bash
+if command -v hermes >/dev/null; then
+  echo "hermes is already installed: $(command -v hermes)"
+elif test "$(id -u)" = 0; then
+  echo "do not install Hermes as root: run this as the user"; false
+else
+  curl --proto '=https' --tlsv1.2 -fsSL https://hermes-agent.nousresearch.com/install.sh | bash -s -- --non-interactive &&
+  export PATH="$HOME/.local/bin:$PATH" && hash -r && hermes --version | head -n 1
+fi
+```
+
+It must end with a `Hermes Agent v<version>` line or `already installed`. If
+`hermes` is still not found, `~/.local/bin` is not on `PATH`: ask the user
+whether to add it to their shell file, and add it only on a yes. A fresh
+install has no model in its default profile; this skill leaves that profile
+alone and sets up only `kubetee-tee`, unless the user chose all profiles.
+
 Most steps are the same for every Hermes version. Where they differ, a line
 starts with `Hermes 1.0.0 and later:` or `Before Hermes 1.0.0:`; follow only
 the one that matches. First read the version into `HERMES_VERSION` (the
@@ -237,7 +265,8 @@ esac
 If it cannot read the version, show the user the first line of `hermes
 --version` and stop.
 
-Do the parts in this order, without asking: profile, key, provider,
+Do the parts in this order, without asking: install (only when Hermes is
+missing and the user chose it, before reading the version), profile, key, provider,
 confidential settings (strict only), MCP tools, Hub sync script, KubeTEE
 skills, this skill, privacy check, daily update (if the user said yes) and
 record. For Default, the form's answer is the user's confirmation to change
@@ -1018,7 +1047,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.0.7"
+VERSION = "2.0.8"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:

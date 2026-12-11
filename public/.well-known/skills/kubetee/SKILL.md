@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.0.7
+version: 2.0.8
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -288,7 +288,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.0.7"
+THIS_COPY = "2.0.8"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -321,7 +321,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.0.7"
+THIS_COPY = "2.0.8"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -494,8 +494,9 @@ in the order. Report anything that needs a decision in Pause 3.
 
 In the blocks, the KubeTEE agent is `MODE=kubetee` and the agent the user
 already uses is `MODE=default`. A coding CLI that is not installed is
-installed with **Install a missing CLI (coding CLIs)**, then gets only its
-KubeTEE agent.
+installed with **Install a missing CLI (coding CLIs)**, and a missing Hermes
+Agent with **Install Hermes Agent** in `parts/hermes.md`; each then gets only
+its KubeTEE agent.
 
 #### Agent key (all agents)
 
