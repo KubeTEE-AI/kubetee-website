@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.3 (2026-12-11)
+
+The sentence to give an agent is now: Use https://kubetee.ai/SKILL.md and follow it. The model question offers each model as an answer to select, never as a list inside the question. No setup changes.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.2 (2026-12-11)
 
 The sentence to give an agent is now: Install https://kubetee.ai/SKILL.md and follow it. The skill's first lines say more plainly that a copy from a web tool is shortened and must not be followed. No setup changes.

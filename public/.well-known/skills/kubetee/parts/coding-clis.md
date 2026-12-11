@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.2 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.3 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -470,7 +470,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.2"
+VERSION = "2.2.3"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
