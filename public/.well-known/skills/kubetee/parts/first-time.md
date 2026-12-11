@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.6 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.7 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -36,9 +36,17 @@ def load(text):
         return json.loads(text or "null")
     except ValueError:
         return None
-for name, cmd in (("Hermes Agent", "hermes"), ("Claude Code", "claude"), ("Codex", "codex"),
-                  ("OpenCode", "opencode"), ("Kimi Code", "kimi")):
+AGENTS = (("Hermes Agent", "hermes", "profile kubetee-tee"), ("Claude Code", "claude", "claude-kubetee"),
+          ("Codex", "codex", "codex-kubetee"), ("OpenCode", "opencode", "opencode-kubetee"),
+          ("Kimi Code", "kimi", "kimi-kubetee"))
+for name, cmd, _ in AGENTS:
     print("%s: %s" % (name, shutil.which(cmd) or "not installed"))
+# The answers of the Agents card (form item 3): ask every line, never fewer.
+for name, cmd, made in AGENTS:
+    if shutil.which(cmd):
+        print("AGENT OPTION: %s: create its KubeTEE agent (%s)" % (name, made))
+    elif cmd != "hermes":
+        print("AGENT OPTION: %s: install it with npm and create its KubeTEE agent (%s)" % (name, made))
 node = run(["node", "-v"], 60).strip() if shutil.which("node") else ""
 print("Node.js:", node or "not installed", "| npm:", "yes" if shutil.which("npm") else "no",
       "(installing a missing coding CLI needs npm and Node.js 22.19 or newer for Kimi Code, 22 for Claude Code, "
@@ -139,7 +147,12 @@ blocks are simulated answers, not defaults of this skill.
      or older than that CLI needs (Before the form prints both), say so in
      the answer's text: the user installs Node.js first (https://nodejs.org
      or their package manager), or leaves that CLI out.
-   Always show this card, even with one agent installed. Every agent runs
+   The answers are exactly the `AGENT OPTION:` lines that Before the form
+   printed, one answer per line: never fewer, and never only the agent you
+   are running in. If your question card takes one answer only, ask one
+   yes/no card per `AGENT OPTION:` line instead. Always ask, even with one
+   agent installed. Do not go on to Step 2 until the user has answered for
+   every line. Every agent runs
    the model of the next card; for Kimi Code say that the Kimi model on the
    list (the id ending in `kimi-k3.1-pro-tee`, when listed) is its usual
    choice, and offer it as a different model for that agent.
