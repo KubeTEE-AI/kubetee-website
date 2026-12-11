@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 114,
+  "version": 115,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -165,6 +165,27 @@
       ]
     },
     {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.21@sha256:544024ef17baa53b6c213283bba24b21147019d72169ed3b892597f52bd897f1",
+      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
+      "host_data": "7f068fb7866153816211173c668801998b0ed9df27cb1b300c35fd2f11e9b1b6",
+      "measured_at": "2026-12-11T14:14:00Z",
+      "pods": [
+        "litellm-5ddf85c6c8-4sjm2",
+        "litellm-5ddf85c6c8-md4c6",
+        "litellm-5ddf85c6c8-pv2rt"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "8509b8c63755f17c723449af660abf16014d15e0cffa519e925977788a141402",
+        "staging_measured_at": "2026-12-11T14:14:00Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "32cdc753d22d4b9746b92b5f714a01edeb206b10",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 48800465059,
+        "derived_at": "2026-12-11T14:16:38Z"
+      }
+    },
+    {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.18@sha256:0ce471c2d8e7476597c9716dcec46fb6f0d106a16e22d875df5ed137493f9bf1",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "2560cfc7a0f2f93fc4fe2c4ca08bcad6f85bfd5955a656c2b66edb3e529bb144",
@@ -233,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "ejZWx0shUz4C2gL4qI90gAJzbUM0AblQ7kVuNFbxuxsFUomRFhwYL_f_mlmUbIcSIO_C6RpVfwqJPkOWsmgtAQ"
+    "sig": "907NsWvdm3lGCkcVToYCOfpjKGP6qoCnIQOBBEVg7NoiPx5lsv5o4133H5Nlt-Rvz6zNt5xmg7GdLBCGmd09DQ"
   }
 }
