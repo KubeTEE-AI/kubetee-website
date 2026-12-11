@@ -15,15 +15,15 @@
         "parts/opencode.md"
       ],
       "version": "2.2.1",
-      "sha256": "61d7593ec87abc28a5aea6abb3ab69545a71054b82461055b57011b0f3711e96",
+      "sha256": "fba00d55a5ad93800e72a41a72c0671960684fcc3174849323b67b8e96b6b54a",
       "file_sha256": {
-        "SKILL.md": "61d7593ec87abc28a5aea6abb3ab69545a71054b82461055b57011b0f3711e96",
+        "SKILL.md": "fba00d55a5ad93800e72a41a72c0671960684fcc3174849323b67b8e96b6b54a",
         "parts/claude-code.md": "3e1868e1c01b6f506cc4449d2000d09ea2506e923b59ba500d0e6e407e08ef20",
-        "parts/codex.md": "602dbeeb2a27a15377220e4c7b634e699078f548f820a966a2e4e5d9ffde45dc",
+        "parts/codex.md": "bcb8d59ed209295e56c3ba05bd58b349a15f0105d6fe4aa8823b20d10946a9dc",
         "parts/coding-clis.md": "662601269cc676edc0ffcfc807fe6257934984f5855fc17d85372bde1bf0829d",
         "parts/first-time.md": "c109224ae4d56aa062a2bf9374a607bed858dec7b7bdd78c706edf5f26eefd43",
-        "parts/hermes.md": "0c16dc4c7de7dc53c14efff467efb9b7b66ff296b7b55398b59ed071978eac3d",
-        "parts/hub-skills.md": "1ffd9a78eb8ddab75ebd078e580cb62753544f0a5ce309616b62cba1271ca9fb",
+        "parts/hermes.md": "52d3edc781cfb39467f0495f2a9d0f4d1394406686698e131bf3ab40b4cc9a68",
+        "parts/hub-skills.md": "ea4e1fc2a583a4e82e31235fe3389b9f2127404a1cd3880f47fb314be0f0dae3",
         "parts/kimi-code.md": "45e7ea36e5f8ce785864a7bc7fe27f18d7114447661ce7b6ff478dd46ee05e5b",
         "parts/opencode.md": "0c8287fc492508ca0442f3d006c86e472ccf676cae77a24dbe05886c55ffd375"
       },

@@ -2,7 +2,7 @@
  {
   "version": "2.2.1",
   "date": "2026-12-11",
-  "summary": "Codex: the check now tests whether the model sees the KubeTEE MCP tools and says so; the text no longer claims it. Hermes: a rule below your own lines passes the privacy check; no Hermes or Claude command runs in a home never used. Key names get 4 random characters. Small fixes.",
+  "summary": "Codex does not receive the KubeTEE MCP tools yet: a gateway limitation, fixed with a gateway release, nothing to do. Its check now says so and shows yes once it works. Hermes: your own lines around the rule pass the privacy check. Key names get 4 random characters. Small fixes.",
   "apply": {
    "hermes": [
     "Confidential settings (Hermes, strict only)",

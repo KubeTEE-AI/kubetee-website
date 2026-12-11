@@ -269,6 +269,12 @@ SKILLS = {"claude-code": "`~/.claude-kubetee/skills`", "codex": "`~/.codex-kubet
           "kimi-code": "`~/.kimi-code-kubetee/skills`",
           # Hermes keeps its own skills in the same `skills` directory: name the two KubeTEE places only.
           "hermes": "`skills/kubetee-hub` of this Hermes profile, plus the `kubetee` skill in `skills/kubetee`"}
+# What to do when no tool of the server is in the tool list.
+ABSENT = dict.fromkeys(START, "They may load on demand: if you see none,\n  search or list your tools again "
+                              "before you say there are none.")
+# Codex does not receive them until a gateway update: it must not keep searching for tools it cannot have.
+ABSENT["codex"] = ("In Codex they can be absent until a gateway\n  update: if you see none, do not search for them; "
+                   "say so once. Your skills,\n  the models and the catalog work now.")
 BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
 END = "<!-- kubetee-instructions end -->"
 TEXT = """# Using KubeTEE
@@ -289,8 +295,7 @@ with `{start}`.
   use it.
 - You have one KubeTEE MCP server, `kubetee`. The `kubetee` MCP server gives
   you tools; each tool's name starts with the name of the service behind it
-  and carries its own description. They may load on demand: if you see none,
-  search or list your tools again before you say there are none. A tool sends
+  and carries its own description. {absent} A tool sends
   its query to that service, outside the model's confidential path: keep
   confidential content out of tool queries.
 - Keys, credit, a model change and updates of this setup: the `kubetee` skill.
@@ -306,7 +311,7 @@ def main():
     agent, path, model = sys.argv[1:4]
     if not re.fullmatch(r"[A-Za-z0-9._:/-]+", model):
         sys.exit("no usable model id: run the agent's model part first")
-    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model, skills=SKILLS[agent]), END)
+    section = "%s\n%s%s\n" % (BEGIN, TEXT.format(start=START[agent], model=model, skills=SKILLS[agent], absent=ABSENT[agent]), END)
     if os.path.islink(path):
         fail("%s is a symbolic link; nothing written. Make it a regular file, then run this again" % path)
     old, mode = "", 0o600

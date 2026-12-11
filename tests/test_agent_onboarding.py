@@ -4,6 +4,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -2416,7 +2417,13 @@ class HermesVersionsTest(unittest.TestCase):
                  ("older", "Mine.\n\n" + rule.replace("<!-- kubetee-confidential-rule end -->\n", "") + "\nMine below.\n",
                   "the confidential rule is missing from SOUL.md, or is an older one"),
                  ("altered", "Mine.\n\n" + rule.replace("Never switch", "You may switch") + "\nMine below.\n",
-                  "the confidential rule in SOUL.md was changed"))
+                  "the confidential rule in SOUL.md was changed"),
+                 # A weakened copy below a whole rule must not pass.
+                 ("second", "Mine.\n\n" + rule + "\nBetween.\n" + rule.replace("Never switch", "You may switch")
+                  + "\nMine below.\n", "SOUL.md holds more than one confidential rule"),
+                 ("second older", "Mine.\n\n" + rule + "\n" + rule.replace("<!-- kubetee-confidential-rule end -->\n", "")
+                  .replace("Never use a login", "Use any login") + "\nMine below.\n",
+                  "SOUL.md holds more than one confidential rule"))
         for name, text, finding in cases:
             with self.subTest(case=name):
                 tmp, home = self.fake_home("1.0.0", config=self.strict_config(names))
@@ -2443,7 +2450,12 @@ class HermesVersionsTest(unittest.TestCase):
                 self.assertNotIn("confidential rule", after)
                 now = (home / "SOUL.md").read_text()
                 self.assertIn(rule, now)
-                if name in ("older", "altered"):
+                self.assertEqual(now.count("# KubeTEE confidential agent"), 1)
+                self.assertNotIn("You may switch", now)
+                self.assertNotIn("Use any login", now)
+                if name == "second":
+                    self.assertIn("\nBetween.\n", now)
+                if name in ("older", "altered", "second", "second older"):
                     self.assertTrue(now.startswith("Mine.\n\n# KubeTEE confidential agent"))
                     self.assertTrue(now.endswith("\nMine below.\n"))
                     self.assertIn("saved the previous SOUL.md as", out.stdout)
@@ -3361,9 +3373,10 @@ class Onboarding220Test(unittest.TestCase):
         for needle in ("{model}", "{skills}", "`GET https://llm.kubetee.ai/v1/models`",
                        "https://llm.kubetee.ai/gamma/pricing.json", "You have one KubeTEE MCP server, `kubetee`.",
                        "each tool's name starts with the name of the service behind it",
-                       "load on demand", "updates of this setup: the `kubetee` skill",
+                       "{absent}", "updates of this setup: the `kubetee` skill",
                        "built into this agent, not provided by\nKubeTEE"):
             self.assertIn(needle, guide)
+        self.assertIn("They may load on demand", text.split("ABSENT = ", 1)[1].split("BEGIN = ", 1)[0])
         # It copies no list: no Hub skill name, no MCP server or tool name, no product name.
         self.assertNotRegex(guide, r"kubetee-[a-z]|`[a-z]+-[A-Za-z_]+`")
         self.assertNotRegex(guide.lower(), CATALOG_NAMES)
@@ -3508,7 +3521,7 @@ class Onboarding220Test(unittest.TestCase):
         self.assertNotIn("list-keys", cli)
         step5 = self.doc.split("## Step 5 ", 1)[1].split("## Errors", 1)[0]
         self.assertIn("`~/.config/kubetee/<CLI>.alias`", step5)
-        self.assertIn("a key created before version 2.2.0 is named plainly after its agent", step5)
+        self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
         for cli, marker, word in (("codex", "kubetee-launcher 2.2.1 codex", "Codex is not installed"),
@@ -3566,10 +3579,12 @@ class Onboarding220Test(unittest.TestCase):
             self.assertNotIn(gone, codex)
         for needle in ("inside one tool group of the type `namespace`, named `mcp__kubetee`",
                        "not in `exec` and not in the interactive session", "Do not change the approval setting",
-                       "`MCP tools the model sees in codex exec`", "is the model's own answer"):
+                       "`MCP tools the model sees in codex exec`", "**Today the answer is `no`.**",
+                       "The fix comes with a gateway release; the user has nothing to do",
+                       "a claim without such a name counts as `no`"):
             self.assertIn(needle, codex)
         check = self.block("mcpServerStatus/list")
-        self.assertIn("KUBETEE-TOOLS-VISIBLE", check)
+        self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
         self.assertNotIn("approve", self.block("kubetee-launcher 2.2.1 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
@@ -3580,14 +3595,14 @@ if "app-server" in args:
     for line in sys.stdin:
         m = json.loads(line)
         if m.get("method") == "mcpServerStatus/list":
-            print(json.dumps({"id": m["id"], "result": {"data": [{"name": "kubetee", "tools": {str(i): {} for i in range(41)}}]}}), flush=True)
+            print(json.dumps({"id": m["id"], "result": {"data": [{"name": "kubetee", "tools": {"svc-tool" + str(i): {} for i in range(41)}}]}}), flush=True)
         elif "id" in m:
             print(json.dumps({"id": m["id"], "result": {}}), flush=True)
 elif "debug" in args:
     print("- kubetee: x\n- hub-one: y")
 elif "exec" in args:
     home = os.path.join(os.path.expanduser("~"), ".codex-kubetee")
-    if "KUBETEE-TOOLS-VISIBLE" in args[-1]:
+    if "KUBETEE-TOOLS-MISSING" in args[-1]:
         print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": open(os.path.join(os.path.expanduser("~"), "answer")).read()}}))
     else:
         d = os.path.join(home, "sessions", "2026", "12", "11"); os.makedirs(d, exist_ok=True)
@@ -3596,7 +3611,13 @@ elif "exec" in args:
         print(json.dumps({"type": "item.completed", "item": {"type": "command_execution", "exit_code": 0}}))
         print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "KubeTEE OK"}}))
 ''' % sys.executable
-        for answer, sees, note in (("KUBETEE-TOOLS-VISIBLE", "yes", False), ("KUBETEE-TOOLS-MISSING", "no", True),
+        # A claim counts only with the name of a tool the server really has.
+        for answer, sees, note in (("KUBETEE-TOOL: mcp__kubetee.svc_tool7", "yes", False),
+                                   ("KUBETEE-TOOL: mcp__kubetee__svc-tool40", "yes", False),
+                                   ("KUBETEE-TOOL: list_mcp_resources", "no", True),
+                                   ("KUBETEE-TOOL: mcp__kubetee", "no", True),
+                                   ("KUBETEE-TOOLS-VISIBLE", "unclear", True),
+                                   ("KUBETEE-TOOLS-MISSING", "no", True),
                                    ("I see list_mcp_resources only.", "unclear", True)):
             with self.subTest(answer=answer):
                 home, env = self.home()
@@ -3840,7 +3861,40 @@ elif "exec" in args:
         step5 = " ".join(self.doc.split("## Step 5 ", 1)[1].split("## Errors", 1)[0].split())
         self.assertIn("its alias is exactly the agent's name", step5)
         self.assertIn("an update does not rename it", step5)
-        self.assertIn("If several have it", step5)
+        self.assertNotIn("If one key has that alias, that is the agent's key", step5)
+        self.assertIn("never pick a key to block or delete by its alias alone", step5)
+        self.assertLess(len((ROOT / "SKILL.md").read_bytes()), 60000)
+        # The stored key is matched to the listing by its SHA-256, never printed; no match: the user chooses.
+        find = heredoc(self.doc, 'python3 - "$KEY_FILE" 3< <(B list-keys -w "$WALLET" -H "$HOTKEY" --json) <<\'EOF\'')
+        home, env = self.home()
+        (home / "k").write_text("# note\nKUBETEE_API_KEY=sk-fake-one\n")
+        digest = hashlib.sha256(b"sk-fake-one").hexdigest()
+        (home / "find.py").write_text(find)
+        def listing(rows):
+            (home / "listing.json").write_text(json.dumps({"status": 200, "body": {"keys": rows}}))
+            return subprocess.run(["/bin/bash", "-c", 'exec "$0" -I "$1" "$2" 3< "$3"', sys.executable,
+                                   str(home / "find.py"), str(home / "k"), str(home / "listing.json")],
+                                  capture_output=True, text=True, env=env)
+        out = listing([{"key_alias": "codex", "token": "f" * 64}, {"key_alias": "codex", "token": digest}])
+        self.assertEqual(out.stdout.strip(), "this agent's key: alias codex token " + digest)
+        out = listing([{"key_alias": "codex", "token": "f" * 64, "spend": 1.5}])
+        self.assertIn("no listed key could be matched to the stored key", out.stdout)
+        self.assertIn("never by the alias alone", out.stdout)
+        self.assertIn("alias codex / created None / spend 1.5", out.stdout)
+        self.assertNotIn("sk-fake", out.stdout + out.stderr)
+        # 3: the Codex exception is said where it matters, and Codex is not told to keep searching.
+        log0 = json.loads((ROOT / ".well-known/skills/kubetee/CHANGELOG.json").read_text())[0]["summary"]
+        self.assertIn("Codex does not receive the KubeTEE MCP tools yet", log0)
+        self.assertIn("nothing to do", log0)
+        self.assertIn("Codex does not receive them yet", (ROOT / "llms.txt").read_text())
+        for agent, rel in (("codex", "c.md"), ("claude-code", "d.md")):
+            self.assertEqual(self.instructions(home, home / rel, agent=agent).returncode, 0)
+        codex, claude = (home / "c.md").read_text(), (home / "d.md").read_text()
+        self.assertIn("In Codex they can be absent until a gateway", codex)
+        self.assertIn("do not search for them", codex)
+        self.assertNotIn("search or list your tools again", codex)
+        self.assertIn("search or list your tools again", claude)
+        self.assertNotIn("Codex", claude)
         kimi = self.block("kubetee-launcher 2.2.1 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)

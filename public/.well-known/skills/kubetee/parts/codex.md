@@ -396,8 +396,8 @@ prompt = subprocess.run(pre + [run, "debug", "prompt-input", "list skills"], cwd
 # group named mcp__<server>, and only the model can say whether that group reached it.
 probe = ("Do not run any command and do not call any tool. Look only at the tools you were given for this turn. "
          "If at least one of them is in a tool group named mcp__kubetee, or has a name that starts with "
-         "mcp__kubetee, reply with exactly KUBETEE-TOOLS-VISIBLE and nothing else. Otherwise reply with exactly "
-         "KUBETEE-TOOLS-MISSING and nothing else.")
+         "mcp__kubetee, reply with exactly KUBETEE-TOOL: followed by the full name of one such tool, and nothing "
+         "else. Otherwise reply with exactly KUBETEE-TOOLS-MISSING and nothing else.")
 seen = subprocess.run(pre + [run, "exec", "--skip-git-repo-check", "-s", "read-only", "--json", probe], cwd=check,
                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
 os.remove(os.path.join(check, "kubetee-check.txt"))
@@ -431,7 +431,12 @@ def mcp_tools():
         rows = []
     finally:
         p.kill()
+    for r in rows:
+        if isinstance(r, dict) and r.get("name") == "kubetee":
+            t = r.get("tools") or {}
+            names.update(t if isinstance(t, dict) else [x.get("name") for x in t if isinstance(x, dict)])
     return {r.get("name"): len(r.get("tools") or {}) for r in rows if isinstance(r, dict)}
+names = set()  # the kubetee server's tool names, as Codex lists them
 servers = mcp_tools()
 if not servers.get("kubetee"):
     servers = mcp_tools()  # the gateway was slow to list its tools: ask once more
@@ -473,15 +478,19 @@ for l in seen.splitlines():
         continue
     if isinstance(e, dict) and e.get("type") == "item.completed" and (e.get("item") or {}).get("type") == "agent_message":
         said = (e["item"].get("text") or "").strip()
-sees = {"KUBETEE-TOOLS-VISIBLE": "yes", "KUBETEE-TOOLS-MISSING": "no"}.get(said, "unclear")
+# "yes" only when the model names a tool that the server really has: a bare claim does not count.
+norm = lambda s: "".join(c if c.isalnum() else "_" for c in str(s).lower())
+named = norm(said.split("KUBETEE-TOOL:", 1)[1]) if "KUBETEE-TOOL:" in said else ""
+sees = "yes" if named and any(n and norm(n) in named for n in names) else (
+    "no" if named or "KUBETEE-TOOLS-MISSING" in said else "unclear")
 print("MCP server, as Codex lists it (no model call):", " ".join("%s=%d tools" % kv for kv in sorted(servers.items()))
       or "no MCP server answered")
 print("MCP tools the model sees in codex exec (the model's own answer):", sees)
 if sees != "yes":
     print("NOTE: Codex is connected to the kubetee MCP server, but the model did not confirm that it was given the "
-          "server's tools. Tell the user: in Codex the KubeTEE MCP tools are not usable now, in exec and in the "
-          "interactive session alike; chat, shell commands and skills work, and the other KubeTEE agents have the "
-          "tools. See the text below this block.")
+          "server's tools. Tell the user: Codex does not receive the KubeTEE MCP tools yet, in exec and in the "
+          "interactive session alike, because of a gateway limitation; the fix comes with a gateway release and "
+          "needs no action. Chat, shell commands and skills work now, and the other KubeTEE agents have the tools.")
 print("skills listed:", " ".join(n for n in ["kubetee"] + hub if "- %s: " % n in prompt) or "none")
 problems = []
 if not (ran and reply and reply[-1] == "KubeTEE OK"):
@@ -514,9 +523,16 @@ only the second is what the user gets:
   read its tool list. No model is involved. The setup is not recorded without
   it.
 - `MCP tools the model sees in codex exec`: one more model call asks the model
-  whether it was given a `mcp__kubetee` tool. `yes`, `no` or `unclear` is the
-  model's own answer. The setup is recorded in each case; on `no` or
-  `unclear`, give the user the `NOTE` line.
+  to name one `mcp__kubetee` tool it was given. `yes` means it named a tool
+  the server really has; a claim without such a name counts as `no`. The
+  setup is recorded in each case; on `no` or `unclear`, give the user the
+  `NOTE` line.
+
+**Today the answer is `no`.** The gateway does not yet pass that tool group
+on to the model, so Codex does not receive the KubeTEE MCP tools, in `exec`
+or interactively. The fix comes with a gateway release; the user has nothing
+to do, and this check shows `yes` once it works. Chat, shell commands, skills
+and the catalog work now.
 
 Why they can differ (tested with Codex 0.177.1, no setting changes it): Codex
 sends every MCP tool to the model inside one tool group of the type

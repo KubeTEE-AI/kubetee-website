@@ -14,7 +14,7 @@
   1. Asks whether the user is new to Bittensor. A new user gets wallet, TAO, alpha and gamma explained in plain words, and how to buy TAO (or use SN90 alpha they already hold).
   2. Creates a dedicated wallet, or uses one the user names.
   3. Buys prepaid credit (gamma, 1 gamma = 1 USD) at `llm.kubetee.ai` after one confirmation of the exact purchase, then creates an `sk-` API key per agent and sets the chosen model.
-  4. Installs the one KubeTEE MCP server, named `kubetee` (`https://llm.kubetee.ai/mcp`); it gives the agent its KubeTEE tools.
+  4. Installs the one KubeTEE MCP server, named `kubetee` (`https://llm.kubetee.ai/mcp`); it gives the agent its KubeTEE tools (Codex does not receive them yet: a gateway update is coming).
   5. Installs the skills of the public Skills Hub (`https://llm.kubetee.ai/public/skill_hub`): how to use each KubeTEE service (chat, embeddings, image, video, decisions, attestation) as the Hub lists them. The live catalog of models, skills, the services behind the MCP tools and what each costs is `https://llm.kubetee.ai/gamma/pricing.json`.
   6. Checks privacy: the KubeTEE agent gets the Confidential profile (KubeTEE provider, `-tee` models and KubeTEE tools only); for the user's own profiles and agents it warns what can still send content elsewhere.
   7. Offers to set up, or install and set up, Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code, each as a separate KubeTEE agent (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`).

@@ -608,11 +608,24 @@ if found:
     else:
         j = text.find("<!-- kubetee-instructions begin", i)
         j = len(text) if j < 0 else j
-    new = text[:i] + RULE + text[j:]
+    # One rule only: a second marked rule further down (a changed copy, for example) is removed.
+    def end_of(t, start):
+        for end in (END, LAST):
+            if end in t[start:]:
+                return t.index(end, start) + len(end)
+        k = t.find("<!-- kubetee-instructions begin", start)
+        return len(t) if k < 0 else k
+    rest = text[j:]
+    while True:
+        more = re.search(r"(?m)^# KubeTEE confidential agent$", rest)
+        if not more:
+            break
+        rest = rest[:more.start()] + rest[end_of(rest, more.start()):]
+    new = text[:i] + RULE + rest
     if new == text:
         print("confidential rule already in", path)
     else:
-        if (text[:i] + text[j:]).replace(tail_of(text), "").strip():
+        if (text[:i] + rest).replace(tail_of(text), "").strip() or rest != text[j:]:
             keep_copy()  # the user's own lines are in this file: keep one copy before the change
         with open(path, "w") as f:
             f.write(new)
@@ -982,7 +995,10 @@ if strict:
     except (OSError, UnicodeDecodeError):
         soul = ""
     rule = re.search(r"(?ms)^# KubeTEE confidential agent\n.*?^<!-- kubetee-confidential-rule end -->\n", soul)
-    if not rule:
+    if len(re.findall(r"(?m)^# KubeTEE confidential agent$", soul)) > 1:
+        finding("SOUL.md holds more than one confidential rule: run the confidential settings block of Step 4 "
+                "(it keeps one whole rule, removes the others and keeps one copy of the file)")
+    elif not rule:
         finding("the confidential rule is missing from SOUL.md, or is an older one without its end line: run "
                 "the confidential settings block of Step 4 (it writes the rule and keeps the user's own lines)")
     elif hashlib.sha256(rule.group(0).encode()).hexdigest() != RULE_SHA256:

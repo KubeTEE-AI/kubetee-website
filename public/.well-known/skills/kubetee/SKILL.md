@@ -538,10 +538,9 @@ EOF
 Each agent gets its own bearer key. Set `KEY_NAME` to the agent's name:
 `hermes`, `claude-code`, `codex`, `opencode` or `kimi-code`. The block names
 the key `<KEY_NAME>-<computer>-<date>-<random>`, for example
-`claude-code-3fa9c1-261211-7b2e`: `<computer>` is six characters of a hash of
-this computer's name (not the name itself), `<date>` is today as YYMMDD and
-`<random>` is four random characters, so the keys of several computers, or
-of two setups on one computer and day, can be told apart. It holds no
+`claude-code-3fa9c1-261211-7b2e`: six characters of a hash of this computer's
+name (not the name itself), today as YYMMDD and four random characters, so
+the keys of several computers or setups can be told apart. It holds no
 personal data. All keys
 spend from the hotkey's one balance, and one key per agent lets the user cap,
 block or delete each one alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs a few cents at most,
@@ -559,7 +558,7 @@ wallet, hotkey, name, cap, d = sys.argv[1:6]
 if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
     sys.exit("set KEY_NAME to the agent's name: lower-case letters, digits and hyphens")
 # No personal data in the name: a short hash of the computer's name, and the date.
-# <agent>-<computer hash>-<date>-<4 random characters>: two setups on one computer and day still differ.
+# The random part: two setups on one computer and day still differ.
 name = "%s-%s-%s-%s" % (name, hashlib.sha256(socket.gethostname().encode()).hexdigest()[:6], time.strftime("%y%m%d"),
                         secrets.token_hex(2))
 keyfile = os.path.join(d, "key")
@@ -894,18 +893,48 @@ B list-keys -w "$WALLET" -H "$HOTKEY" --json
 `list-keys` shows each key's alias, `token` (a hash, not the key), spend,
 `max_budget` and `blocked`. The other blocks take that `token`, never the
 `sk-` value. A key's alias is `<agent>-<computer>-<date>-<random>` (see
-**Agent key**; keys of version 2.2.0 have no `<random>` part);
-a key created before version 2.2.0 is named plainly after its agent. To see
-which listed key an agent on this computer uses, read the name this skill
-kept beside the key: `~/.config/kubetee/<CLI>.alias` for a coding CLI,
+**Agent key**); a key created before version 2.2.0 is named plainly after its
+agent. The name of the key an agent on this computer uses is kept beside the
+key: `~/.config/kubetee/<CLI>.alias` for a coding CLI,
 `scripts/kubetee-key-alias` in the profile's directory for Hermes. An agent
-with no such file uses an older key: in `list-keys` its alias is exactly the
-agent's name (`claude-code`, `codex`, `opencode`, `kimi-code`, or the name
-given for Hermes), and an update does not rename it. If one key has that
-alias, that is the agent's key. If several have it (the same agent on several
-computers), the alias cannot tell them apart: create a new key for this agent
-(**Agent key**, then the agent's key part), check that the agent works, and
-only then, on the user's yes, delete the old ones.
+with no such file uses an older key: its alias is exactly the agent's name,
+and an update does not rename it. That alias does not say which computer a
+key belongs to: never pick a key to block or delete by its alias alone. This block matches the stored key to the listing without
+printing it (`KEY_FILE`: `~/.config/kubetee/<CLI>.key`, or Hermes's `.env`):
+
+```bash
+KEY_FILE=
+B() { btcli --network finney service call --netuid 90 "$@"; }
+python3 - "$KEY_FILE" 3< <(B list-keys -w "$WALLET" -H "$HOTKEY" --json) <<'EOF'
+import hashlib, json, os, sys
+try:
+    text = open(sys.argv[1]).read()
+except OSError:
+    sys.exit("set KEY_FILE to the agent's key file")
+key = next((l.split("=", 1)[1] for l in text.splitlines() if l.startswith("KUBETEE_API_KEY=")), text).strip()
+if not key.startswith("sk-"):
+    sys.exit("no key in KEY_FILE")
+digest = hashlib.sha256(key.encode()).hexdigest()
+try:
+    answer = json.load(os.fdopen(3))
+    body = answer.get("body") if isinstance(answer.get("body"), dict) else answer
+    rows = [r for r in body.get("keys") or [] if isinstance(r, dict)]
+except (ValueError, AttributeError):
+    sys.exit("list-keys gave no JSON: see the btcli error above")
+mine = [r for r in rows if r.get("token") == digest]
+if len(mine) == 1:
+    print("this agent's key: alias %s token %s" % (mine[0].get("key_alias"), mine[0].get("token")))
+else:
+    print("no listed key could be matched to the stored key; the user chooses, never by the alias alone:")
+    for r in rows:
+        print("  alias %s / created %s / spend %s / token %s"
+              % (r.get("key_alias"), r.get("created_at"), r.get("spend"), r.get("token")))
+EOF
+```
+
+`this agent's key` is certain (the `token` is the stored key's SHA-256).
+Otherwise the user chooses among the printed keys, or gets a new key
+(**Agent key**) before an old one is deleted.
 
 Rename a key when the user asks (only the alias changes; the key keeps
 working):
