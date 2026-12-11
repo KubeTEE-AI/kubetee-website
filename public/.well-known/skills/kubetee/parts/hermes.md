@@ -1,13 +1,13 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 ## Update: Step 0 for Hermes Agent
@@ -346,7 +346,9 @@ true` there; expected).
 #### Key (Hermes)
 
 Run **Agent key (all agents)** with the key name `hermes` first (not on an
-update without a new key). This block moves the key into the profile's `.env` without printing it,
+update without a new key). With a shared key (`KEYS=shared`), run **Key
+choice (all agents)** with `KEYS=shared` instead: it puts the shared key in
+`$KEYDIR` for this profile. This block moves the key into the profile's `.env` without printing it,
 replacing an old `KUBETEE_API_KEY` line, and keeps an old `.env` that holds a
 setting once as `.env.before-kubetee` (mode 600); Hermes's untouched template
 (only comments) is not kept. Without a new key it keeps the profile's
@@ -1172,7 +1174,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
@@ -1215,7 +1217,8 @@ the daily update uses and must print `no changes since <this version>` (or
 `changelog: unavailable`, which you report). Restart any running Hermes
 session of this profile.
 
-**Undo (Hermes).** `kubetee-tee`: revoke its key (Step 5), then `hermes
+**Undo (Hermes).** `kubetee-tee`: revoke its key (Step 5; not a key another
+agent still holds: **Key choice (all agents)** shows that), then `hermes
 profile delete kubetee-tee`. Another profile: remove the daily job (`hermes
 -p "$PROFILE" cron remove kubetee-update`), restore the settings file from
 its `.before-kubetee` copy, or restore the values in

@@ -1,13 +1,13 @@
 # KubeTEE onboarding: OpenCode
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md` as this file tells you to.
@@ -197,7 +197,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 2.2.4 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 2.2.5 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -252,7 +252,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.4 opencode
+# kubetee-launcher 2.2.5 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -432,6 +432,6 @@ or `AGENTS.md`, does not start in a project with OpenCode plugins (use plain
 ~/.config/opencode-kubetee`, then delete it and `~/.local/bin/opencode-kubetee`.
 Default `opencode`: restore `opencode.json.before-kubetee` (or remove the
 `kubetee` provider and MCP entry and set `model` back). Then delete the key
-(Step 5).
+(Step 5), unless another agent still holds it: **Key choice (all agents)** shows that.
 
 [//]: # (end setup)

@@ -1,5 +1,26 @@
 [
  {
+  "version": "2.2.5",
+  "date": "2026-12-11",
+  "summary": "With two or more agents, the setup now asks: a separate key for each agent, or one key for all. A shared key is simpler, but spend and any cap count for all agents together. Existing setups keep their keys. It also offers to update a rustup stable Rust that is behind, and asks first.",
+  "apply": {
+   "hermes": [],
+   "claude-code": [
+    "claude-kubetee launcher (Claude Code)"
+   ],
+   "codex": [
+    "codex-kubetee launcher (Codex)"
+   ],
+   "opencode": [
+    "opencode-kubetee launcher (OpenCode)"
+   ],
+   "kimi-code": [
+    "kimi-kubetee launcher (Kimi Code)"
+   ]
+  },
+  "new_services": []
+ },
+ {
   "version": "2.2.4",
   "date": "2026-12-11",
   "summary": "The agent says in one sentence what a command does before asking to run it. The form asks one question at a time, and asks about every agent, one card each, when a card cannot hold them all (Kimi Code was left out). No setup changes.",

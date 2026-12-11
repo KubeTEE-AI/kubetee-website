@@ -1,13 +1,13 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.4 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.5 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
 in `SKILL.md` (Steps 0, 1, 4 and 5, **Agent key (all agents)**, **Model
 choices (all agents)**, **Other agents**, Errors) or in another part:
 `parts/first-time.md` (the form, the three pauses, Steps 2 and 3),
-`parts/hub-skills.md` (the Hub sync script), `parts/coding-clis.md` (what the
+`parts/hub-skills.md` (the Hub sync script, the key choice), `parts/coding-clis.md` (what the
 four coding CLIs share) and one file per agent.
 
 ## Update: Step 0 for the coding CLIs
@@ -258,7 +258,9 @@ Undo.
 
 #### Key, model and effort (coding CLIs)
 
-Set `CLI` and `MODE`. The block moves the key from `$KEYDIR/key` to
+Set `CLI` and `MODE`. With a shared key (`KEYS=shared`), run **Key choice
+(all agents)** with `KEYS=shared` first: it puts the shared key in `$KEYDIR`
+for this CLI. The block moves the key from `$KEYDIR/key` to
 `~/.config/kubetee/<CLI>.key` (mode 600), or keeps the stored one. Default
 setups list every chat id returned by the gateway. Confidential setups list every
 and only the chat ids ending in `-tee`. Confidential refuses a requested or stored
@@ -470,7 +472,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.4"
+VERSION = "2.2.5"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
