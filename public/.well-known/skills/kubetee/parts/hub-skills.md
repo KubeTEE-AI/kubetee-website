@@ -1,6 +1,6 @@
 # KubeTEE onboarding: the Hub sync script and the agent's instructions
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -283,7 +283,8 @@ with `{start}`.
 - The public catalog, https://llm.kubetee.ai/gamma/pricing.json (no key),
   lists the models, the skills, the services behind your tools and what each
   costs. Read it before you name a model, a price or a service. Never answer
-  those from memory.
+  those from memory. Its `mcp_servers` entries are the services behind the
+  tools of your one `kubetee` server, not more MCP servers.
 - Your KubeTEE skills are the folders in {skills}. Each one describes when to
   use it.
 - You have one KubeTEE MCP server, `kubetee`. The `kubetee` MCP server gives

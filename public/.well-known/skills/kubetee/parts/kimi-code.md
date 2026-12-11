@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.0 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.1 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -204,7 +204,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.0 kimi-code
+# kubetee-launcher 2.2.1 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -266,7 +266,8 @@ case "${1:-}" in
       exit 1
     fi
     exec "${KIMI_BIN:-kimi}" "$@" ;;
-  export|fork|session|doctor|help) exec "${KIMI_BIN:-kimi}" "$@" ;;
+  export|fork|session|doctor) exec "${KIMI_BIN:-kimi}" "$@" ;;
+  help) exec "${KIMI_BIN:-kimi}" --help ;;  # Kimi Code has --help, no help command
 esac
 exec "${KIMI_BIN:-kimi}" -m "kubetee/$model:$effort" --skills-dir "$home/skills" "$@"
 EOF
@@ -329,7 +330,8 @@ for line in open(max(wires, key=os.path.getmtime)):
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 ids = set(open(os.path.join(conf, "kimi-code.models")).read().split())
 providers = re.findall(r"(?m)^(\S+)\s+type=", open(os.path.join(d, "providers.txt")).read())
-print("reply:", reply.splitlines()[-1] if reply else "none", "/ tools used:", " ".join(tools) or "none")
+reply = reply.splitlines()[-1].lstrip("\u2022 ").strip()  # print mode starts the answer with a bullet
+print("reply:", reply or "none", "/ tools used:", " ".join(tools) or "none")
 print("models:", " ".join(sorted(models)) or "none", "/ MCP servers with tools:", " ".join(sorted(servers)) or "none")
 print("skills:", " ".join(skills) or "none")
 problems = []
@@ -362,8 +364,8 @@ Tell the user, for `kimi-kubetee`:
   (project and `~/.agents/`) as instructions too.
 - In `kimi-kubetee -p` every tool runs without asking: do not use `-p` on
   files you do not trust. Interactively, shell commands ask first.
-- `kimi-kubetee -p` prints the answer on standard output and the model's
-  reasoning on standard error. Kimi Code has no option to turn the reasoning
+- `kimi-kubetee -p` prints the answer on standard output, starting with a
+  bullet (`• `), and the model's reasoning on standard error. Kimi Code has no option to turn the reasoning
   off: add `2> /dev/null` to see only the answer.
 - Kimi Code ends a run with `To resume this session: kimi -r <id>`. Plain
   `kimi` opens the user's normal home, where that session does not exist:

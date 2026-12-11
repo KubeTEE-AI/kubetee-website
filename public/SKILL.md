@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.0
+version: 2.2.1
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -10,7 +10,7 @@ metadata:
   service_hotkey: 5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE
   services_document: https://llm.kubetee.ai/gamma/services.json
   api_base_url: https://llm.kubetee.ai/v1
-  tested_with: btcli 11.3.8, Hermes Agent 0.23.6 and 1.0.0, Claude Code 2.1.332, Codex 0.174.0, OpenCode 1.19.6, Kimi Code 2.9.0
+  tested_with: btcli 11.3.8, Hermes Agent 0.23.6 and 1.0.0, Claude Code 2.1.332, Codex 0.177.1, OpenCode 1.19.6, Kimi Code 2.9.0
 ---
 
 # KubeTEE onboarding
@@ -286,7 +286,7 @@ one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.0"
+THIS_COPY = "2.2.1"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -319,7 +319,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.0"
+THIS_COPY = "2.2.1"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -537,14 +537,15 @@ EOF
 
 Each agent gets its own bearer key. Set `KEY_NAME` to the agent's name:
 `hermes`, `claude-code`, `codex`, `opencode` or `kimi-code`. The block names
-the key `<KEY_NAME>-<computer>-<date>`, for example
-`claude-code-3fa9c1-261211`: `<computer>` is six characters of a hash of this
-computer's name (not the name itself) and `<date>` is today as YYMMDD, so the
-keys of several computers or setups on one hotkey can be told apart. All keys
+the key `<KEY_NAME>-<computer>-<date>-<random>`, for example
+`claude-code-3fa9c1-261211-7b2e`: `<computer>` is six characters of a hash of
+this computer's name (not the name itself), `<date>` is today as YYMMDD and
+`<random>` is four random characters, so the keys of several computers, or
+of two setups on one computer and day, can be told apart. It holds no
+personal data. All keys
 spend from the hotkey's one balance, and one key per agent lets the user cap,
-block or delete each one alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs about 0.01 USD (Codex), 0.02 (Kimi Code), 0.03
-(Claude Code) or 0.07 (OpenCode), depending on the model chosen, and every
-update runs it again. On an update, skip this part unless the user wants a new
+block or delete each one alone (Step 5). `CAP` is empty (no cap) unless the user asked for one. A setup check costs a few cents at most,
+depending on the model chosen, and every update runs it again. On an update, skip this part unless the user wants a new
 key. The key is returned once. This block writes it to a private directory and
 prints only its name:
 
@@ -553,12 +554,14 @@ KEY_NAME=<KEY_NAME>
 CAP=
 KEYDIR="$HOME/.config/kubetee-onboarding"
 python3 - "$WALLET" "$HOTKEY" "$KEY_NAME" "$CAP" "$KEYDIR" <<'EOF'
-import hashlib, json, os, re, socket, subprocess, sys, time
+import hashlib, json, os, re, secrets, socket, subprocess, sys, time
 wallet, hotkey, name, cap, d = sys.argv[1:6]
 if not re.fullmatch(r"[a-z0-9][a-z0-9-]{0,39}", name):
     sys.exit("set KEY_NAME to the agent's name: lower-case letters, digits and hyphens")
 # No personal data in the name: a short hash of the computer's name, and the date.
-name = "%s-%s-%s" % (name, hashlib.sha256(socket.gethostname().encode()).hexdigest()[:6], time.strftime("%y%m%d"))
+# <agent>-<computer hash>-<date>-<4 random characters>: two setups on one computer and day still differ.
+name = "%s-%s-%s-%s" % (name, hashlib.sha256(socket.gethostname().encode()).hexdigest()[:6], time.strftime("%y%m%d"),
+                        secrets.token_hex(2))
 keyfile = os.path.join(d, "key")
 os.makedirs(d, mode=0o700, exist_ok=True)
 os.chmod(d, 0o700)
@@ -849,7 +852,9 @@ starts with the name of the service behind it and carries its own
 description, and `tools/list` is the current list. The services change, so
 read them live: `mcp_servers` in `https://llm.kubetee.ai/gamma/pricing.json`
 lists the services behind those tools, what each does, what a call costs, and
-when it is not a confidential path.
+when it is not a confidential path. The entries of that `mcp_servers` field
+are those services, not MCP servers to add: your agent has the one `kubetee`
+server.
 
 Every tool sends its query to the service behind it. That is outside the
 model's confidential path, so keep confidential content out of tool queries.
@@ -888,12 +893,19 @@ B list-keys -w "$WALLET" -H "$HOTKEY" --json
 
 `list-keys` shows each key's alias, `token` (a hash, not the key), spend,
 `max_budget` and `blocked`. The other blocks take that `token`, never the
-`sk-` value. A key's alias is `<agent>-<computer>-<date>` (see **Agent key**);
+`sk-` value. A key's alias is `<agent>-<computer>-<date>-<random>` (see
+**Agent key**; keys of version 2.2.0 have no `<random>` part);
 a key created before version 2.2.0 is named plainly after its agent. To see
 which listed key an agent on this computer uses, read the name this skill
 kept beside the key: `~/.config/kubetee/<CLI>.alias` for a coding CLI,
 `scripts/kubetee-key-alias` in the profile's directory for Hermes. An agent
-with no such file uses an older key with the plain name.
+with no such file uses an older key: in `list-keys` its alias is exactly the
+agent's name (`claude-code`, `codex`, `opencode`, `kimi-code`, or the name
+given for Hermes), and an update does not rename it. If one key has that
+alias, that is the agent's key. If several have it (the same agent on several
+computers), the alias cannot tell them apart: create a new key for this agent
+(**Agent key**, then the agent's key part), check that the agent works, and
+only then, on the user's yes, delete the old ones.
 
 Rename a key when the user asks (only the alias changes; the key keeps
 working):
