@@ -2397,7 +2397,7 @@ class HermesVersionsTest(unittest.TestCase):
 
     def test_version_block_reads_the_version_in_bash_and_zsh(self):
         hermes = self.doc.split("### Hermes Agent\n", 1)[1].split("#### Profile (Hermes)", 1)[0]
-        (block,) = re.findall(r"```bash\n(.*?)```", hermes, flags=re.DOTALL)
+        (block,) = [b for b in re.findall(r"```bash\n(.*?)```", hermes, flags=re.DOTALL) if "HERMES_VERSION=" in b]
         self.assertIn("hermes --version", block)
         self.assertIn("Before Hermes 1.0.0:", block)
         self.assertIn("Hermes 1.0.0 and later:", block)

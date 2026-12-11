@@ -2,6 +2,10 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.0.8 (2026-12-11)
+
+The agents card offers to install Hermes Agent when it is missing: the official installer runs without questions, and only the kubetee-tee profile is created. No setup part changed.
+
 ## 2.0.7 (2026-12-11)
 
 The agents card can no longer be skipped: Before the form prints one AGENT OPTION line per agent (create, or install and create), and the agent must ask every line, as one card or as one yes/no card per line. No setup part changed.

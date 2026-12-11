@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.0.7 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.0.8 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -45,7 +45,10 @@ for name, cmd, _ in AGENTS:
 for name, cmd, made in AGENTS:
     if shutil.which(cmd):
         print("AGENT OPTION: %s: create its KubeTEE agent (%s)" % (name, made))
-    elif cmd != "hermes":
+    elif cmd == "hermes":
+        print("AGENT OPTION: %s: install it with its official installer and create its KubeTEE agent (%s)"
+              % (name, made))
+    else:
         print("AGENT OPTION: %s: install it with npm and create its KubeTEE agent (%s)" % (name, made))
 node = run(["node", "-v"], 60).strip() if shutil.which("node") else ""
 print("Node.js:", node or "not installed", "| npm:", "yes" if shutil.which("npm") else "no",
@@ -146,7 +149,12 @@ blocks are simulated answers, not defaults of this skill.
      command it installs is left unconfigured. If Node.js or npm is missing
      or older than that CLI needs (Before the form prints both), say so in
      the answer's text: the user installs Node.js first (https://nodejs.org
-     or their package manager), or leaves that CLI out.
+     or their package manager), or leaves that CLI out;
+   - Hermes Agent, when Before the form printed it as `not installed`, as
+     **Install and create**: this skill runs Nous Research's official
+     installer (macOS, Linux and WSL2; the latest stable release) and
+     creates only the `kubetee-tee` profile. Hermes's own default profile is
+     left without a model or login.
    The answers are exactly the `AGENT OPTION:` lines that Before the form
    printed, one answer per line: never fewer, and never only the agent you
    are running in. If your question card takes one answer only, ask one
