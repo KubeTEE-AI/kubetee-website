@@ -88,7 +88,7 @@ class LlmsTxtTest(unittest.TestCase):
 
     def test_the_sentence_the_user_says_is_install(self):
         """2.2.2: "Download" sent one agent to a web tool that returns a shortened page; "Install" did not."""
-        self.assertIn('To onboard, tell your agent: "Use https://kubetee.ai/SKILL.md and follow it."', self.doc)
+        self.assertIn('To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow the instructions."', self.doc)
         self.assertNotIn('"Download https://kubetee.ai/SKILL.md', self.doc)
         # The instruction to the agent stays: the exact file, from disk.
         self.assertIn("Agents: download the file and read it from disk, never a summary of the page", self.doc)
