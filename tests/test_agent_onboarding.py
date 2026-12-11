@@ -3678,9 +3678,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.6 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.6 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.6 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.7 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.7 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.7 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3709,7 +3709,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.6 codex")
+        launcher = self.block("kubetee-launcher 2.2.7 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3744,7 +3744,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.6 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.7 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4054,7 +4054,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.6 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.7 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4539,6 +4539,17 @@ print("\u2022 KubeTEE OK")
         # A later check that is fast again forgets the slow record.
         self.assertNotIn("check failed", out.stdout + out.stderr)
 
+    def test_a_slow_list_in_a_first_call_that_waited_by_its_config_is_said_too(self):
+        out, calls, slow = self.check([dict(self.LISTED, after_ms=30962)])
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(len(calls), 1)
+        self.assertIn("MCP TOOLS SLOW: Kimi Code needed 31 seconds to list the KubeTEE tools on this computer. A new "
+                      "session waits for them, so it starts that much later", out.stdout)
+        self.assertEqual(slow, "31")
+        out, calls, slow = self.check([dict(self.LISTED, after_ms=9000)])
+        self.assertNotIn("MCP TOOLS SLOW", out.stdout)
+        self.assertIsNone(slow)
+
     def test_a_failed_server_fails_with_kimi_codes_reason(self):
         out, calls, slow = self.check([{"type": "mcp.server_failed", "error": "Streamable HTTP error: 401 sk-abc_DEF-123"}])
         self.assertNotEqual(out.returncode, 0)
@@ -4575,8 +4586,135 @@ print("\u2022 KubeTEE OK")
                        "listed (and it says how long that took when it was slow), failed (with Kimi Code's reason), or "
                        "not finished in 90 seconds",
                        "If the block printed `MCP TOOLS SLOW:`, the check passed.",
-                       "so KubeTEE tools may appear some seconds after a session starts"):
+                       "so a session starts later, or KubeTEE tools may appear some seconds after a session starts"):
             self.assertIn(needle, flat)
         entry = changelog_entry("2.2.6")
         self.assertIn("Check and record (Kimi Code)", entry["apply"]["kimi-code"])
+        self.assertLessEqual(len(entry["summary"]), 300)
+
+
+class KimiStartupWaitTest(unittest.TestCase):
+    """2.2.7: Kimi Code waits for the MCP tool list before a session starts (`[mcp] startup_wait_ms`)."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.default = heredoc(cls.doc, 'python3 - "${KIMI_CODE_HOME:-$HOME/.kimi-code}" <<\'EOF\'')
+        block = next(b for b in re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+                     if "kimi-kubetee settings written to" in b)
+        cls.kubetee = re.search(r"python3 - <<'EOF'\n(.*?)\nEOF\n", block, flags=re.DOTALL).group(1)
+
+    def home(self):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        conf = home / ".config" / "kubetee"
+        conf.mkdir(parents=True)
+        (conf / "kimi-code.key").write_text("sk-fake\n")
+        (conf / "kimi-code.model").write_text("vendor/some-model\n")
+        (conf / "kimi-code.effort").write_text("high\n")
+        (conf / "kimi-code.info.json").write_text(json.dumps(
+            {"vendor/some-model": {"vision": False, "context": 1000, "efforts": ["low", "high"]}}))
+        return home
+
+    def run_default(self, home):
+        out = subprocess.run([sys.executable, "-I", "-c", self.default, str(home / ".kimi-code")], capture_output=True,
+                             text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+        self.assertEqual(out.returncode, 0, out.stderr)
+        text = (home / ".kimi-code" / "config.toml").read_text()
+        import tomllib
+        return out.stdout, text, tomllib.loads(text)
+
+    def test_kimi_kubetee_config_has_the_wait(self):
+        home = self.home()
+        out = subprocess.run([sys.executable, "-I", "-c", self.kubetee], capture_output=True, text=True,
+                             env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
+        self.assertEqual(out.returncode, 0, out.stderr)
+        import tomllib
+        conf = tomllib.loads((home / ".kimi-code-kubetee" / "config.toml").read_text())
+        self.assertEqual(conf["mcp"], {"startup_wait_ms": 90000})
+        mcp = json.loads((home / ".kimi-code-kubetee" / "mcp.json").read_text())
+        self.assertEqual(mcp["mcpServers"]["kubetee"]["startupTimeoutMs"], 90000)   # the wait equals the timeout
+
+    def test_default_mode_sets_the_wait_only_when_the_user_set_none(self):
+        line = "MCP wait: set startup_wait_ms = 90000 under [mcp]: a session now waits for the MCP tool lists, at most 90 s"
+        with self.subTest(case="no config at all"):
+            home = self.home()
+            out, text, conf = self.run_default(home)
+            self.assertIn(line, out)
+            self.assertEqual(conf["mcp"], {"startup_wait_ms": 90000})
+            self.assertIn("startup_wait_ms = 90000  # set by the KubeTEE skill", text)
+        with self.subTest(case="a config with other tables and no [mcp]"):
+            home = self.home()
+            (home / ".kimi-code").mkdir()
+            (home / ".kimi-code" / "config.toml").write_text('theme = "dark"\n\n[thinking]\nenabled = true\n')
+            out, text, conf = self.run_default(home)
+            self.assertIn(line, out)
+            self.assertEqual(conf["mcp"], {"startup_wait_ms": 90000})
+            self.assertEqual(conf["thinking"], {"enabled": True})
+            self.assertEqual(conf["theme"], "dark")
+        with self.subTest(case="the user's [mcp] table without the key: the key is added, the rest kept"):
+            home = self.home()
+            (home / ".kimi-code").mkdir()
+            (home / ".kimi-code" / "config.toml").write_text(
+                '[mcp]  # mine\ntool_timeout_ms = 5000\n\n[thinking]\nenabled = true\n')
+            out, text, conf = self.run_default(home)
+            self.assertIn(line, out)
+            self.assertEqual(conf["mcp"], {"startup_wait_ms": 90000, "tool_timeout_ms": 5000})
+            self.assertEqual(conf["thinking"], {"enabled": True})
+
+    def test_default_mode_never_changes_the_users_value(self):
+        for value in ("0", "500", "2000", "300000"):
+            with self.subTest(value=value):
+                home = self.home()
+                (home / ".kimi-code").mkdir()
+                (home / ".kimi-code" / "config.toml").write_text(
+                    '[mcp]\ntool_timeout_ms = 5000\nstartup_wait_ms = %s # mine\n\n[thinking]\nenabled = true\n' % value)
+                out, text, conf = self.run_default(home)
+                self.assertIn("MCP wait: startup_wait_ms is already %s in this config: left as it is" % value, out)
+                self.assertEqual(conf["mcp"], {"startup_wait_ms": int(value), "tool_timeout_ms": 5000})
+                self.assertNotIn("set by the KubeTEE skill", text)
+        with self.subTest(case="dotted key at the top"):
+            home = self.home()
+            (home / ".kimi-code").mkdir()
+            (home / ".kimi-code" / "config.toml").write_text('mcp.startup_wait_ms = 1500\n')
+            out, text, conf = self.run_default(home)
+            self.assertIn("startup_wait_ms is already 1500", out)
+            self.assertEqual(conf["mcp"], {"startup_wait_ms": 1500})
+        with self.subTest(case="an inline table is not edited"):
+            home = self.home()
+            (home / ".kimi-code").mkdir()
+            (home / ".kimi-code" / "config.toml").write_text('mcp = { tool_timeout_ms = 5000 }\n')
+            out, text, conf = self.run_default(home)
+            self.assertIn("in a form this skill does not edit: startup_wait_ms was not set", out)
+            self.assertEqual(conf["mcp"], {"tool_timeout_ms": 5000})
+
+    def test_a_second_run_changes_nothing(self):
+        home = self.home()
+        (home / ".kimi-code").mkdir()
+        (home / ".kimi-code" / "config.toml").write_text('[mcp]\ntool_timeout_ms = 5000\n\n[thinking]\nenabled = true\n')
+        _, first, conf1 = self.run_default(home)
+        out, second, conf2 = self.run_default(home)
+        self.assertEqual(first, second)
+        self.assertEqual(conf1, conf2)
+        self.assertEqual(second.count("startup_wait_ms"), 1)
+        self.assertEqual(second.count("[mcp]"), 1)
+        self.assertIn("startup_wait_ms is already 90000 in this config: left as it is", out)
+        home = self.home()
+        _, first, _ = self.run_default(home)
+        _, second, _ = self.run_default(home)
+        self.assertEqual(first, second)
+
+    def test_the_text_the_undo_and_the_slow_line(self):
+        flat = " ".join(self.doc.split())
+        for needle in ("It also sets `startup_wait_ms = 90000` under `[mcp]`, only when the user's config sets no "
+                       "`startup_wait_ms`",
+                       "a value the user set is never changed",
+                       "and the `startup_wait_ms` line marked `set by the KubeTEE skill` under `[mcp]`",
+                       "Where the list is fast the start is not slower",
+                       "the session starts after 90 seconds without the KubeTEE tools",
+                       "A new session waits for them, so it starts that much later"):
+            self.assertIn(needle, flat)
+        entry = changelog_entry("2.2.7")
+        for part in ("Default kimi (Kimi Code)", "kimi-kubetee launcher (Kimi Code)", "Check and record (Kimi Code)"):
+            self.assertIn(part, entry["apply"]["kimi-code"])
         self.assertLessEqual(len(entry["summary"]), 300)
