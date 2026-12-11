@@ -266,7 +266,9 @@ START = {"claude-code": "claude-kubetee", "codex": "codex-kubetee", "opencode": 
          "kimi-code": "kimi-kubetee", "hermes": "hermes -p kubetee-tee"}
 SKILLS = {"claude-code": "`~/.claude-kubetee/skills`", "codex": "`~/.codex-kubetee/skills`",
           "opencode": "`~/.config/opencode-kubetee/config/opencode/skills`",
-          "kimi-code": "`~/.kimi-code-kubetee/skills`", "hermes": "the `skills` directory of this Hermes profile"}
+          "kimi-code": "`~/.kimi-code-kubetee/skills`",
+          # Hermes keeps its own skills in the same `skills` directory: name the two KubeTEE places only.
+          "hermes": "`skills/kubetee-hub` of this Hermes profile, plus the `kubetee` skill in `skills/kubetee`"}
 BEGIN = "<!-- kubetee-instructions begin: written by https://kubetee.ai/SKILL.md, replaced on every re-run -->"
 END = "<!-- kubetee-instructions end -->"
 TEXT = """# Using KubeTEE

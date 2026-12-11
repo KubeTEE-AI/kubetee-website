@@ -3402,7 +3402,12 @@ class Onboarding220Test(unittest.TestCase):
         self.assertTrue(text.startswith("# KubeTEE confidential agent"))   # what the privacy check looks for
         self.assertIn("# Using KubeTEE", text)
         self.assertIn("Your model is `vendor/h-tee`", text)
-        self.assertIn("the `skills` directory of this Hermes profile", text)
+        # Hermes's own skills share `skills/`: the text names only where the Hub sync and this skill install.
+        self.assertIn("Your KubeTEE skills are the folders in `skills/kubetee-hub` of this Hermes profile, plus the "
+                      "`kubetee` skill in `skills/kubetee`.", " ".join(text.split()))
+        self.assertNotIn("the `skills` directory of this Hermes profile", text)
+        self.assertIn('os.path.join(home, "skills", "kubetee-hub")', skills)
+        self.assertIn("`~/.hermes/profiles/<NAME>/skills/kubetee/SKILL.md`", self.doc)
         self.assertFalse((profile / "SOUL.md.before-kubetee").exists())
         self.assertIn("confidential rule already in", self.sh(pre + soul, env).stdout)
         self.assertEqual((profile / "SOUL.md").read_text(), text)
