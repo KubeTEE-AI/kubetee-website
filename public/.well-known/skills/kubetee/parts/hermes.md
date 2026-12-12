@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -1293,7 +1293,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.9"
+VERSION = "2.2.10"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:

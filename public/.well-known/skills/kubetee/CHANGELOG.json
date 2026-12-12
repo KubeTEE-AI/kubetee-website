@@ -1,5 +1,26 @@
 [
  {
+  "version": "2.2.10",
+  "date": "2026-12-12",
+  "summary": "A first setup of Kimi Code now recommends a model for it: Kimi Code is built for the Kimi models, so the newest Kimi pro model of the live list is offered first. The user can choose another. An existing setup keeps its model; an update does not ask and changes nothing.",
+  "apply": {
+   "hermes": [],
+   "claude-code": [
+    "claude-kubetee launcher (Claude Code)"
+   ],
+   "codex": [
+    "codex-kubetee launcher (Codex)"
+   ],
+   "opencode": [
+    "opencode-kubetee launcher (OpenCode)"
+   ],
+   "kimi-code": [
+    "kimi-kubetee launcher (Kimi Code)"
+   ]
+  },
+  "new_services": []
+ },
+ {
   "version": "2.2.9",
   "date": "2026-12-12",
   "summary": "Existing setups now get models published after their setup. Hermes and claude-kubetee ask the gateway for the model list (a few listed entries are not chat models). Saved lists are refreshed as fallback, and for OpenCode and Kimi Code by the key and model part. Model and effort are kept.",

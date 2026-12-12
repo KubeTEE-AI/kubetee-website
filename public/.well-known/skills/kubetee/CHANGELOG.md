@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.10 (2026-12-12)
+
+A first setup of Kimi Code now recommends a model for it: Kimi Code is built for the Kimi models, so the newest Kimi pro model of the live list is offered first. The user can choose another. An existing setup keeps its model; an update does not ask and changes nothing.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.9 (2026-12-12)
 
 Existing setups now get models published after their setup. Hermes and claude-kubetee ask the gateway for the model list (a few listed entries are not chat models). Saved lists are refreshed as fallback, and for OpenCode and Kimi Code by the key and model part. Model and effort are kept.
