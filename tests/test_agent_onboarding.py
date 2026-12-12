@@ -3486,6 +3486,11 @@ class SimpleFlowTest(unittest.TestCase):
         cli = self.block('NEEDS_FAST = {"claude-code", "opencode"}')
         self.assertIn("fast = (fast or stored_fast or model) if cli in NEEDS_FAST else fast", cli)
         before_errors = self.doc.split("## Errors", 1)[0]
+        # 2.2.10: one maker prefix is a rule (never a full model id), in the Kimi Code recommendation only.
+        rule = before_errors[before_errors.index("#### Recommended model (Kimi Code)"):
+                             before_errors.index("#### Default kimi (Kimi Code)")]
+        self.assertEqual(rule.count("moonshotai/"), 2)
+        before_errors = before_errors.replace(rule, "")
         for model_id in ("moonshotai/", "z-ai/", "deepseek/", "xiaomi/", "openai/gpt"):
             self.assertNotIn(model_id, before_errors, model_id)
 
@@ -3678,9 +3683,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.9 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.9 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.9 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.10 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.10 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.10 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3709,7 +3714,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.9 codex")
+        launcher = self.block("kubetee-launcher 2.2.10 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3744,7 +3749,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.9 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.10 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4054,7 +4059,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.9 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.10 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -5089,3 +5094,95 @@ class ClaudeLauncherLiveModelTest(unittest.TestCase):
         # The suffix rule still comes first and needs no network.
         self.assertLess(launcher.index("confidential mode requires a model id ending in -tee"),
                         launcher.index('if [ -z "$window" ]'))
+
+
+class KimiRecommendedModelTest(unittest.TestCase):
+    """2.2.10: a first setup of Kimi Code recommends, by rule, the newest Kimi pro model of the live list."""
+
+    HUB = "https://llm.kubetee.ai/public/model_hub"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.part = cls.doc[cls.doc.index("#### Recommended model (Kimi Code)"):cls.doc.index("#### Default kimi (Kimi Code)")]
+        cls.script = re.search(r"```bash\npython3 - <<'EOF'\n(.*?)\nEOF\n```", cls.part, flags=re.DOTALL).group(1) + "\n"
+
+    def recommend(self, rows, route=None):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / "recommend.py").write_text(self.script)
+        routes = {self.HUB: route or {"body": json.dumps(rows).encode().hex()}}
+        result, _ = run_with_gateway(home / "recommend.py", routes, home=home)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.strip().splitlines()[-1]
+
+    @staticmethod
+    def rows(*ids, **modes):
+        return [{"model_group": i, "mode": modes.get(i, "chat")} for i in ids]
+
+    def test_the_newest_pro_model_of_the_maker_is_recommended_by_rule(self):
+        maker = "moonshotai/"
+        live = self.rows("vendor/other-pro-tee", maker + "name-k3-tee", maker + "name-k3.1-pro-tee", "vendor/z-tee")
+        self.assertEqual(self.recommend(live), "KIMI RECOMMENDED: " + maker + "name-k3.1-pro-tee")
+        # A later version is picked up with no change to the skill, whatever the order of the list.
+        newer = self.rows(maker + "name-k3.2-pro-tee", maker + "name-k3.1-pro-tee", maker + "name-k3.10-pro-tee",
+                          maker + "name-k4-tee")
+        self.assertEqual(self.recommend(newer), "KIMI RECOMMENDED: " + maker + "name-k3.10-pro-tee")
+        self.assertEqual(self.recommend(list(reversed(newer))), "KIMI RECOMMENDED: " + maker + "name-k3.10-pro-tee")
+
+    def test_nothing_is_recommended_when_no_model_matches(self):
+        maker = "moonshotai/"
+        for live in (self.rows("vendor/a-pro-tee", maker + "name-k3-tee"),            # no pro model of the maker
+                     self.rows(maker + "name-k3.1-pro"),                             # not a -tee id
+                     self.rows(maker + "name-k3.1-profile-tee", maker + "improve-2-tee"),  # "pro" must be a whole word
+                     [{"model_group": maker + "name-k3.1-pro-tee", "mode": "embedding"}],  # not a chat model
+                     []):
+            with self.subTest(live=live):
+                self.assertEqual(self.recommend(live), "KIMI RECOMMENDED: none")
+        self.assertEqual(self.recommend(None, route={"status": 503}), "KIMI RECOMMENDED: none")
+        self.assertEqual(self.recommend({"not": "a list"}), "KIMI RECOMMENDED: none")
+
+    def test_no_model_id_is_written_in_the_part_and_the_rule_is_only_for_kimi_code(self):
+        self.assertFalse(re.findall(r"[a-z0-9-]+/[A-Za-z0-9.-]+-tee", self.part))
+        self.assertEqual(self.doc.count("KIMI RECOMMENDED:"), self.part.count("KIMI RECOMMENDED:"))
+        self.assertEqual(self.doc.count('startswith("moonshotai/")'), 1)
+        # The model question of the other agents, and the block that lists the models, recommend nothing.
+        choices = self.doc[self.doc.index("#### Model choices (all agents)"):self.doc.index("### Where each agent's setup is")]
+        self.assertNotIn("recommend", choices.lower())
+        for other in ("claude-code.md", "codex.md", "opencode.md", "hermes.md"):
+            text = (ROOT / ".well-known/skills/kubetee/parts" / other).read_text(encoding="utf-8")
+            self.assertNotIn("is recommended", text)
+
+    def test_the_sentences_the_user_sees_and_the_rules_around_them(self):
+        flat = " ".join(self.part.split())
+        for needle in ('**"Kimi Code is built for the Kimi models: `<id>` is recommended."**',
+                       '**"Kimi Code is built for the Kimi models: `<id>` is recommended. Which model for Kimi Code?"**',
+                       '**"Kimi Code works best with `<id>`. I will set it up with `<chosen id>` as you asked."**',
+                       "The recommended id is the first answer",
+                       "The first answer is the recommended id, the second the model the user just chose",
+                       "The answers stay the model ids themselves",
+                       "never override it",
+                       "Keep the stored model. Do not ask this question and do not change the selection",
+                       "`KIMI RECOMMENDED: none`: ask the Model card as usual and recommend nothing"):
+            self.assertIn(needle, flat)
+        form = " ".join(self.doc[self.doc.index("### Pause 1: the form"):].split())
+        self.assertIn("If Kimi Code is among the answers, run **Recommended model (Kimi Code)**", form)
+        self.assertIn("Which model for your KubeTEE agents?", form)
+
+    def test_an_existing_selection_survives_an_update(self):
+        # The key and model part with empty answers keeps the stored model, whatever would be recommended.
+        t = RenamedModelCatalogTest("setUp")
+        RenamedModelCatalogTest.setUpClass()
+        t.setUp()
+        self.addCleanup(t.doCleanups)
+        (t.conf / "kimi-code.key").write_text("sk-fake\n")
+        (t.conf / "kimi-code.model").write_text(t.FAST + "\n")          # not the model the rule would recommend
+        (t.conf / "kimi-code.effort").write_text("medium\n")
+        result, _ = run_with_gateway(t.cli_script_path, t.routes,
+                                     ("kimi-code", str(t.keydir), "", "", "kubetee", ""), home=t.home)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((t.conf / "kimi-code.model").read_text().strip(), t.FAST)
+        self.assertEqual((t.conf / "kimi-code.effort").read_text().strip(), "medium")
+        entry = changelog_entry("2.2.10")
+        self.assertNotIn("Key, model and effort (coding CLIs)", entry["apply"]["kimi-code"])
+        self.assertLessEqual(len(entry["summary"]), 300)

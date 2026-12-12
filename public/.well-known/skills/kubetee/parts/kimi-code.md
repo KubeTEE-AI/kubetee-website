@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -30,6 +30,59 @@ request carries the definitions of all KubeTEE tools, about 33,000 more input
 tokens when measured; after the first request of a session the gateway
 reported most of them as cached input, which the public model list prices
 lower.
+
+#### Recommended model (Kimi Code)
+
+Kimi Code is built for the Kimi models, so this skill recommends one for it:
+strongly, and only as a recommendation. The model is chosen by rule from the
+live list, never by a name written here: among the chat models whose id
+starts with `moonshotai/` and ends in `-tee`, the "pro" one with the newest
+version. The block reads the public model list (no key, no credit) and
+prints `KIMI RECOMMENDED: <id>`, or `KIMI RECOMMENDED: none` when no model
+matches (then recommend nothing):
+
+```bash
+python3 - <<'EOF'
+import json, re, ssl, urllib.request
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+try:
+    with urllib.request.urlopen("https://llm.kubetee.ai/public/model_hub", timeout=60, context=ctx) as r:
+        rows = json.load(r)
+except (OSError, ValueError) as e:
+    rows = []
+    print("cannot read the public model list (%s)" % str(e)[:120])
+ids = [r.get("model_group") for r in rows if isinstance(r, dict) and r.get("mode") in (None, "chat")]
+def version(i):  # the numbers of the model name, as a tuple: a higher version sorts first
+    return tuple(int(n) for n in re.findall(r"\d+", i.split("/", 1)[1]))
+pro = [i for i in dict.fromkeys(ids) if isinstance(i, str) and i.startswith("moonshotai/") and i.endswith("-tee")
+       and "pro" in re.split(r"[-_.]", i.split("/", 1)[1])]
+print("KIMI RECOMMENDED:", max(pro, key=version) if pro else "none")
+EOF
+```
+
+How to use it, one question at a time:
+
+- **First setup, Kimi Code is the only agent chosen.** The Model card says
+  first: **"Kimi Code is built for the Kimi models: `<id>` is recommended."**
+  The recommended id is the first answer; the other ids follow as printed.
+- **First setup, Kimi Code with other agents.** Ask the Model card as usual
+  (one model for every agent). If the answer is not the recommended id, ask
+  one more card: **"Kimi Code is built for the Kimi models: `<id>` is
+  recommended. Which model for Kimi Code?"** The first answer is the
+  recommended id, the second the model the user just chose, then the others.
+  The answer is Kimi Code's `MODEL`; the other agents keep theirs.
+- The answers stay the model ids themselves, with size and price as printed.
+  Do not add a word such as "recommended" to an answer: the recommendation is
+  in the question's text.
+- **The user picks another model.** Say once: **"Kimi Code works best with
+  `<id>`. I will set it up with `<chosen id>` as you asked."** Then accept the
+  choice; never override it.
+- **An update, or a setup that already has a model for Kimi Code.** Keep the
+  stored model. Do not ask this question and do not change the selection;
+  mention the recommendation only if the user asks which model to use.
+- `KIMI RECOMMENDED: none`: ask the Model card as usual and recommend
+  nothing.
 
 #### Default kimi (Kimi Code)
 
@@ -247,7 +300,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.9 kimi-code
+# kubetee-launcher 2.2.10 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"

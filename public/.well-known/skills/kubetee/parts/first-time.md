@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -193,9 +193,9 @@ blocks are simulated answers, not defaults of this skill.
    make the rest fit. Always ask, even with one
    agent installed. Do not go on to Step 2 until the user has answered for
    every line. Every agent runs
-   the model of the next card; for Kimi Code say that a Kimi model, when the
-   list of the next card has one, is its usual choice, and offer it as a
-   different model for that agent.
+   the model of the next card. If Kimi Code is among the answers, run
+   **Recommended model (Kimi Code)** (`parts/kimi-code.md`) before the next
+   card and follow that part: it recommends a model for Kimi Code.
 4. **Model.** *One model for every agent you chose.* Show the lines of
    `model options` that **Model choices (all agents)** printed and ask:
    **"Which model for your KubeTEE agents?"** The answers the user selects
