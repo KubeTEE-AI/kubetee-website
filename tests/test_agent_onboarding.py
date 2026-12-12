@@ -792,6 +792,11 @@ def https_open(self, req):
     route = routes.get(req.full_url, {"status": 404})
     if route.get("unreachable"):
         raise urllib.error.URLError("connection refused")
+    if "require_bearer" in route and dict(req.header_items()).get("Authorization") != "Bearer " + route["require_bearer"]:
+        # The keyed-download gate (KubeTEE-AI/litellm#79): no key or a wrong key gets a 401.
+        route = {"status": 401, "headers": {"WWW-Authenticate": "Bearer", "Content-Type": "application/json"},
+                 "body": json.dumps({"error": {"message": "Authentication Error, downloading a skill needs a LiteLLM key",
+                                               "type": "auth_error", "param": None, "code": "401"}}).encode().hex()}
     headers = email.message.Message()
     for name, value in route.get("headers", {}).items():
         headers[name] = value
@@ -1779,6 +1784,55 @@ class HubSyncScriptTest(unittest.TestCase):
         self.assertRefused(result, "the Hub refused the key (HTTP 401)")
         self.assertIn("nothing removed", result.stderr)
         self.assertEqual(sorted(p.name for p in self.hub.iterdir()), before)
+
+    def keyed(self):
+        """Make every archive route behave like the keyed-download gate: only `Bearer KEY` passes."""
+        for url, route in self.routes.items():
+            if url != self.CATALOG:
+                route["require_bearer"] = self.KEY
+
+    def test_installs_from_a_gateway_that_requires_a_key_for_downloads(self):
+        self.publish(self.NAME, self.OTHER)
+        self.keyed()
+        result, seen = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(sorted(p.name for p in self.hub.iterdir()), sorted([self.NAME, self.OTHER]))
+        # The catalog stays public: the key goes only with the downloads.
+        self.assertEqual(seen[0]["url"], self.CATALOG)
+        self.assertNotIn("Authorization", seen[0]["headers"])
+        self.assertEqual({r["headers"].get("Authorization") for r in seen[1:]}, {"Bearer " + self.KEY})
+        self.assertNotIn(self.KEY, result.stdout + result.stderr)
+
+    def test_a_key_the_gated_gateway_refuses_keeps_every_installed_skill(self):
+        self.publish(self.NAME, self.OTHER)
+        self.assertEqual(self.run_sync()[0].returncode, 0)
+        before = {p.name: (p / ".hub-digest").read_text() for p in self.hub.iterdir()}
+        # A new version of one skill, behind the gate, while the key file holds another key.
+        self.routes.clear()
+        self.catalog([self.entry(self.NAME, self.good(extra={"skills/%s/new.md" % self.NAME: "x"})),
+                      self.entry(self.OTHER, self.good(self.OTHER))])
+        self.keyed()
+        self.keyfile.write_text("KUBETEE_API_KEY=sk-someotherkey000000\n")
+        result, _ = self.run_sync()
+        self.assertRefused(result, "the Hub refused the key (HTTP 401)")
+        self.assertIn("nothing removed", result.stderr)
+        self.assertNotIn("sk-someotherkey000000", result.stdout + result.stderr)
+        self.assertEqual({p.name: (p / ".hub-digest").read_text() for p in self.hub.iterdir()}, before)
+        self.assertFalse((self.hub / self.NAME / "new.md").exists())
+        # With the right key again, the same gated catalog installs the new version.
+        self.keyfile.write_text("KUBETEE_API_KEY=%s\n" % self.KEY)
+        result, _ = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.hub / self.NAME / "new.md").is_file())
+
+    def test_the_key_is_harmless_on_a_gateway_that_still_serves_downloads_anonymously(self):
+        # Today's gateway (before the gate) ignores the header: the same script installs the same skills.
+        self.publish(self.NAME)
+        self.assertNotIn("require_bearer", json.dumps(self.routes))
+        result, seen = self.run_sync()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.hub / self.NAME / "SKILL.md").is_file())
+        self.assertEqual(seen[1]["headers"].get("Authorization"), "Bearer " + self.KEY)
 
     def test_refuses_the_reserved_name_and_skills_that_run_shell_on_load(self):
         self.catalog([self.entry("kubetee", self.good("kubetee"))])
