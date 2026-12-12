@@ -1,5 +1,36 @@
 [
  {
+  "version": "2.2.9",
+  "date": "2026-12-12",
+  "summary": "Existing setups now get models published after their setup. Hermes has a new part that refreshes its saved model list from the gateway; the coding CLIs refresh theirs with the key and model part. The selected model and effort are kept. Hermes's own Refresh models button stays pinned.",
+  "apply": {
+   "hermes": [
+    "Model list (Hermes)"
+   ],
+   "claude-code": [
+    "Key, model and effort (coding CLIs)",
+    "claude-kubetee launcher (Claude Code)",
+    "Default claude (Claude Code)"
+   ],
+   "codex": [
+    "Key, model and effort (coding CLIs)",
+    "codex-kubetee launcher (Codex)",
+    "Default codex (Codex)"
+   ],
+   "opencode": [
+    "Key, model and effort (coding CLIs)",
+    "opencode-kubetee launcher (OpenCode)",
+    "Default opencode (OpenCode)"
+   ],
+   "kimi-code": [
+    "Key, model and effort (coding CLIs)",
+    "kimi-kubetee launcher (Kimi Code)",
+    "Default kimi (Kimi Code)"
+   ]
+  },
+  "new_services": []
+ },
+ {
   "version": "2.2.8",
   "date": "2026-12-12",
   "summary": "Kimi Code can now call the KubeTEE MCP tools: the model gets every tool with each request, because tools loaded on demand did not reach it through the gateway. Requests are larger (about 33,000 more input tokens). The check now fails when the tools are listed but not given to the model.",

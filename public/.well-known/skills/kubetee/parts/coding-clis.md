@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.8 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -509,6 +509,12 @@ write(cli + ".model", model + "\n")
 write(cli + ".effort", effort + "\n")
 if fast:
     write(cli + ".fast", fast + "\n")
+before = set(read(cli + ".models").split())
+if before and before != set(info):
+    added, removed = sorted(set(info) - before), sorted(before - set(info))
+    print("model list: %d added%s, %d removed%s; now %d models" % (
+        len(added), " (%s)" % " ".join(added) if added else "",
+        len(removed), " (%s)" % " ".join(removed) if removed else "", len(info)))
 write(cli + ".models", "".join(n + "\n" for n in sorted(info)))
 write(cli + ".windows", "".join("%s\t%d\n" % (n, i["context"]) for n, i in sorted(info.items())))
 write(cli + ".info.json", json.dumps(info, indent=1, sort_keys=True) + "\n")
@@ -530,6 +536,14 @@ setup), `<CLI>.windows` and `<CLI>.info.json` (context, output limit, image
 support and advertised effort levels) next to the key. For Claude Code and
 OpenCode it also writes `<CLI>.fast`. To change any choice later, ask the user
 again, run this block with the answers, then the CLI's setup part.
+
+**Refresh the model list.** The saved list is a copy made by this block: a
+model published later is not in it, and a CLI does not ask the gateway by
+itself. To refresh it ("refresh the KubeTEE model list"), run this block with
+`MODEL`, `EFFORT` and `FAST` empty, then the CLI's setup part. The key, the
+model and the effort stay as they are, and the block prints a `model list:`
+line when ids were added or removed: tell the user that line. If the stored
+model is no longer offered, the block stops and you ask the user.
 
 #### KubeTEE skills (coding CLIs)
 
@@ -561,7 +575,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.8"
+VERSION = "2.2.9"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")

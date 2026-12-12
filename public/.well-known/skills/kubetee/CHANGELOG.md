@@ -2,6 +2,16 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.9 (2026-12-12)
+
+Existing setups now get models published after their setup. Hermes has a new part that refreshes its saved model list from the gateway; the coding CLIs refresh theirs with the key and model part. The selected model and effort are kept. Hermes's own Refresh models button stays pinned.
+
+- Run again for hermes: Model list (Hermes).
+- Run again for claude-code: Key, model and effort (coding CLIs); claude-kubetee launcher (Claude Code); Default claude (Claude Code).
+- Run again for codex: Key, model and effort (coding CLIs); codex-kubetee launcher (Codex); Default codex (Codex).
+- Run again for opencode: Key, model and effort (coding CLIs); opencode-kubetee launcher (OpenCode); Default opencode (OpenCode).
+- Run again for kimi-code: Key, model and effort (coding CLIs); kimi-kubetee launcher (Kimi Code); Default kimi (Kimi Code).
+
 ## 2.2.8 (2026-12-12)
 
 Kimi Code can now call the KubeTEE MCP tools: the model gets every tool with each request, because tools loaded on demand did not reach it through the gateway. Requests are larger (about 33,000 more input tokens). The check now fails when the tools are listed but not given to the model.
