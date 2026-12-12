@@ -2,7 +2,7 @@
  {
   "version": "2.2.9",
   "date": "2026-12-12",
-  "summary": "Existing setups now get models published after their setup. Hermes has a new part that refreshes its saved model list from the gateway; the coding CLIs refresh theirs with the key and model part. The selected model and effort are kept. Hermes's own Refresh models button stays pinned.",
+  "summary": "Existing setups now get models published after their setup. Hermes and claude-kubetee ask the gateway for the model list (a few listed entries are not chat models). Saved lists are refreshed as fallback, and for OpenCode and Kimi Code by the key and model part. Model and effort are kept.",
   "apply": {
    "hermes": [
     "Model list (Hermes)"
@@ -13,9 +13,7 @@
     "Default claude (Claude Code)"
    ],
    "codex": [
-    "Key, model and effort (coding CLIs)",
-    "codex-kubetee launcher (Codex)",
-    "Default codex (Codex)"
+    "codex-kubetee launcher (Codex)"
    ],
    "opencode": [
     "Key, model and effort (coding CLIs)",

@@ -201,10 +201,10 @@ Read every line to the user. Then:
    `changelog: unavailable`: the check could not run; tell the user and
    continue.
 
-Then refresh the saved model list, so new models show in Hermes. The block
+Then refresh the saved model list and check the selected model. The block
 does nothing in a profile set up before 2.2.9, until **Model list (Hermes)**
 has run there once; tell the user its `model list:` line when it names a
-change, and follow that part on `SELECTED MODEL GONE:`:
+change, and follow that part on `SELECTED MODEL NOT ELIGIBLE:`:
 
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -f "$HOME_DIR/scripts/kubetee-models.py"; then
@@ -527,7 +527,7 @@ if model.endswith("-tee"):
           "incomplete" % model, file=sys.stderr)
 print(json.dumps({"provider": {"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
                                "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
-                               "default_model": model, "discover_models": False, "models": ids},
+                               "default_model": model, "discover_models": True, "models": ids},
                   "model": model, "effort": effort}))
 EOF
 )"; then
@@ -559,18 +559,22 @@ key is expected: Hermes 0.23.6 and 1.0.0 read that key.
 
 #### Model list (Hermes)
 
-The provider keeps a saved list of models (`providers.kubetee.models`) with
-`discover_models: false`. That is on purpose: with discovery on, Hermes asks
-the gateway for every id the key can see and would offer image, video,
-decision and embedding models as chat models. So Hermes's own "Refresh
-models" button stays pinned to the saved list, and this block is the way to
-update it ("refresh the KubeTEE model list"). Run it when the user asks, when
-a new model is missing in Hermes, and on a skill update. It reads the live
-list with the profile's key, keeps the same models as **Provider (Hermes)**
-(chat only; in `kubetee-tee` only ids ending in `-tee`) and rewrites only the
-saved list. The selected model, the effort, the key and the provider stay as
-they are. It costs nothing: it lists models and calls none. The block saves
-itself in the profile's `scripts/` (Step 0 runs it from there):
+The provider has live discovery on (`discover_models: true`): Hermes's model
+picker and its "Refresh models" button ask the gateway, so a model published
+later shows up by itself. Tell the user once: the picker shows what the key
+can use; a few entries are not chat models (video, embeddings, decisions) and
+fail if chosen for chat. The provider also keeps a saved list
+(`providers.kubetee.models`): Hermes shows it when the gateway does not
+answer. This block ("refresh the KubeTEE model list") switches discovery on
+in a profile set up before 2.2.9 and refreshes the saved list with the same
+models as **Provider (Hermes)** (chat only; in `kubetee-tee` only ids ending
+in `-tee`). It also checks the selected model, because the picker can select
+any id: it must be one of those models. The selected model, the effort, the
+key and the provider stay as they are. It costs nothing: it lists models and
+calls none. The block saves itself in the profile's `scripts/` (Step 0 runs
+it from there). The Hermes app was not run when this part was written: it
+follows Hermes's source and documentation, and was tested on profile
+files.
 
 ```bash
 if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -d "$HOME_DIR"; then
@@ -627,22 +631,22 @@ added = sorted(set(live) - set(saved))
 removed = sorted(set(saved) - set(live))
 # A stable order: the saved ids keep their place, new ids follow in name order.
 models = [m for m in dict.fromkeys(saved) if m in live] + added
-if models == provider["models"] and provider.get("discover_models") is False:
-    print("model list: up to date (%d models)" % len(models))
+if models == provider["models"] and provider.get("discover_models") is True:
+    print("model list: up to date (%d models), discovery on" % len(models))
 else:
-    new = dict(provider, models=models, discover_models=False)
+    new = dict(provider, models=models, discover_models=True)
     done = hermes("config", "set", "providers.kubetee", json.dumps(new))
     if done.returncode != 0:
         sys.exit("model list: Hermes did not save the list: %s" % (done.stderr or done.stdout).strip()[:300])
-    print("model list: %d added%s, %d removed%s; now %d models" % (
+    print("model list: %d added%s, %d removed%s; now %d models, discovery on" % (
         len(added), " (%s)" % " ".join(added) if added else "",
         len(removed), " (%s)" % " ".join(removed) if removed else "", len(models)))
 selected = get("model")
 selected = selected.get("default") if isinstance(selected, dict) and selected.get("provider") == "custom:kubetee" else None
 if selected and selected not in models:
-    print("SELECTED MODEL GONE: %s is no longer offered to this key. It is still the selected model: nothing was "
-          "switched. Ask the user for a new one from: %s. Then run Provider (Hermes) with MODEL set"
-          % (selected, " ".join(models)))
+    print("SELECTED MODEL NOT ELIGIBLE: %s is not %s chat model this key can use. It is still the selected model: "
+          "nothing was switched. Ask the user for a new one from: %s. Then run Provider (Hermes) with MODEL set"
+          % (selected, "a -tee" if profile == "kubetee-tee" else "a", " ".join(models)))
     sys.exit(3)
 EOF
   python3 "$HOME_DIR/scripts/kubetee-models.py" "$PROFILE"
@@ -651,12 +655,14 @@ else
 fi
 ```
 
-It must print `model list: up to date (<n> models)` or `model list: <n> added
-(<ids>), <n> removed (<ids>); now <n> models`: tell the user that line. On
-`SELECTED MODEL GONE:` (exit 3) the list is updated and the selection is not:
-ask the user which model they want, then run **Provider (Hermes)** with it.
-Hermes shows the new list in a new session. **Undo:** none needed; the next
-run writes the live list again.
+It must print `model list: up to date (<n> models), discovery on` or `model
+list: <n> added (<ids>), <n> removed (<ids>); now <n> models, discovery on`:
+tell the user that line. On `SELECTED MODEL NOT ELIGIBLE:` (exit 3) the
+selected model is not a chat model of this profile (in `kubetee-tee`: not a
+`-tee` chat model), or is no longer offered. Nothing is switched: tell the
+user, ask which model they want, then run **Provider (Hermes)** with it.
+**Undo:** `hermes -p "$PROFILE" config set providers.kubetee.discover_models
+false` pins the picker to the saved list again.
 
 #### Confidential settings (Hermes, strict only)
 

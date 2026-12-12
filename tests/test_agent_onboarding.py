@@ -4877,11 +4877,13 @@ class HermesModelListRefreshTest(unittest.TestCase):
         self.assertEqual(provider["models"], self.OLD + sorted(self.NEW))
         self.assertEqual(len(provider["models"]), 9)
         self.assertFalse(set(provider["models"]) & set(self.OTHER))
-        self.assertIs(provider["discover_models"], False)
-        self.assertEqual(out.stdout.strip(), "model list: 4 added (%s), 0 removed; now 9 models" % " ".join(sorted(self.NEW)))
+        self.assertIs(provider["discover_models"], True)  # discovery on; the saved list is the fallback
+        self.assertEqual(out.stdout.strip(),
+                         "model list: 4 added (%s), 0 removed; now 9 models, discovery on" % " ".join(sorted(self.NEW)))
         # Only the list changed: the selection, the effort, the key and the other provider are as before.
         after = json.loads(json.dumps(state["config"]))
         after["providers"]["kubetee"]["models"] = before["providers"]["kubetee"]["models"]
+        after["providers"]["kubetee"]["discover_models"] = False
         self.assertEqual(after, before)
         self.assertEqual((hermes_home / ".env").read_text(), "OTHER=1\nKUBETEE_API_KEY=sk-fake\n")
         self.assertEqual([c[:3] for c in state["calls"] if c[1] == "set"], [["config", "set", "providers.kubetee"]])
@@ -4893,7 +4895,7 @@ class HermesModelListRefreshTest(unittest.TestCase):
         (home / "state.json").write_text(json.dumps(state))
         out, again, _ = self.refresh(home, hermes_home, routes)
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertEqual(out.stdout.strip(), "model list: up to date (9 models)")
+        self.assertEqual(out.stdout.strip(), "model list: up to date (9 models), discovery on")
         self.assertEqual(again["config"], state["config"])
         self.assertFalse([c for c in again["calls"] if c[1] == "set"])
 
@@ -4904,29 +4906,48 @@ class HermesModelListRefreshTest(unittest.TestCase):
         self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
         self.assertIn("model list: 4 added (%s), 1 removed (vendor/selected-tee); now 8 models" % " ".join(sorted(self.NEW)),
                       out.stdout)
-        self.assertIn("SELECTED MODEL GONE: vendor/selected-tee is no longer offered to this key. It is still the "
-                      "selected model: nothing was switched. Ask the user", out.stdout)
+        self.assertIn("SELECTED MODEL NOT ELIGIBLE: vendor/selected-tee is not a -tee chat model this key can use. It is "
+                      "still the selected model: nothing was switched. Ask the user", out.stdout)
         config = state["config"]
         self.assertEqual(config["model"]["default"], "vendor/selected-tee")
         self.assertEqual(config["providers"]["kubetee"]["default_model"], "vendor/selected-tee")
         self.assertEqual(config["agent"]["reasoning_effort"], "high")
         self.assertEqual(config["providers"]["kubetee"]["models"], left + sorted(self.NEW))
 
+    def test_a_model_picked_in_the_picker_that_is_not_a_tee_chat_model_is_reported(self):
+        # With discovery on the picker can select any id the key sees: the guard does not depend on names.
+        chat = self.OLD + ["vendor/plain-chat"]
+        for picked, strict in (("vendor/video-tee", True), ("vendor/embed-tee", True), ("vendor/plain-chat", True),
+                               ("vendor/decide-tee", False)):
+            with self.subTest(picked=picked, strict=strict):
+                name = "kubetee-tee" if strict else "work"
+                home, hermes_home = self.profile(name=name, selected=picked, discover=True)
+                out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name=name)
+                self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
+                self.assertIn("SELECTED MODEL NOT ELIGIBLE: %s is not %s chat model this key can use"
+                              % (picked, "a -tee" if strict else "a"), out.stdout)
+                self.assertEqual(state["config"]["model"]["default"], picked)   # reported, never switched
+                self.assertNotIn(picked, state["config"]["providers"]["kubetee"]["models"])
+        home, hermes_home = self.profile(name="work", selected="vendor/plain-chat", discover=True)
+        out, _, _ = self.refresh(home, hermes_home, self.routes(chat), name="work")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
     def test_the_confidential_profile_keeps_only_tee_ids_and_another_profile_keeps_every_chat_id(self):
         chat = self.OLD + ["vendor/plain-chat"]
-        home, hermes_home = self.profile()
+        home, hermes_home = self.profile(discover=True)
         out, state, _ = self.refresh(home, hermes_home, self.routes(chat))
-        self.assertEqual(out.stdout.strip(), "model list: up to date (5 models)")
+        self.assertEqual(out.stdout.strip(), "model list: up to date (5 models), discovery on")
         home, hermes_home = self.profile(name="work")
         out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name="work")
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
         self.assertEqual(state["config"]["providers"]["kubetee"]["models"], chat)
 
-    def test_discovery_is_switched_back_off_and_a_failed_read_changes_nothing(self):
-        home, hermes_home = self.profile(discover=True)
+    def test_discovery_is_switched_on_and_a_failed_read_changes_nothing(self):
+        home, hermes_home = self.profile(discover=False)
         out, state, _ = self.refresh(home, hermes_home, self.routes(self.OLD))
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
-        self.assertIs(state["config"]["providers"]["kubetee"]["discover_models"], False)
+        self.assertIs(state["config"]["providers"]["kubetee"]["discover_models"], True)
+        self.assertEqual(state["config"]["providers"]["kubetee"]["models"], self.OLD)
         home, hermes_home = self.profile()
         before = json.loads((home / "state.json").read_text())["config"]
         for routes in ({self.MODELS_URL: {"status": 401, "body": b"{}".hex()}},
@@ -4949,25 +4970,31 @@ class HermesModelListRefreshTest(unittest.TestCase):
                 result, _ = run_with_gateway(path, self.routes(chat), (
                     str(hermes_home / ".env"), "null", "null", "vendor/selected-tee", "high", name), home=home)
                 self.assertEqual(result.returncode, 0, result.stderr)
-                written = json.loads(result.stdout.strip().splitlines()[-1])["provider"]["models"]
+                provider = json.loads(result.stdout.strip().splitlines()[-1])["provider"]
+                self.assertIs(provider["discover_models"], True)
+                written = provider["models"]
                 out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name=name)
                 self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
                 self.assertEqual(set(state["config"]["providers"]["kubetee"]["models"]), set(written))
 
     def test_the_text_and_the_changelog(self):
         flat = " ".join(self.doc.split())
-        for needle in ('Hermes\'s own "Refresh models" button stays pinned to the saved list, and this block is the way '
-                       "to update it",
+        for needle in ("the picker shows what the key can use; a few entries are not chat models (video, embeddings, "
+                       "decisions) and fail if chosen for chat",
+                       "The Hermes app was not run when this part was written",
+                       "export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
                        'test -f "$HOME_DIR/scripts/kubetee-models.py"; then python3 "$HOME_DIR/scripts/kubetee-models.py" '
                        '"$PROFILE"',
                        '("Model list (Hermes)", "provider")',
                        "**Refresh the model list.** The saved list is a copy made by this block"):
             self.assertIn(needle, flat)
-        self.assertNotIn('"discover_models": True', self.doc)
+        self.assertNotIn('"discover_models": False', self.doc)
         entry = changelog_entry("2.2.9")
         self.assertEqual(entry["apply"]["hermes"], ["Model list (Hermes)"])
         for cli, parts in entry["apply"].items():
-            if cli != "hermes":
+            if cli == "codex":       # Codex reads the gateway's list itself: only its launcher stamp
+                self.assertEqual(parts, ["codex-kubetee launcher (Codex)"])
+            elif cli != "hermes":
                 self.assertEqual(parts[0], "Key, model and effort (coding CLIs)")
                 self.assertEqual(len(parts), 3)
         self.assertLessEqual(len(entry["summary"]), 300)
@@ -5010,3 +5037,55 @@ class CliModelListRefreshTest(RenamedModelCatalogTest):
         self.assertIn("vendor/gone-tee", result.stderr)
         self.assertEqual((self.conf / "codex.model").read_text(), "vendor/gone-tee\n")
         self.assertEqual((self.conf / "codex.models").read_text(), "vendor/gone-tee\n")
+
+
+class ClaudeLauncherLiveModelTest(unittest.TestCase):
+    """2.2.9: claude-kubetee starts on a model published after the setup, when the gateway calls it a -tee chat model."""
+
+    MODELS_URL = "https://llm.kubetee.ai/v1/models?include_metadata=true"
+
+    @classmethod
+    def setUpClass(cls):
+        doc = full_skill()
+        cls.launcher = next(b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.DOTALL)
+                            if 'cat > "$HOME/.local/bin/claude-kubetee.new" <<\'EOF\'' in b)
+        match = re.search(r'live="\$\(python3 - "\$conf/claude-code\.key" "\$model" "\$fast" <<\'PY\'\n(.*?)\nPY\n', cls.launcher,
+                          flags=re.DOTALL)
+        assert match is not None
+        cls.lookup = match.group(1) + "\n"
+
+    def look(self, model, fast):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / "key").write_text("sk-fake\n")
+        (home / "lookup.py").write_text(self.lookup)
+        rows = [{"id": "vendor/new-tee", "mode": "chat", "max_input_tokens": 262144},
+                {"id": "vendor/no-mode-tee"}, {"id": "vendor/plain", "mode": "chat", "max_input_tokens": 1000},
+                {"id": "vendor/video-tee", "mode": "video_generation"}, {"id": "vendor/embed-tee", "mode": "embedding"}]
+        routes = {self.MODELS_URL: {"body": json.dumps({"data": rows}).encode().hex()}}
+        return run_with_gateway(home / "lookup.py", routes, (str(home / "key"), model, fast), home=home)
+
+    def test_an_unsaved_tee_chat_model_gets_its_context_size_from_the_gateway(self):
+        result, seen = self.look("vendor/new-tee", "vendor/no-mode-tee")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split(), ["262144", "131072"])
+        self.assertEqual(seen[0]["headers"].get("Authorization"), "Bearer sk-fake")
+        self.assertNotIn("sk-fake", result.stdout)
+
+    def test_a_model_that_is_not_a_tee_chat_model_is_refused(self):
+        for model in ("vendor/video-tee", "vendor/embed-tee", "vendor/plain", "vendor/unknown-tee"):
+            with self.subTest(model=model):
+                result, _ = self.look(model, "vendor/new-tee")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout.strip(), "")
+                result, _ = self.look("vendor/new-tee", model)
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_the_launcher_asks_only_when_the_saved_list_does_not_know_the_model(self):
+        launcher = self.launcher
+        self.assertLess(launcher.index('if [ -z "$window" ] || [ -z "$fast_window" ]; then'), launcher.index("<<'PY'\nimport json, ssl"))
+        self.assertIn("is not a -tee chat model this key can use, or the gateway did not answer", launcher)
+        self.assertIn("export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1", launcher)
+        # The suffix rule still comes first and needs no network.
+        self.assertLess(launcher.index("confidential mode requires a model id ending in -tee"),
+                        launcher.index('if [ -z "$window" ]'))
