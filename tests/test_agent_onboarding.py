@@ -2103,7 +2103,7 @@ class HermesChangesTest(unittest.TestCase):
         result, _ = self.run_changes("kubetee-tee", {"version": "2.1.0", "mode": "kubetee", "policy": "strict",
                                                      "parts": ["profile", "hub"]})
         reruns = [l[len("RERUN: "):] for l in result.stdout.splitlines() if l.startswith("RERUN: ")]
-        self.assertEqual(reruns, ["Confidential settings (Hermes, strict only)",
+        self.assertEqual(reruns, ["Model list (Hermes)", "Confidential settings (Hermes, strict only)",
                                   "KubeTEE Hub skills: the sync script (both blocks: the sync script and the "
                                   "instructions script)", "KubeTEE skills (Hermes)", "Privacy check (Hermes)"])
 
@@ -3678,9 +3678,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.8 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.8 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.8 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.9 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.9 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.9 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3709,7 +3709,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.8 codex")
+        launcher = self.block("kubetee-launcher 2.2.9 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3744,7 +3744,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.8 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.9 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4054,7 +4054,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.8 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.9 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4781,3 +4781,311 @@ class KimiToolsCallableTest(unittest.TestCase):
         for part in ("Default kimi (Kimi Code)", "kimi-kubetee launcher (Kimi Code)", "Check and record (Kimi Code)"):
             self.assertIn(part, entry["apply"]["kimi-code"])
         self.assertLessEqual(len(entry["summary"]), 300)
+
+
+FAKE_HERMES_CONFIG = r"""#!/usr/bin/env python3
+import json, os, sys
+path = os.environ["FAKE_HERMES_STATE"]
+state = json.load(open(path))
+a = sys.argv[1:]
+assert a[:2] == ["-p", state["profile"]], a
+a = a[2:]
+state["calls"].append(a[:3])
+if a[:2] == ["config", "get"]:
+    value = state["config"]
+    for part in a[2].split("."):
+        value = value.get(part) if isinstance(value, dict) else None
+    json.dump(state, open(path, "w"))
+    if value is None:
+        print("Config key not set")
+        sys.exit(1)
+    print(json.dumps(value))
+elif a[:3] == ["config", "set", "providers.kubetee"]:
+    state["config"]["providers"]["kubetee"] = json.loads(a[3])
+    json.dump(state, open(path, "w"))
+    print("set providers.kubetee")
+else:
+    sys.exit("fake hermes: unexpected " + " ".join(a))
+"""
+
+
+class HermesModelListRefreshTest(unittest.TestCase):
+    """2.2.9: a Hermes profile set up earlier gets the chat models published since, and nothing else changes."""
+
+    OLD = ["vendor/a-tee", "vendor/selected-tee", "vendor/b-tee", "vendor/c-tee", "vendor/d-tee"]
+    NEW = ["vendor/z-new-tee", "vendor/m-new-tee", "vendor/e-new-tee", "vendor/k-new-tee"]
+    OTHER = {"vendor/image-tee": "image_generation", "vendor/video-tee": "video_generation",
+             "vendor/decide-tee": "decisions", "vendor/embed-tee": "embedding"}
+    MODELS_URL = "https://llm.kubetee.ai/v1/models?include_metadata=true"
+    INFO_URL = "https://llm.kubetee.ai/v1/model/info"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.script = heredoc(cls.doc, 'cat > "$HOME_DIR/scripts/kubetee-models.py" <<\'EOF\'')
+
+    def profile(self, name="kubetee-tee", selected="vendor/selected-tee", saved=None, discover=False):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        hermes_home = home / "profiles" / name
+        (hermes_home / "scripts").mkdir(parents=True)
+        (hermes_home / "scripts" / "kubetee-models.py").write_text(self.script)
+        (hermes_home / ".env").write_text("OTHER=1\nKUBETEE_API_KEY=sk-fake\n")
+        (home / "bin").mkdir()
+        (home / "bin" / "hermes").write_text(FAKE_HERMES_CONFIG.replace("/usr/bin/env python3", sys.executable))
+        (home / "bin" / "hermes").chmod(0o755)
+        state = {"profile": name, "calls": [], "config": {
+            "model": {"provider": "custom:kubetee", "default": selected, "base_url": "https://llm.kubetee.ai/v1",
+                      "api_mode": "chat_completions"},
+            "agent": {"reasoning_effort": "high"},
+            "providers": {"kubetee": {"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
+                                      "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
+                                      "default_model": selected, "discover_models": discover,
+                                      "models": list(self.OLD if saved is None else saved)},
+                          "other": {"name": "Other", "models": ["x"]}}}}
+        (home / "state.json").write_text(json.dumps(state))
+        return home, hermes_home
+
+    def routes(self, chat, tee_only_extra=()):
+        # The live list in another order than the saved one, the mode left out for one chat row, and four
+        # rows that are not chat models.
+        ids = list(reversed(chat)) + list(self.OTHER) + list(tee_only_extra)
+        rows = [{"model_name": n, "model_info": {"mode": self.OTHER.get(n, "chat")}} for n in ids]
+        listed = [{"id": n, **({} if n == chat[0] else {"mode": self.OTHER.get(n, "chat")})} for n in ids]
+        return {self.MODELS_URL: {"body": json.dumps({"data": listed}).encode().hex()},
+                self.INFO_URL: {"body": json.dumps({"data": rows}).encode().hex()}}
+
+    def refresh(self, home, hermes_home, routes, name="kubetee-tee"):
+        tmp = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, tmp, True)
+        (tmp / "routes.json").write_text(json.dumps(routes))
+        env = {"PATH": "%s:/usr/bin:/bin" % (home / "bin"), "HOME": str(home),
+               "FAKE_HERMES_STATE": str(home / "state.json")}
+        out = subprocess.run([sys.executable, "-I", "-c", FAKE_GATEWAY, str(tmp / "routes.json"),
+                              str(hermes_home / "scripts" / "kubetee-models.py"), str(tmp / "log.json"), name],
+                             capture_output=True, text=True, env=env)
+        return out, json.loads((home / "state.json").read_text()), json.loads((tmp / "log.json").read_text())
+
+    def test_an_old_five_model_list_gets_the_nine_chat_models_and_nothing_else_changes(self):
+        home, hermes_home = self.profile()
+        before = json.loads((home / "state.json").read_text())["config"]
+        routes = self.routes(self.OLD + self.NEW)
+        out, state, seen = self.refresh(home, hermes_home, routes)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        provider = state["config"]["providers"]["kubetee"]
+        # A stable order: the saved ids keep their place, the new ones follow by name.
+        self.assertEqual(provider["models"], self.OLD + sorted(self.NEW))
+        self.assertEqual(len(provider["models"]), 9)
+        self.assertFalse(set(provider["models"]) & set(self.OTHER))
+        self.assertIs(provider["discover_models"], True)  # discovery on; the saved list is the fallback
+        self.assertEqual(out.stdout.strip(),
+                         "model list: 4 added (%s), 0 removed; now 9 models, discovery on" % " ".join(sorted(self.NEW)))
+        # Only the list changed: the selection, the effort, the key and the other provider are as before.
+        after = json.loads(json.dumps(state["config"]))
+        after["providers"]["kubetee"]["models"] = before["providers"]["kubetee"]["models"]
+        after["providers"]["kubetee"]["discover_models"] = False
+        self.assertEqual(after, before)
+        self.assertEqual((hermes_home / ".env").read_text(), "OTHER=1\nKUBETEE_API_KEY=sk-fake\n")
+        self.assertEqual([c[:3] for c in state["calls"] if c[1] == "set"], [["config", "set", "providers.kubetee"]])
+        self.assertEqual([r["url"] for r in seen], [self.MODELS_URL, self.INFO_URL])
+        self.assertTrue(all(r["headers"].get("Authorization") == "Bearer sk-fake" for r in seen))
+        self.assertNotIn("sk-fake", out.stdout + out.stderr)
+        # A second run changes nothing and writes nothing.
+        state["calls"] = []
+        (home / "state.json").write_text(json.dumps(state))
+        out, again, _ = self.refresh(home, hermes_home, routes)
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(out.stdout.strip(), "model list: up to date (9 models), discovery on")
+        self.assertEqual(again["config"], state["config"])
+        self.assertFalse([c for c in again["calls"] if c[1] == "set"])
+
+    def test_a_selected_model_that_disappeared_is_reported_and_not_replaced(self):
+        home, hermes_home = self.profile()
+        left = [m for m in self.OLD if m != "vendor/selected-tee"]
+        out, state, _ = self.refresh(home, hermes_home, self.routes(left + self.NEW))
+        self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
+        self.assertIn("model list: 4 added (%s), 1 removed (vendor/selected-tee); now 8 models" % " ".join(sorted(self.NEW)),
+                      out.stdout)
+        self.assertIn("SELECTED MODEL NOT ELIGIBLE: vendor/selected-tee is not a -tee chat model this key can use. It is "
+                      "still the selected model: nothing was switched. Ask the user", out.stdout)
+        config = state["config"]
+        self.assertEqual(config["model"]["default"], "vendor/selected-tee")
+        self.assertEqual(config["providers"]["kubetee"]["default_model"], "vendor/selected-tee")
+        self.assertEqual(config["agent"]["reasoning_effort"], "high")
+        self.assertEqual(config["providers"]["kubetee"]["models"], left + sorted(self.NEW))
+
+    def test_a_model_picked_in_the_picker_that_is_not_a_tee_chat_model_is_reported(self):
+        # With discovery on the picker can select any id the key sees: the guard does not depend on names.
+        chat = self.OLD + ["vendor/plain-chat"]
+        for picked, strict in (("vendor/video-tee", True), ("vendor/embed-tee", True), ("vendor/plain-chat", True),
+                               ("vendor/decide-tee", False)):
+            with self.subTest(picked=picked, strict=strict):
+                name = "kubetee-tee" if strict else "work"
+                home, hermes_home = self.profile(name=name, selected=picked, discover=True)
+                out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name=name)
+                self.assertEqual(out.returncode, 3, out.stdout + out.stderr)
+                self.assertIn("SELECTED MODEL NOT ELIGIBLE: %s is not %s chat model this key can use"
+                              % (picked, "a -tee" if strict else "a"), out.stdout)
+                self.assertEqual(state["config"]["model"]["default"], picked)   # reported, never switched
+                self.assertNotIn(picked, state["config"]["providers"]["kubetee"]["models"])
+        home, hermes_home = self.profile(name="work", selected="vendor/plain-chat", discover=True)
+        out, _, _ = self.refresh(home, hermes_home, self.routes(chat), name="work")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def test_the_confidential_profile_keeps_only_tee_ids_and_another_profile_keeps_every_chat_id(self):
+        chat = self.OLD + ["vendor/plain-chat"]
+        home, hermes_home = self.profile(discover=True)
+        out, state, _ = self.refresh(home, hermes_home, self.routes(chat))
+        self.assertEqual(out.stdout.strip(), "model list: up to date (5 models), discovery on")
+        home, hermes_home = self.profile(name="work")
+        out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name="work")
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertEqual(state["config"]["providers"]["kubetee"]["models"], chat)
+
+    def test_discovery_is_switched_on_and_a_failed_read_changes_nothing(self):
+        home, hermes_home = self.profile(discover=False)
+        out, state, _ = self.refresh(home, hermes_home, self.routes(self.OLD))
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+        self.assertIs(state["config"]["providers"]["kubetee"]["discover_models"], True)
+        self.assertEqual(state["config"]["providers"]["kubetee"]["models"], self.OLD)
+        home, hermes_home = self.profile()
+        before = json.loads((home / "state.json").read_text())["config"]
+        for routes in ({self.MODELS_URL: {"status": 401, "body": b"{}".hex()}},
+                       {self.MODELS_URL: {"body": json.dumps({"data": []}).encode().hex()},
+                        self.INFO_URL: {"body": json.dumps({"data": []}).encode().hex()}}):
+            out, state, _ = self.refresh(home, hermes_home, routes)
+            self.assertNotEqual(out.returncode, 0)
+            self.assertIn("nothing changed", out.stderr)
+            self.assertEqual(state["config"], before)
+
+    def test_the_same_models_as_the_provider_part(self):
+        # The provider part and the refresh must agree on the list for one gateway answer.
+        provider_script = heredoc(self.doc, 'python3 - "$ENV_FILE" "$OLD" "$OLDEFFORT" "$MODEL" "$EFFORT" "$PROFILE" <<\'EOF\'')
+        chat = self.OLD + self.NEW + ["vendor/plain-chat"]
+        for name in ("kubetee-tee", "work"):
+            with self.subTest(profile=name):
+                home, hermes_home = self.profile(name=name, saved=[])
+                path = home / "provider.py"
+                path.write_text(provider_script)
+                result, _ = run_with_gateway(path, self.routes(chat), (
+                    str(hermes_home / ".env"), "null", "null", "vendor/selected-tee", "high", name), home=home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                provider = json.loads(result.stdout.strip().splitlines()[-1])["provider"]
+                self.assertIs(provider["discover_models"], True)
+                written = provider["models"]
+                out, state, _ = self.refresh(home, hermes_home, self.routes(chat), name=name)
+                self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+                self.assertEqual(set(state["config"]["providers"]["kubetee"]["models"]), set(written))
+
+    def test_the_text_and_the_changelog(self):
+        flat = " ".join(self.doc.split())
+        for needle in ("the picker shows what the key can use; a few entries are not chat models (video, embeddings, "
+                       "decisions) and fail if chosen for chat",
+                       "The Hermes app was not run when this part was written",
+                       "export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1",
+                       'test -f "$HOME_DIR/scripts/kubetee-models.py"; then python3 "$HOME_DIR/scripts/kubetee-models.py" '
+                       '"$PROFILE"',
+                       '("Model list (Hermes)", "provider")',
+                       "**Refresh the model list.** The saved list is a copy made by this block"):
+            self.assertIn(needle, flat)
+        self.assertNotIn('"discover_models": False', self.doc)
+        entry = changelog_entry("2.2.9")
+        self.assertEqual(entry["apply"]["hermes"], ["Model list (Hermes)"])
+        for cli, parts in entry["apply"].items():
+            if cli == "codex":       # Codex reads the gateway's list itself: only its launcher stamp
+                self.assertEqual(parts, ["codex-kubetee launcher (Codex)"])
+            elif cli != "hermes":
+                self.assertEqual(parts[0], "Key, model and effort (coding CLIs)")
+                self.assertEqual(len(parts), 3)
+        self.assertLessEqual(len(entry["summary"]), 300)
+
+
+class CliModelListRefreshTest(RenamedModelCatalogTest):
+    """2.2.9: the key and model block refreshes a coding CLI's saved list and says what changed."""
+
+    def test_empty_answers_keep_the_choice_and_report_the_new_models(self):
+        for cli in ("claude-code", "codex", "opencode", "kimi-code"):
+            with self.subTest(cli=cli):
+                old = [n for n in self.CHAT if n not in (self.QWEN, "vendor/another-chat-tee")] + ["vendor/gone-tee"]
+                (self.conf / (cli + ".key")).write_text("sk-fake\n")
+                (self.conf / (cli + ".model")).write_text(self.DEFAULT + "\n")
+                (self.conf / (cli + ".effort")).write_text("medium\n")
+                (self.conf / (cli + ".fast")).write_text(self.FAST + "\n")
+                (self.conf / (cli + ".models")).write_text("".join(n + "\n" for n in old))
+                args = (cli, str(self.keydir), "", "", "kubetee", "")
+                result, _ = run_with_gateway(self.cli_script_path, self.routes, args, home=self.home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("model list: 2 added (%s vendor/not-active-yet-tee), 1 removed (vendor/gone-tee); now 7 models"
+                              % "vendor/another-chat-tee", result.stdout)
+                self.assertEqual((self.conf / (cli + ".model")).read_text().strip(), self.DEFAULT)
+                self.assertEqual((self.conf / (cli + ".effort")).read_text().strip(), "medium")
+                self.assertEqual((self.conf / (cli + ".key")).read_text(), "sk-fake\n")
+                self.assertEqual(set((self.conf / (cli + ".models")).read_text().split()), set(self.CHAT))
+                self.assertNotIn(self.EMBEDDING, (self.conf / (cli + ".info.json")).read_text())
+                result, _ = run_with_gateway(self.cli_script_path, self.routes, args, home=self.home)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertNotIn("model list:", result.stdout)
+
+    def test_a_stored_model_that_disappeared_stops_and_keeps_the_files(self):
+        (self.conf / "codex.key").write_text("sk-fake\n")
+        (self.conf / "codex.model").write_text("vendor/gone-tee\n")
+        (self.conf / "codex.effort").write_text("high\n")
+        (self.conf / "codex.models").write_text("vendor/gone-tee\n")
+        result, _ = run_with_gateway(self.cli_script_path, self.routes,
+                                     ("codex", str(self.keydir), "", "", "kubetee", ""), home=self.home)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("vendor/gone-tee", result.stderr)
+        self.assertEqual((self.conf / "codex.model").read_text(), "vendor/gone-tee\n")
+        self.assertEqual((self.conf / "codex.models").read_text(), "vendor/gone-tee\n")
+
+
+class ClaudeLauncherLiveModelTest(unittest.TestCase):
+    """2.2.9: claude-kubetee starts on a model published after the setup, when the gateway calls it a -tee chat model."""
+
+    MODELS_URL = "https://llm.kubetee.ai/v1/models?include_metadata=true"
+
+    @classmethod
+    def setUpClass(cls):
+        doc = full_skill()
+        cls.launcher = next(b for b in re.findall(r"```bash\n(.*?)```", doc, flags=re.DOTALL)
+                            if 'cat > "$HOME/.local/bin/claude-kubetee.new" <<\'EOF\'' in b)
+        match = re.search(r'live="\$\(python3 - "\$conf/claude-code\.key" "\$model" "\$fast" <<\'PY\'\n(.*?)\nPY\n', cls.launcher,
+                          flags=re.DOTALL)
+        assert match is not None
+        cls.lookup = match.group(1) + "\n"
+
+    def look(self, model, fast):
+        home = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, home, True)
+        (home / "key").write_text("sk-fake\n")
+        (home / "lookup.py").write_text(self.lookup)
+        rows = [{"id": "vendor/new-tee", "mode": "chat", "max_input_tokens": 262144},
+                {"id": "vendor/no-mode-tee"}, {"id": "vendor/plain", "mode": "chat", "max_input_tokens": 1000},
+                {"id": "vendor/video-tee", "mode": "video_generation"}, {"id": "vendor/embed-tee", "mode": "embedding"}]
+        routes = {self.MODELS_URL: {"body": json.dumps({"data": rows}).encode().hex()}}
+        return run_with_gateway(home / "lookup.py", routes, (str(home / "key"), model, fast), home=home)
+
+    def test_an_unsaved_tee_chat_model_gets_its_context_size_from_the_gateway(self):
+        result, seen = self.look("vendor/new-tee", "vendor/no-mode-tee")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.split(), ["262144", "131072"])
+        self.assertEqual(seen[0]["headers"].get("Authorization"), "Bearer sk-fake")
+        self.assertNotIn("sk-fake", result.stdout)
+
+    def test_a_model_that_is_not_a_tee_chat_model_is_refused(self):
+        for model in ("vendor/video-tee", "vendor/embed-tee", "vendor/plain", "vendor/unknown-tee"):
+            with self.subTest(model=model):
+                result, _ = self.look(model, "vendor/new-tee")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertEqual(result.stdout.strip(), "")
+                result, _ = self.look("vendor/new-tee", model)
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_the_launcher_asks_only_when_the_saved_list_does_not_know_the_model(self):
+        launcher = self.launcher
+        self.assertLess(launcher.index('if [ -z "$window" ] || [ -z "$fast_window" ]; then'), launcher.index("<<'PY'\nimport json, ssl"))
+        self.assertIn("is not a -tee chat model this key can use, or the gateway did not answer", launcher)
+        self.assertIn("export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1", launcher)
+        # The suffix rule still comes first and needs no network.
+        self.assertLess(launcher.index("confidential mode requires a model id ending in -tee"),
+                        launcher.index('if [ -z "$window" ]'))

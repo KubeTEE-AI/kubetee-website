@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.8 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -58,6 +58,7 @@ import json, os, re, ssl, sys, urllib.request
 CHANGELOG = "https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json"
 # Step 4 headings (as CHANGELOG.json names them) and the part each one sets up.
 PARTS = [("Profile (Hermes)", "profile"), ("Key (Hermes)", "key"), ("Provider (Hermes)", "provider"),
+         ("Model list (Hermes)", "provider"),
          ("Confidential settings (Hermes, strict only)", "confidential"), ("MCP tools (Hermes)", "mcp"),
          ("KubeTEE Hub skills: the sync script", "hub"), ("KubeTEE skills (Hermes)", "hub"),
          ("This skill in the profile (Hermes)", "skill"), ("Privacy check (Hermes)", "privacy"),
@@ -199,6 +200,17 @@ Read every line to the user. Then:
    Hermes part needed to run, and the block recorded the new version.
    `changelog: unavailable`: the check could not run; tell the user and
    continue.
+
+Then refresh the saved model list and check the selected model. The block
+does nothing in a profile set up before 2.2.9, until **Model list (Hermes)**
+has run there once; tell the user its `model list:` line when it names a
+change, and follow that part on `SELECTED MODEL NOT ELIGIBLE:`:
+
+```bash
+if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -f "$HOME_DIR/scripts/kubetee-models.py"; then
+  python3 "$HOME_DIR/scripts/kubetee-models.py" "$PROFILE"
+fi
+```
 
 Then run the privacy check. It prints nothing unless Hermes or the profile's
 settings changed and there is a new finding:
@@ -515,7 +527,7 @@ if model.endswith("-tee"):
           "incomplete" % model, file=sys.stderr)
 print(json.dumps({"provider": {"name": "KubeTEE", "api": "https://llm.kubetee.ai/v1",
                                "key_env": "KUBETEE_API_KEY", "transport": "chat_completions",
-                               "default_model": model, "discover_models": False, "models": ids},
+                               "default_model": model, "discover_models": True, "models": ids},
                   "model": model, "effort": effort}))
 EOF
 )"; then
@@ -544,6 +556,113 @@ hermes -p "$PROFILE" chat -q "Reply with exactly: KubeTEE OK"
 and the reply in the `☤ Hermes` box must be `KubeTEE OK` (reasoning may print
 above it). A notice that `agent.reasoning_effort` is not a recognized config
 key is expected: Hermes 0.23.6 and 1.0.0 read that key.
+
+#### Model list (Hermes)
+
+The provider has live discovery on (`discover_models: true`): Hermes's model
+picker and its "Refresh models" button ask the gateway, so a model published
+later shows up by itself. Tell the user once: the picker shows what the key
+can use; a few entries are not chat models (video, embeddings, decisions) and
+fail if chosen for chat. The provider also keeps a saved list
+(`providers.kubetee.models`): Hermes shows it when the gateway does not
+answer. This block ("refresh the KubeTEE model list") switches discovery on
+in a profile set up before 2.2.9 and refreshes the saved list with the same
+models as **Provider (Hermes)** (chat only; in `kubetee-tee` only ids ending
+in `-tee`). It also checks the selected model, because the picker can select
+any id: it must be one of those models. The selected model, the effort, the
+key and the provider stay as they are. It costs nothing: it lists models and
+calls none. The block saves itself in the profile's `scripts/` (Step 0 runs
+it from there). The Hermes app was not run when this part was written: it
+follows Hermes's source and documentation, and was tested on profile
+files.
+
+```bash
+if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$ENV_FILE")" && test -d "$HOME_DIR"; then
+  mkdir -p "$HOME_DIR/scripts"
+  cat > "$HOME_DIR/scripts/kubetee-models.py" <<'EOF'
+"""Refresh the saved KubeTEE model list of this Hermes profile from the live gateway.
+
+usage: kubetee-models.py PROFILE
+"""
+import json, os, ssl, subprocess, sys, urllib.request
+if len(sys.argv) != 2 or not sys.argv[1]:
+    sys.exit("usage: kubetee-models.py PROFILE")
+profile = sys.argv[1]
+home = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+def hermes(*a):
+    return subprocess.run(["hermes", "-p", profile, *a], capture_output=True, text=True, stdin=subprocess.DEVNULL)
+def get(name):
+    try:
+        return json.loads(hermes("config", "get", name, "--json").stdout)
+    except ValueError:
+        return None
+provider = get("providers.kubetee")
+if not isinstance(provider, dict) or not isinstance(provider.get("models"), list):
+    sys.exit("model list: this profile has no KubeTEE provider with a saved list: run Provider (Hermes)")
+try:
+    with open(os.path.join(home, ".env")) as f:
+        key = next((l.split("=", 1)[1].strip() for l in f.read().splitlines() if l.startswith("KUBETEE_API_KEY=")), "")
+except OSError:
+    key = ""
+if not key:
+    sys.exit("model list: no KUBETEE_API_KEY in the profile: run Key (Hermes)")
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+def get_json(url):
+    request = urllib.request.Request(url, headers={"Authorization": "Bearer " + key})
+    with urllib.request.urlopen(request, timeout=60, context=ctx) as r:
+        return json.load(r)["data"]
+try:
+    data = get_json("https://llm.kubetee.ai/v1/models?include_metadata=true")
+    rows = get_json("https://llm.kubetee.ai/v1/model/info")
+except Exception as e:
+    sys.exit("model list: cannot read the live list (%s): check the key and the credit; nothing changed" % str(e)[:200])
+# The same choice as Provider (Hermes): chat rows only, and only -tee ids in kubetee-tee.
+by_id = {r.get("model_name"): r for r in rows if isinstance(r, dict)}
+def chat_row(name):
+    return ((by_id.get(name) or {}).get("model_info") or {}).get("mode") in (None, "chat")
+live = [n for n in dict.fromkeys(m["id"] for m in data if m.get("mode") in (None, "chat")) if chat_row(n)]
+if profile == "kubetee-tee":
+    live = [n for n in live if n.endswith("-tee")]
+if not live:
+    sys.exit("model list: the gateway returned no chat model for this key; nothing changed")
+saved = [m for m in provider["models"] if isinstance(m, str)]
+added = sorted(set(live) - set(saved))
+removed = sorted(set(saved) - set(live))
+# A stable order: the saved ids keep their place, new ids follow in name order.
+models = [m for m in dict.fromkeys(saved) if m in live] + added
+if models == provider["models"] and provider.get("discover_models") is True:
+    print("model list: up to date (%d models), discovery on" % len(models))
+else:
+    new = dict(provider, models=models, discover_models=True)
+    done = hermes("config", "set", "providers.kubetee", json.dumps(new))
+    if done.returncode != 0:
+        sys.exit("model list: Hermes did not save the list: %s" % (done.stderr or done.stdout).strip()[:300])
+    print("model list: %d added%s, %d removed%s; now %d models, discovery on" % (
+        len(added), " (%s)" % " ".join(added) if added else "",
+        len(removed), " (%s)" % " ".join(removed) if removed else "", len(models)))
+selected = get("model")
+selected = selected.get("default") if isinstance(selected, dict) and selected.get("provider") == "custom:kubetee" else None
+if selected and selected not in models:
+    print("SELECTED MODEL NOT ELIGIBLE: %s is not %s chat model this key can use. It is still the selected model: "
+          "nothing was switched. Ask the user for a new one from: %s. Then run Provider (Hermes) with MODEL set"
+          % (selected, "a -tee" if profile == "kubetee-tee" else "a", " ".join(models)))
+    sys.exit(3)
+EOF
+  python3 "$HOME_DIR/scripts/kubetee-models.py" "$PROFILE"
+else
+  echo "could not find the profile: is PROFILE set?"; false
+fi
+```
+
+It must print `model list: up to date (<n> models), discovery on` or `model
+list: <n> added (<ids>), <n> removed (<ids>); now <n> models, discovery on`:
+tell the user that line. On `SELECTED MODEL NOT ELIGIBLE:` (exit 3) the
+selected model is not a chat model of this profile (in `kubetee-tee`: not a
+`-tee` chat model), or is no longer offered. Nothing is switched: tell the
+user, ask which model they want, then run **Provider (Hermes)** with it.
+**Undo:** `hermes -p "$PROFILE" config set providers.kubetee.discover_models
+false` pins the picker to the saved list again.
 
 #### Confidential settings (Hermes, strict only)
 
@@ -1174,7 +1293,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.8"
+VERSION = "2.2.9"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:

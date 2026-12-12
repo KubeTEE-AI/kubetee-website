@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.8 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.9 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -114,7 +114,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.8 claude-code
+# kubetee-launcher 2.2.9 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -144,8 +144,27 @@ esac
 window="$(awk -F '\t' -v m="$model" '$1 == m { print $2 }' "$conf/claude-code.windows")"
 fast_window="$(awk -F '\t' -v m="$fast" '$1 == m { print $2 }' "$conf/claude-code.windows")"
 if [ -z "$window" ] || [ -z "$fast_window" ]; then
-  echo "claude-kubetee: $model is not a KubeTEE model for this key" >&2
-  exit 1
+  # Not in the saved list (a model published after the setup): ask the gateway for its context size.
+  live="$(python3 - "$conf/claude-code.key" "$model" "$fast" <<'PY'
+import json, ssl, sys, urllib.request
+ctx = ssl.create_default_context()
+ctx.minimum_version = ssl.TLSVersion.TLSv1_3
+with open(sys.argv[1]) as f:
+    key = f.read().strip()
+request = urllib.request.Request("https://llm.kubetee.ai/v1/models?include_metadata=true",
+                                 headers={"Authorization": "Bearer " + key})
+with urllib.request.urlopen(request, timeout=30, context=ctx) as r:
+    rows = json.load(r)["data"]
+size = {m["id"]: int(m.get("max_input_tokens") or 131072) for m in rows
+        if isinstance(m, dict) and m.get("mode") in (None, "chat") and str(m.get("id", "")).endswith("-tee")}
+print(size[sys.argv[2]], size[sys.argv[3]])
+PY
+  )" 2> /dev/null || live=""
+  if [ -z "$live" ]; then
+    echo "claude-kubetee: $model (fast/small: $fast) is not a -tee chat model this key can use, or the gateway did not answer" >&2
+    exit 1
+  fi
+  window="${live%% *}" fast_window="${live##* }"
 fi
 # Pass on no other login or provider, and none of a parent Claude Code session.
 unset ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN CLAUDE_CODE_OAUTH_TOKEN \
@@ -165,6 +184,8 @@ export ANTHROPIC_DEFAULT_SONNET_MODEL="$model" ANTHROPIC_DEFAULT_HAIKU_MODEL="$f
 export ANTHROPIC_SMALL_FAST_MODEL="$fast"
 export CLAUDE_CODE_SUBAGENT_MODEL="$model" CLAUDE_CODE_EFFORT_LEVEL="$effort"
 export CLAUDE_CODE_MAX_CONTEXT_TOKENS="$window" CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1
+# /model lists what the gateway offers to this key, so a model published later shows up by itself.
+export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1
 # KubeTEE models take system text only at the start of a conversation.
 export CLAUDE_CODE_MODEL_CAPABILITIES=-mid_conv_system
 case "${1:-}" in
@@ -237,6 +258,13 @@ on. The launcher:
   plugins, hooks or skill shell commands);
 - denies Claude Code's file tools `~/.config/kubetee` (an approved shell
   command can still read it);
+- lets `/model` list what the gateway offers to the key, so a model
+  published later shows up by itself. A few entries are not chat models
+  (video, embeddings, decisions) and fail if chosen. After a switch inside a
+  session, Claude Code keeps the context size of the model it started with;
+  to start on another model with its own size, run `KUBETEE_MODEL=<id>
+  claude-kubetee`: an id that is not in the saved list is checked with the
+  gateway and must be a `-tee` chat model;
 - turns off `WebSearch` and `WebFetch` (the KubeTEE MCP tools search the
   web), and adds a rule (only a rule) to send no data elsewhere.
 
