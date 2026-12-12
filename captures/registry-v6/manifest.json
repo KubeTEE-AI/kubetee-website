@@ -1,0 +1,46 @@
+{
+ "previous": {
+  "version": 5,
+  "transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2"
+ },
+ "retired_on": null,
+ "retire_models": [],
+ "retire": [],
+ "observe": [],
+ "keep": [
+  {
+   "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
+   "initdata_policy": "kimi-k3-1-pro",
+   "serving_manifests": ["kimi-k3-1-pro-sglang-b300-cc.yaml", "kimi-k3-1-pro39-sglang-b300-cc.yaml"]
+  },
+  {
+   "id": "reax-1.4-reax14-e032d409053a-r48508093542-1-initdata-9d3de4f4",
+   "initdata_policy": "reax-1-4-dallas",
+   "serving_manifests": ["reax-1-4-b200-dallas-cc.yaml"]
+  },
+  {
+   "id": "minimax-h3-image-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-0ea758e8",
+   "initdata_policy": "minimax-h3-image-dallas",
+   "serving_manifests": ["minimax-h3-image-vllm-omni-b200-dallas-cc.yaml"]
+  },
+  {
+   "id": "minimax-h3-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-46cd3059",
+   "initdata_policy": "minimax-h3-dallas",
+   "serving_manifests": ["minimax-h3-vllm-omni-b200-dallas-cc.yaml"]
+  }
+ ],
+ "add": [
+  {
+   "id": "reax-1.4-b200k-test-reax14-49f40d181c52-r48955821298-1-initdata-171641e1",
+   "model": "decisionmodels/reax-1.4",
+   "gateway_model": "decisionmodels/reax-1.4-b200k-test-tee",
+   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+   "image_ref": "ghcr.io/kubetee-ai/reax-engine:reax14-49f40d181c52-r48955821298-1@sha256:4f1b7f66896701da9bc5a24945bc02d22408e0733c98e0168bc89cf426b2d838",
+   "serving_manifest": "reax-1-4-b200kernels-test-dallas-cc.yaml",
+   "initdata_policy": "reax-1-4-b200k-test-dallas",
+   "mrconfigid": "171641e1565b26369668f4a6c801c451b48ac604008ca0b483563a5ed80db88633dfc35bc080580f93aa7e397b5a9200",
+   "kbs_url": "https://kbs.kubetee.ai",
+   "captures": []
+  }
+ ]
+}

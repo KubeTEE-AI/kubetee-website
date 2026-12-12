@@ -1,0 +1,12 @@
+{
+ "label": "reax-1-4-b200k-test",
+ "method": "POST",
+ "path": "/v1/systemone",
+ "json": {
+  "model": "decisionmodels/reax-1.4-b200k-test-tee",
+  "state": "Ticket: the invoice for last month was charged twice.",
+  "questions": {
+   "refund": {"type": "noul", "instructions": "Does the customer ask for money back?"}
+  }
+ }
+}
