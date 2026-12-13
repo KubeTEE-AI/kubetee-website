@@ -1,77 +1,121 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import gamma from '../data/gamma.json';
 import raw from '../data/dashboard.json';
 
-const title = 'Revenue Dashboard — KubeTEE';
+const title = 'Gamma Dashboard — KubeTEE';
 const description =
-  'Live on-chain evidence of external inference revenue earned on sayGM (SN28), swapped to SN90 and recycled daily — plus every hotkey registered on SN28.';
+  'Gamma minted and spent on Bittensor SN90, read from chain state every day: what customers prepaid for KubeTEE confidential inference, what they have used, and the balance between the two.';
 
-// Recycle data
+// --- Gamma (src/data/gamma.json, written by scripts/fetch-gamma-data.mjs) ---
+const g = gamma.totals;
+const days = gamma.days;
+const firstDay = days.length > 0 ? new Date(`${days[0].date}T00:00:00Z`) : null;
+const spentShare = g.minted > 0 ? (g.spent / g.minted) * 100 : 0;
+
+const fmtGamma = (v) =>
+  v >= 10000
+    ? `${(v / 1000).toFixed(1)}k`
+    : v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtUsd2 = (v) =>
+  `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const fmtAmount = (v, digits = 2) =>
+  v == null
+    ? '—'
+    : v.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const fmtDay = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+  });
+
+// Chart: cumulative minted and spent over the last 30 UTC days (fewer while
+// the history is shorter). One y-axis; the gap between the lines is the
+// balance still held in deposits.
+const chartDays = days.slice(-30);
+const PLOT_X0 = 52;
+const PLOT_X1 = 632; // room on the right for the end labels
+const PLOT_Y0 = 200;
+const PLOT_H = 160;
+const niceMax = (v) => {
+  if (!(v > 0)) return 1;
+  const pow = 10 ** Math.floor(Math.log10(v));
+  const step = [1, 2, 2.5, 5, 10].find((m) => m * pow >= v) ?? 10;
+  return step * pow;
+};
+const chartMax = niceMax(Math.max(0, ...chartDays.map((d) => d.minted)));
+const xAt = (i) =>
+  chartDays.length > 1
+    ? PLOT_X0 + (i / (chartDays.length - 1)) * (PLOT_X1 - PLOT_X0)
+    : (PLOT_X0 + PLOT_X1) / 2;
+const yAt = (v) => PLOT_Y0 - (v / chartMax) * PLOT_H;
+const pts = chartDays.map((d, i) => ({
+  i,
+  date: d.date,
+  label: fmtDay(d.date) + (d.partial ? ' (so far)' : ''),
+  x: Number(xAt(i).toFixed(1)),
+  yMinted: Number(yAt(d.minted).toFixed(1)),
+  ySpent: Number(yAt(d.spent).toFixed(1)),
+  minted: d.minted,
+  spent: d.spent,
+  outstanding: d.outstanding,
+}));
+const linePath = (key) => pts.map((p, i) => `${i === 0 ? 'M' : 'L'}${p.x} ${p[key]}`).join(' ');
+const mintedPath = linePath('yMinted');
+const spentPath = linePath('ySpent');
+const gapPath =
+  pts.length > 1
+    ? `${mintedPath} ${pts
+        .slice()
+        .reverse()
+        .map((p) => `L${p.x} ${p.ySpent}`)
+        .join(' ')} Z`
+    : '';
+const lastPt = pts.at(-1) ?? null;
+// End labels sit beside the last point; keep them at least 14px apart.
+let mintedLabelY = lastPt ? lastPt.yMinted + 4 : 0;
+let spentLabelY = lastPt ? lastPt.ySpent + 4 : 0;
+if (lastPt && spentLabelY - mintedLabelY < 14) {
+  const mid = (spentLabelY + mintedLabelY) / 2;
+  mintedLabelY = mid - 7;
+  spentLabelY = mid + 7;
+}
+const chartTicks = pts.reduce((acc, p, i) => {
+  const isFirst = i === 0;
+  const isLast = i === pts.length - 1;
+  const isMid = pts.length > 4 && i === Math.round((pts.length - 1) / 2);
+  if (!(isFirst || isLast || isMid)) return acc;
+  let anchor = 'middle';
+  if (isFirst) anchor = 'start';
+  if (isLast) anchor = 'end';
+  acc.push({ x: p.x, anchor, label: fmtDay(p.date) });
+  return acc;
+}, []);
+const chartPoints = JSON.stringify(
+  pts.map((p) => ({
+    x: p.x,
+    ym: p.yMinted,
+    ys: p.ySpent,
+    label: p.label,
+    minted: fmtGamma(p.minted),
+    spent: fmtGamma(p.spent),
+    balance: fmtGamma(p.outstanding),
+  })),
+);
+
+// Daily table, newest first: last 10 days visible, older rows behind a toggle.
+const RECENT_ROWS = 10;
+const dayRows = days.slice().reverse();
+const recentDays = dayRows.slice(0, RECENT_ROWS);
+const olderDays = dayRows.slice(RECENT_ROWS);
+const blockLink = (block) => `https://taostats.io/block/${block}`;
+
+// --- Recycle history (src/data/dashboard.json, frozen: last fill 2026-11-11) ---
 const fills = raw.recycle.fills;
 const totals = raw.recycle.totals;
 const firstFill = fills.length > 0 ? new Date(fills[fills.length - 1].ts) : null;
 const lastFill = fills.length > 0 ? new Date(fills[0].ts) : null;
-// Rolling 30-day revenue, anchored to the newest fill so the window always
-// spans exactly the last 30 days of on-chain swaps (fills are daily; the
-// pipeline can be ~1 day stale). usdValue is nullable in the Taostats v1 API.
-const cutoff30d = lastFill ? lastFill.getTime() - 30 * 86400000 : 0;
-const usdLast30d = fills
-  .filter((f) => Date.parse(f.ts) >= cutoff30d)
-  .reduce((sum, f) => sum + (f.usdValue ?? 0), 0);
-
-// Chart: daily USD totals across a continuous 30-day UTC axis (zero-filled
-// so gap days read as gaps, not as missing data). Multiple fills on one day
-// (rare) are summed into that day's bar.
-const utcDay = (ts) => new Date(ts).toISOString().slice(0, 10);
-const usdByDay = new Map();
-for (const f of fills) {
-  if (Date.parse(f.ts) < cutoff30d) continue;
-  const k = utcDay(f.ts);
-  usdByDay.set(k, (usdByDay.get(k) ?? 0) + (f.usdValue ?? 0));
-}
-const chartDays = [];
-if (lastFill) {
-  const end = new Date(`${lastFill.toISOString().slice(0, 10)}T00:00:00Z`);
-  for (let i = 29; i >= 0; i--) {
-    const d = new Date(end.getTime() - i * 86400000);
-    const key = d.toISOString().slice(0, 10);
-    chartDays.push({ key, date: d, usd: usdByDay.get(key) ?? 0 });
-  }
-}
-const chartMax = Math.max(1, ...chartDays.map((d) => d.usd));
-const peakDay = chartDays.reduce(
-  (p, d) => (d.usd > p.usd ? d : p),
-  { usd: 0, date: null },
-);
-
-// x-axis ticks: evenly spaced (0, 10, 20, 30 days) so the axis reads as a
-// timeline rather than two lonely labels. Precomputed here — the Astro
-// compiler mangles destructured arrow params inside these list expressions.
-const CHART_W = 660;
-const chartSlot = CHART_W / (chartDays.length || 1);
-const chartTicks = chartDays.reduce((acc, d, i) => {
-  const isFirst = i === 0;
-  const isLast = i === chartDays.length - 1;
-  if (!(isFirst || isLast || i === Math.round(chartDays.length / 2))) return acc;
-  let anchor = 'middle';
-  if (isFirst) anchor = 'start';
-  if (isLast) anchor = 'end';
-  acc.push({
-    i,
-    anchor,
-    label: d.date.toLocaleDateString('en-US', {
-      timeZone: 'UTC',
-      month: 'short',
-      day: 'numeric',
-    }),
-  });
-  return acc;
-}, []);
-
-// Table: last 10 fills visible; older rows behind a toggle. Charts prove the
-// trend — the per-extrinsic rows prove the evidence — most visitors only
-// need the recent ones.
-const RECENT_ROWS = 10;
 const recentFills = fills.slice(0, RECENT_ROWS);
 const olderFills = fills.slice(RECENT_ROWS);
 
@@ -79,12 +123,6 @@ const fmtUsd = (v) =>
   v >= 1000
     ? `$${(v / 1000).toFixed(v >= 10000 ? 0 : 1)}k`
     : `$${v.toFixed(0)}`;
-// axis ticks share one scale, so they must not mix "$735" with "$1.5k" —
-// grouped digits up to 10k, k-compressed above
-const fmtAxis = (v) =>
-  v >= 10000
-    ? `$${(v / 1000).toFixed(0)}k`
-    : `$${Math.round(v).toLocaleString('en-US')}`;
 const fmtAlpha = (v) =>
   v >= 1000 ? `${(v / 1000).toFixed(1)}k` : v.toFixed(1);
 const fmtTs = (ts) =>
@@ -92,12 +130,17 @@ const fmtTs = (ts) =>
     month: 'short',
     day: 'numeric',
   });
+const fmtTsYear = (ts) =>
+  new Date(ts).toLocaleDateString('en-US', {
+    timeZone: 'UTC',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
-// SN28 metagraph — only our miner is shown (2026-09-05 amendment)
-const kube = raw.sn28.hotkeys.find((h) => h.isKubeTEE) ?? raw.sn28.hotkeys[0];
-
-const generatedAt = new Date(raw.generatedAt);
+const generatedAt = new Date(gamma.generatedAt);
 ---
+
 
 <Layout title={title} description={description}>
   <header>
@@ -117,21 +160,24 @@ const generatedAt = new Date(raw.generatedAt);
   <main>
     <section class="dash-hero">
       <div class="container">
-        <span class="section-label">On-chain revenue</span>
-        <h1>Recycled revenue, verifiable on-chain</h1>
+        <span class="section-label">On-chain gamma · SN90</span>
+        <h1>Gamma minted and spent, verifiable on-chain</h1>
         <p class="hero-sub">
-          KubeTEE serves inference on sayGM (Bittensor SN28). The alpha earned
-          is swapped to SN90 and recycled — every day, in the open. Recycled
-          alpha returns to unissued supply; it never pays the subnet owner's
-          key. Every number below links to the chain.
+          Gamma is Bittensor's prepaid service credit, one per US dollar. A
+          customer mints it on SN90 by burning SN90 alpha, then spends it on
+          KubeTEE confidential inference. Minted is what was prepaid, spent is
+          what was used, and the balance is what customers still hold. Every
+          figure below is read from chain state at the block shown.
         </p>
         <p class="data-note">
           <span
             id="data-freshness"
-            data-generated-at={raw.generatedAt}></span>
-          Data refreshed {generatedAt.toLocaleDateString('en-US', { month: 'long', day: 'numeric' })}
-          · sources: <a href="https://taostats.io" rel="noopener">TaoStats</a>
-          · coldkey <code>{raw.coldkey.slice(0, 10)}…{raw.coldkey.slice(-6)}</code>
+            data-generated-at={gamma.generatedAt}></span>
+          Data refreshed {generatedAt.toLocaleDateString('en-US', { timeZone: 'UTC', month: 'long', day: 'numeric' })}
+          · finney block
+          <a href={blockLink(gamma.head.block)} rel="noopener">{gamma.head.block}</a>
+          · alpha burned and TAO paid from <a href="https://taostats.io" rel="noopener">Taostats</a>
+          · service hotkey <code>{gamma.service.hotkey.slice(0, 10)}…{gamma.service.hotkey.slice(-6)}</code>
         </p>
       </div>
     </section>
@@ -140,9 +186,221 @@ const generatedAt = new Date(raw.generatedAt);
       <div class="container">
         <div class="stat-grid">
           <div class="stat-card">
+            <span class="stat-label">Gamma minted</span>
+            <span class="stat-value">{fmtGamma(g.minted)}</span>
+            <span class="stat-sub">
+              {fmtUsd2(g.minted)} of credit · since {firstDay ? fmtDay(days[0].date) : '—'}
+            </span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Gamma spent</span>
+            <span class="stat-value">{fmtGamma(g.spent)}</span>
+            <span class="stat-sub">
+              {spentShare.toFixed(0)}% of minted · {g.spenders} spending hotkey{g.spenders === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Balance held</span>
+            <span class="stat-value">{fmtGamma(g.outstanding)}</span>
+            <span class="stat-sub">
+              minted, not yet spent · {g.deposits} open deposit{g.deposits === 1 ? '' : 's'}
+            </span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">SN90 α burned</span>
+            <span class="stat-value">{fmtAmount(g.alphaBurned)}</span>
+            <span class="stat-sub">
+              {g.taoPaid != null
+                ? `to mint gamma · ${fmtAmount(g.taoPaid, 4)} TAO paid`
+                : 'to mint gamma'}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="fills gamma">
+      <div class="container">
+        <span class="section-label">Gamma history</span>
+        <h2>Minted, spent and the balance between them</h2>
+
+        {pts.length > 0 && (
+          <figure class="chart">
+            <figcaption>
+              <div class="chart-head">
+                <span class="chart-title">Cumulative gamma</span>
+                <span class="chart-sub">last {pts.length} day{pts.length === 1 ? '' : 's'}</span>
+              </div>
+              <div class="chart-legend">
+                <span class="legend-item"><span class="swatch minted"></span>Minted</span>
+                <span class="legend-item"><span class="swatch spent"></span>Spent</span>
+                <span class="legend-item"><span class="swatch gap"></span>Balance held</span>
+              </div>
+            </figcaption>
+            <div class="chart-scroll">
+              <div class="chart-frame">
+                <svg
+                  class="chart-svg"
+                  viewBox="0 0 720 260"
+                  role="img"
+                  aria-label={`Line chart of cumulative gamma minted and spent on SN90 over the last ${pts.length} days. Minted ${fmtGamma(g.minted)}, spent ${fmtGamma(g.spent)}, balance held ${fmtGamma(g.outstanding)}.`}
+                  data-points={chartPoints}
+                >
+                  {[0, 0.5, 1].map((frac) => (
+                    <g>
+                      <line
+                        class={frac === 0 ? 'baseline' : 'grid'}
+                        x1={PLOT_X0}
+                        y1={PLOT_Y0 - frac * PLOT_H}
+                        x2={PLOT_X1}
+                        y2={PLOT_Y0 - frac * PLOT_H}
+                      />
+                      <text class="axis-value" x={PLOT_X0 - 8} y={PLOT_Y0 + 4 - frac * PLOT_H}>
+                        {(chartMax * frac).toLocaleString('en-US')}
+                      </text>
+                    </g>
+                  ))}
+                  {gapPath && <path class="gap-fill" d={gapPath} />}
+                  <path class="series spent" d={spentPath} />
+                  <path class="series minted" d={mintedPath} />
+                  {lastPt && (
+                    <g>
+                      <circle class="dot spent" cx={lastPt.x} cy={lastPt.ySpent} r="4" />
+                      <circle class="dot minted" cx={lastPt.x} cy={lastPt.yMinted} r="4" />
+                      <text class="end-label" x={lastPt.x + 10} y={mintedLabelY}>
+                        Minted {fmtGamma(lastPt.minted)}
+                      </text>
+                      <text class="end-label" x={lastPt.x + 10} y={spentLabelY}>
+                        Spent {fmtGamma(lastPt.spent)}
+                      </text>
+                    </g>
+                  )}
+                  <g class="hover" style="display:none">
+                    <line class="crosshair" y1={PLOT_Y0 - PLOT_H} y2={PLOT_Y0} />
+                    <circle class="dot spent" r="4" />
+                    <circle class="dot minted" r="4" />
+                  </g>
+                  {chartTicks.map((tick) => (
+                    <text class="axis-label" x={tick.x} y="226" text-anchor={tick.anchor}>
+                      {tick.label}
+                    </text>
+                  ))}
+                  <rect
+                    class="hit"
+                    x={PLOT_X0}
+                    y={PLOT_Y0 - PLOT_H}
+                    width={PLOT_X1 - PLOT_X0}
+                    height={PLOT_H + 12}
+                  />
+                </svg>
+                <div class="chart-tip" hidden></div>
+              </div>
+            </div>
+          </figure>
+        )}
+
+        <div class="table-wrap">
+          <table class="has-older">
+            <thead>
+              <tr>
+                <th>Day (UTC)</th>
+                <th class="num">Minted</th>
+                <th class="num">Spent</th>
+                <th class="num">Balance held</th>
+                <th class="num">SN90 α burned</th>
+                <th class="num">TAO paid</th>
+                <th class="num">Read at block</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                recentDays.map((d) => (
+                  <tr>
+                    <td>{fmtDay(d.date)}{d.partial && <span class="tag">so far</span>}</td>
+                    <td class="num">{fmtAmount(d.mintedDay)}</td>
+                    <td class="num">{fmtAmount(d.spentDay)}</td>
+                    <td class="num accent">{fmtAmount(d.outstanding)}</td>
+                    <td class="num">{fmtAmount(d.alphaBurned)}</td>
+                    <td class="num">{fmtAmount(d.taoPaid, 4)}</td>
+                    <td class="num">
+                      <a href={blockLink(d.block)} rel="noopener" class="mono" target="_blank">
+                        {d.block}
+                      </a>
+                    </td>
+                  </tr>
+                ))
+              }
+              {olderDays.length > 0 && (
+                <tr class="older-toggle-row">
+                  <td colspan="7">
+                    <button type="button" class="older-toggle">
+                      <span class="older-toggle-label">
+                        Show {olderDays.length} earlier day{olderDays.length === 1 ? '' : 's'}
+                      </span>
+                      <svg class="chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              )}
+              {olderDays.map((d) => (
+                  <tr class="older-row" hidden>
+                  <td>{fmtDay(d.date)}{d.partial && <span class="tag">so far</span>}</td>
+                  <td class="num">{fmtAmount(d.mintedDay)}</td>
+                  <td class="num">{fmtAmount(d.spentDay)}</td>
+                  <td class="num accent">{fmtAmount(d.outstanding)}</td>
+                  <td class="num">{fmtAmount(d.alphaBurned)}</td>
+                  <td class="num">{fmtAmount(d.taoPaid, 4)}</td>
+                  <td class="num">
+                    <a href={blockLink(d.block)} rel="noopener" class="mono" target="_blank">
+                      {d.block}
+                    </a>
+                  </td>
+                </tr>
+              ))}
+              {olderDays.length > 0 && (
+                <tr class="older-collapse-row" hidden>
+                  <td colspan="7">
+                    <button type="button" class="older-toggle close">
+                      <span class="older-toggle-label">Collapse history</span>
+                      <svg class="chev up" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true">
+                        <path d="M2 8l4-4 4 4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        <p class="table-note">
+          Minted, spent and α burned are per day, in gamma and SN90 alpha; the
+          balance is the gamma held in deposits at the end of the day, read at
+          the block shown. Sources: <code>GammaSpent</code>,
+          <code>GammaDeposits</code> and <code>GammaBalances</code> for netuid
+          90 on finney; minted is spent plus the balance, since a spend burns
+          the gamma. One gamma is one US dollar of credit at mint.
+          Live totals: <a href="https://taostats.io/subnets/90" rel="noopener">taostats.io/subnets/90</a>.
+        </p>
+      </div>
+    </section>
+
+    <section class="recycle">
+      <div class="container">
+        <span class="section-label">Closed history</span>
+        <h2>Recycled revenue, {firstFill ? fmtTsYear(firstFill) : '—'} to {lastFill ? fmtTsYear(lastFill) : '—'}</h2>
+        <p class="section-intro">
+          Before gamma, the alpha KubeTEE earned serving inference on sayGM
+          (SN28) was swapped to SN90 and recycled every day. The last swap was
+          on {lastFill ? fmtTsYear(lastFill) : '—'}; this section is no longer
+          updated.
+        </p>
+        <div class="stat-grid closed">
+          <div class="stat-card">
             <span class="stat-label">Total recycled</span>
             <span class="stat-value">{fmtUsd(totals.usdValue)}</span>
-            <span class="stat-sub">since {firstFill ? fmtTs(firstFill) : '—'}</span>
+            <span class="stat-sub">{totals.taoValue.toFixed(1)} TAO</span>
           </div>
           <div class="stat-card">
             <span class="stat-label">Swap fills</span>
@@ -150,112 +408,14 @@ const generatedAt = new Date(raw.generatedAt);
             <span class="stat-sub">SN28 α → SN90 α</span>
           </div>
           <div class="stat-card">
-            <span class="stat-label">Revenue · 30d</span>
-            <span class="stat-value">{fmtUsd(usdLast30d)}</span>
-            <span class="stat-sub">last 30 days of swaps</span>
-          </div>
-          <div class="stat-card">
             <span class="stat-label">SN90 α recycled</span>
             <span class="stat-value">{fmtAlpha(totals.sn90Alpha)}</span>
             <span class="stat-sub">{fmtAlpha(totals.sn28Alpha)} SN28 α swapped</span>
           </div>
         </div>
-      </div>
-    </section>
-
-    <section class="fills">
-      <div class="container">
-        <span class="section-label">Recycle history</span>
-        <h2>Every swap, with its extrinsic</h2>
-
-        {chartDays.length > 0 && (
-          <figure class="chart">
-            <figcaption>
-              <div class="chart-head">
-                <span class="chart-title">Daily revenue</span>
-                <span class="chart-sub">last 30 days</span>
-              </div>
-              <div class="chart-legend">
-                <span class="chart-total">{fmtUsd(usdLast30d)}</span>
-                {peakDay.date && (
-                  <span class="chart-peak">
-                    peak {fmtUsd(peakDay.usd)} · {fmtTs(peakDay.date)}
-                  </span>
-                )}
-              </div>
-            </figcaption>
-            <div class="chart-scroll">
-              <svg
-                class="chart-svg"
-                viewBox="0 0 720 260"
-                role="img"
-                aria-label={`Bar chart of daily recycled revenue in USD for the last 30 days, totaling ${fmtUsd(usdLast30d)}`}
-              >
-                <defs>
-                  <linearGradient id="barFill" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--accent)" stop-opacity="0.95"></stop>
-                    <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.3"></stop>
-                  </linearGradient>
-                  <linearGradient id="barFillToday" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stop-color="var(--accent)" stop-opacity="1"></stop>
-                    <stop offset="100%" stop-color="var(--accent)" stop-opacity="0.55"></stop>
-                  </linearGradient>
-                </defs>
-                {[0, 0.5, 1].map((frac) => (
-                  <g>
-                    <line
-                      class={frac === 0 ? 'baseline' : 'grid'}
-                      x1="52"
-                      y1={200 - frac * 160}
-                      x2="712"
-                      y2={200 - frac * 160}
-                    />
-                    <text class="axis-value" x="44" y={204 - frac * 160}>
-                      {fmtAxis(chartMax * frac)}
-                    </text>
-                  </g>
-                ))}
-                {chartDays.map((d, i) => {
-                  const slot = chartSlot;
-                  const h = Math.max(d.usd > 0 ? 3 : 0, (d.usd / chartMax) * 160);
-                  const isToday = i === chartDays.length - 1;
-                  const fill =
-                    d.usd > 0
-                      ? isToday
-                        ? 'url(#barFillToday)'
-                        : 'url(#barFill)'
-                      : undefined;
-                  return (
-                    <g class={d.usd > 0 ? 'bar' : 'bar empty'}>
-                      <rect
-                        x={52 + i * slot + slot * 0.18}
-                        y={200 - h}
-                        width={slot * 0.64}
-                        height={h}
-                        rx="2.5"
-                        fill={fill}
-                      >
-                        <title>{`${d.key} · $${d.usd.toFixed(0)}`}</title>
-                      </rect>
-                    </g>
-                  );
-                })}
-                {chartTicks.map((tick) => (
-                  <text
-                    class="axis-label"
-                    x={52 + (tick.i + 0.5) * chartSlot}
-                    y="226"
-                    text-anchor={tick.anchor}>
-                    {tick.label}
-                  </text>
-                ))}
-              </svg>
-            </div>
-          </figure>
-        )}
 
         <div class="table-wrap">
-          <table>
+          <table class="has-older">
             <thead>
               <tr>
                 <th>Date</th>
@@ -337,53 +497,8 @@ const generatedAt = new Date(raw.generatedAt);
         </p>
       </div>
     </section>
-
-    <section class="sn28">
-      <div class="container">
-        <span class="section-label">SN28 · sayGM</span>
-        <h2>Our miner on SN28</h2>
-        <p class="section-intro">
-          {raw.sn28.count} hotkeys registered on the sayGM subnet. KubeTEE serves
-          paid inference SKUs with our confidential miner.
-        </p>
-        {kube && (
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr>
-                  <th class="num">UID</th>
-                  <th>Hotkey</th>
-                  <th class="num">Incentive</th>
-                  <th class="num">Daily mining α</th>
-                  <th class="num">α stake</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr class="row-us">
-                  <td class="num">{kube.uid}</td>
-                  <td>
-                    <a href={kube.link} rel="noopener" class="mono" target="_blank">
-                      {kube.hotkey.slice(0, 8)}…{kube.hotkey.slice(-6)}
-                    </a>
-                    <span class="tag">KubeTEE</span>
-                  </td>
-                  <td class="num">{(kube.incentive * 100).toFixed(2)}%</td>
-                  <td class="num">{(kube.dailyMiningAlpha ?? 0).toFixed(1)}</td>
-                  <td class="num">{kube.alphaStake.toFixed(1)}</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-        <p class="table-note">
-          Our miner is the only one shown — this dashboard tracks KubeTEE's
-          revenue on sayGM, not the whole subnet. Emission — not axon serving —
-          is how the network defines an active miner. Full subnet list:
-          <a href="https://taostats.io/subnets/28" rel="noopener">taostats.io/subnets/28</a>.
-        </p>
-      </div>
-    </section>
   </main>
+
 
   <footer>
     <div class="container footer-inner">
@@ -410,12 +525,10 @@ const generatedAt = new Date(raw.generatedAt);
   </footer>
 
   <script is:inline>
-    // Fill-history toggle: show/collapse the pre-recent rows. Purely local —
-    // the older rows ship in the HTML (hidden), so no-JS visitors still get
-    // the full table if they view source; the toggle only flips visibility.
-    (function () {
-      var table = document.querySelector('.fills table');
-      if (!table) return;
+    // History toggles: show/collapse the older rows of each table. Purely
+    // local — the older rows ship in the HTML (hidden); the toggle only
+    // flips visibility.
+    document.querySelectorAll('table.has-older').forEach(function (table) {
       var olderRows = Array.from(table.querySelectorAll('tr.older-row'));
       var collapseRow = table.querySelector('tr.older-collapse-row');
       var openBtns = Array.from(table.querySelectorAll('.older-toggle:not(.close)'));
@@ -434,6 +547,79 @@ const generatedAt = new Date(raw.generatedAt);
       }
       openBtns.forEach(function (b) { b.addEventListener('click', open); });
       closeBtn.addEventListener('click', close);
+    });
+
+    // Chart hover: crosshair on the nearest day and a tooltip with that
+    // day's cumulative minted, spent and balance. The table below carries
+    // the same figures for keyboard and no-JS visitors.
+    (function () {
+      var svg = document.querySelector('.chart-svg[data-points]');
+      if (!svg) return;
+      var frame = svg.closest('.chart-frame');
+      var tip = frame.querySelector('.chart-tip');
+      var hover = svg.querySelector('.hover');
+      var hit = svg.querySelector('.hit');
+      var points;
+      try { points = JSON.parse(svg.getAttribute('data-points')); } catch (e) { return; }
+      if (!points.length || !tip || !hover || !hit) return;
+      var line = hover.querySelector('.crosshair');
+      var dotM = hover.querySelector('.dot.minted');
+      var dotS = hover.querySelector('.dot.spent');
+      function row(cls, name, value) {
+        var r = document.createElement('div');
+        r.className = 'tip-row';
+        var k = document.createElement('span');
+        k.className = 'tip-key';
+        if (cls) {
+          var sw = document.createElement('span');
+          sw.className = 'swatch ' + cls;
+          k.appendChild(sw);
+        }
+        k.appendChild(document.createTextNode(name));
+        var v = document.createElement('span');
+        v.className = 'tip-val';
+        v.textContent = value;
+        r.appendChild(k);
+        r.appendChild(v);
+        return r;
+      }
+      function show(evt) {
+        var box = svg.getBoundingClientRect();
+        var scale = 720 / box.width;
+        var x = (evt.clientX - box.left) * scale;
+        var best = points[0];
+        points.forEach(function (p) {
+          if (Math.abs(p.x - x) < Math.abs(best.x - x)) best = p;
+        });
+        line.setAttribute('x1', best.x);
+        line.setAttribute('x2', best.x);
+        dotM.setAttribute('cx', best.x);
+        dotM.setAttribute('cy', best.ym);
+        dotS.setAttribute('cx', best.x);
+        dotS.setAttribute('cy', best.ys);
+        hover.style.display = '';
+        tip.textContent = '';
+        var head = document.createElement('div');
+        head.className = 'tip-head';
+        head.textContent = best.label;
+        tip.appendChild(head);
+        tip.appendChild(row('minted', 'Minted', best.minted));
+        tip.appendChild(row('spent', 'Spent', best.spent));
+        tip.appendChild(row('gap', 'Balance held', best.balance));
+        tip.hidden = false;
+        var px = best.x / scale;
+        var left = px + 14;
+        if (left + tip.offsetWidth > box.width) left = px - 14 - tip.offsetWidth;
+        tip.style.left = Math.max(0, left) + 'px';
+        tip.style.top = Math.max(0, Math.min(best.ym, best.ys) / scale - 8) + 'px';
+      }
+      function hide() {
+        hover.style.display = 'none';
+        tip.hidden = true;
+      }
+      hit.addEventListener('pointermove', show);
+      hit.addEventListener('pointerdown', show);
+      hit.addEventListener('pointerleave', hide);
     })();
 
     // Staleness badge — static date line above stays authoritative for
@@ -582,7 +768,7 @@ const generatedAt = new Date(raw.generatedAt);
   }
   .stat-sub { font-size: 12.5px; color: var(--text-muted); }
 
-  /* Daily-revenue chart */
+  /* Chart card */
   .chart {
     margin: 32px 0 8px;
     padding: 22px 24px 14px;
@@ -627,18 +813,6 @@ const generatedAt = new Date(raw.generatedAt);
     gap: 12px;
     flex-wrap: wrap;
   }
-  .chart-total {
-    font-size: 20px;
-    font-weight: 800;
-    letter-spacing: -0.02em;
-    color: var(--accent);
-    font-variant-numeric: tabular-nums;
-  }
-  .chart-peak {
-    font-size: 12px;
-    color: var(--text-faint);
-    font-variant-numeric: tabular-nums;
-  }
   .chart-scroll { overflow-x: auto; margin: 0 -4px; padding: 0 4px; }
   .chart-svg {
     display: block;
@@ -657,12 +831,6 @@ const generatedAt = new Date(raw.generatedAt);
     stroke: var(--border);
     stroke-width: 1;
   }
-  .chart .bar rect { transition: filter 0.15s ease; }
-  .chart .bar rect:hover { filter: brightness(1.3) saturate(1.1); }
-  .chart .bar.empty rect {
-    fill: var(--text-faint);
-    fill-opacity: 0.16;
-  }
   .chart .axis-label {
     fill: var(--text-faint);
     font-size: 11px;
@@ -678,10 +846,111 @@ const generatedAt = new Date(raw.generatedAt);
     opacity: 0.75;
   }
 
+  /* Gamma chart: two cumulative lines, the gap between them is the balance */
+  .chart {
+    --series-minted: #6daa65; /* brand green, stepped for marks on the card surface */
+    --series-spent: #338ced;
+  }
+  .chart-frame { position: relative; min-width: 560px; }
+  .chart .series {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .chart .series.minted { stroke: var(--series-minted); }
+  .chart .series.spent { stroke: var(--series-spent); }
+  .chart .gap-fill { fill: var(--series-minted); fill-opacity: 0.12; }
+  .chart .dot { stroke: var(--bg-card); stroke-width: 2; }
+  .chart .dot.minted { fill: var(--series-minted); }
+  .chart .dot.spent { fill: var(--series-spent); }
+  .chart .end-label {
+    fill: var(--text-muted);
+    font-size: 11px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart .crosshair { stroke: var(--text-faint); stroke-width: 1; }
+  .chart .hit { fill: transparent; cursor: crosshair; }
+  .legend-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+  }
+  .swatch {
+    display: inline-block;
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .swatch.minted { background: var(--series-minted, #6daa65); }
+  .swatch.spent { background: var(--series-spent, #338ced); }
+  .swatch.gap {
+    height: 10px;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--series-minted, #6daa65) 22%, transparent);
+  }
+  .chart-tip {
+    position: absolute;
+    z-index: 2;
+    min-width: 168px;
+    padding: 10px 12px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    font-size: 12px;
+    pointer-events: none;
+  }
+  .chart-tip :global(.tip-head) {
+    margin-bottom: 6px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .chart-tip :global(.tip-row) {
+    display: flex;
+    justify-content: space-between;
+    gap: 16px;
+    line-height: 1.6;
+  }
+  .chart-tip :global(.tip-key) {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text-muted);
+  }
+  .chart-tip :global(.tip-val) {
+    color: var(--text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .chart-tip :global(.swatch) {
+    display: inline-block;
+    width: 12px;
+    height: 2px;
+    border-radius: 1px;
+  }
+  .chart-tip :global(.swatch.minted) { background: #6daa65; }
+  .chart-tip :global(.swatch.spent) { background: #338ced; }
+  .chart-tip :global(.swatch.gap) {
+    height: 10px;
+    border-radius: 2px;
+    background: color-mix(in srgb, #6daa65 22%, transparent);
+  }
+
   /* Tables */
-  .fills, .sn28 { padding: 56px 0; }
+  .fills, .recycle { padding: 56px 0; }
   .fills { background: var(--bg-elevated); border-top: 1px solid var(--border); }
-  .sn28 { border-top: 1px solid var(--border); }
+  .recycle { border-top: 1px solid var(--border); }
+  .section-intro {
+    margin-top: 10px;
+    color: var(--text-muted);
+    max-width: 720px;
+  }
+  .stat-grid.closed { margin-top: 28px; }
+  .stat-grid.closed .stat-value { color: var(--text); font-size: 24px; }
   .table-wrap {
     margin-top: 28px;
     overflow-x: auto;
@@ -730,11 +999,6 @@ const generatedAt = new Date(raw.generatedAt);
     background: var(--accent-subtle);
     color: var(--accent);
     border: 1px solid var(--accent-border);
-  }
-  .row-us {
-    background: rgba(131, 187, 123, 0.06);
-    outline: 1px solid var(--accent-border);
-    outline-offset: -1px;
   }
 
   /* Fill-history toggle rows */

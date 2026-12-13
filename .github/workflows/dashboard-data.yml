@@ -2,7 +2,7 @@ name: Refresh dashboard data
 
 on:
   schedule:
-    - cron: '17 1 * * *'  # daily, shortly after the 00:00 UTC recycle run
+    - cron: '17 1 * * *'  # daily, after the UTC day the new point covers has closed
   workflow_dispatch:
 
 permissions:
@@ -20,17 +20,21 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 180
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # Full history: git pull --rebase needs a merge base. Shallow
           # clones (the default fetch-depth: 1) give bogus add/add conflicts.
           fetch-depth: 0
 
-      - name: Fetch on-chain data (settle window up to 2h)
-        run: node scripts/fetch-dashboard-data.mjs
+      # Gamma minted, spent and held on SN90, read from chain state through
+      # the public finney archive RPC (no key). TAOSTATS_API_KEY only adds
+      # the alpha burned and TAO paid per day; the step still succeeds
+      # without it.
+      - name: Fetch gamma minted and spent on SN90
+        run: node scripts/fetch-gamma-data.mjs
         env:
           TAOSTATS_API_KEY: ${{ secrets.TAOSTATS_API_KEY }}
 
@@ -43,11 +47,11 @@ jobs:
         run: |
           git config user.name "kubetee-bot"
           git config user.email "bot@kubetee.ai"
-          git add src/data/dashboard.json
+          git add src/data/gamma.json
           if git diff --cached --quiet; then
             echo "No data change."
           else
-            git commit -m "data: refresh dashboard (auto)"
+            git commit -m "data: refresh gamma dashboard (auto)"
             git pull --rebase origin "${BRANCH}"
             git push origin "HEAD:${BRANCH}"
             # GITHUB_TOKEN pushes don't trigger deploy.yml (anti-recursion) —
