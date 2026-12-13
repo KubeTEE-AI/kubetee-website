@@ -1,0 +1,74 @@
+---
+import ServiceLayout from '../layouts/ServiceLayout.astro';
+import { skills, scanner } from '../data/services';
+
+const title = 'Skills Hub: security-scanned skills for AI agents — KubeTEE';
+const description =
+  'The KubeTEE Skills Hub: skills that teach AI agents how to do a job, each one scanned for security with NVIDIA SkillSpector and approved by a person before release.';
+---
+
+<ServiceLayout title={title} description={description} path="/skills-hub" current="skills">
+  <Fragment slot="heading"><span class="accent">Skills Hub</span> for agents</Fragment>
+  <Fragment slot="intro">
+    A skill is a small package of instructions that teaches an AI agent how
+    to do one job the right way. The Skills Hub is where your agents get
+    them. Because a skill tells an agent what to do, each one is checked
+    before it is released.
+  </Fragment>
+
+  <section id="skills">
+    <div class="container">
+        <ol class="steps">
+          <li>
+            <h4>Scanned for security</h4>
+            <p>
+              Every skill is scanned with
+              <a href={scanner.link} rel="noopener" target="_blank">{scanner.name}</a>,
+              {scanner.what} A skill is released only when the scan finds no problem.
+            </p>
+          </li>
+          <li>
+            <h4>Approved by a person</h4>
+            <p>
+              After the scan, a person at KubeTEE reviews the result and
+              approves that exact release. No release is approved by a script.
+            </p>
+          </li>
+          <li>
+            <h4>Checked again on install</h4>
+            <p>
+              Each release has a digital fingerprint. Your agent installs a
+              skill only when the fingerprint matches and the scan is marked
+              as passed.
+            </p>
+          </li>
+        </ol>
+        <p class="body-text">
+          A scan lowers the risk; it cannot promise that software is safe in
+          every situation. That is why a person approves each release as well.
+        </p>
+
+        <h3 class="sub">Skills published today</h3>
+        <ul class="skill-list">
+          {
+            skills.map((s) => (
+              <li class="card skill">
+                <h4>{s.title}</h4>
+                <p>{s.does}</p>
+                <code>{s.name}</code>
+              </li>
+            ))
+          }
+        </ul>
+
+        <div class="coming">
+          <h3>More verified skills for enterprises are coming</h3>
+          <p>
+            We will add more skills built for business use. Each one will go
+            through the same security scan and the same approval by a person
+            before your agents can install it.
+          </p>
+        </div>
+    </div>
+  </section>
+</ServiceLayout>
