@@ -235,3 +235,54 @@ The tests use synthetic `test` images and `example.invalid` pod identities and
 exercise three-pod agreement, exact membership, v11 fallback, replacement,
 last-five plus current/previous protection, schema validation, signing and
 signature tamper rejection.
+
+## Attested configuration of a signed release
+
+A signed entry proves which InitData a replica booted with (its SNP report's
+HOST_DATA is the first 32 bytes of the SHA-384 of the InitData TOML). The
+gateway's configuration file is pinned one step further: the Kata agent policy
+inside the InitData (`[data]."policy.rego"`, its single `policy_data := <JSON>`
+block) pins the `litellm` container's environment, including
+`KUBETEE_CONFIG_SHA256`, the SHA-256 of the exact `config.yaml` bytes. The
+startup script, pinned as the container's argv by the same policy, refuses any
+other file and starts LiteLLM with the verified copy.
+
+`publish-gateway-config.yml` (workflow_dispatch, run name
+`publish-gateway-config <request_id>`, dispatched by Fleet's
+`litellm-config-publication.yml` once a tuple is signed) publishes, for each
+signed `{image_ref, host_data}`:
+
+```
+/.well-known/tee-gateway-configs/<host_data>/initdata.toml   sha384(...)[:32] = host_data
+/.well-known/tee-gateway-configs/<host_data>/config.yaml     sha256(...) = pinned KUBETEE_CONFIG_SHA256
+/.well-known/tee-gateway-configs.json                        signed, append-only index
+```
+
+1. `recompute` (environment `fleet-kubetee-read`, no signing key) extracts the
+   Fleet commit's `scripts/` and `litellm/<environment>` with `git archive`,
+   reads the tuple with Fleet's `release-inputs.py`, applies the candidate pin
+   with `update-measured-pin.py` for a production image release whose pin PR
+   does not exist yet (as the derivation does), renders `config.yaml` with
+   Fleet's `scripts/attested-config.py render` (helm and PyYAML at Fleet's CI
+   pins) and checks the chain itself (`scripts/recompute-gateway-config.py`).
+2. `sign` (environment `staging-release-signing`) requires a valid signature on
+   the public and repository `tee-measurements.json`, an entry for the exact
+   tuple, the chain again (`scripts/gateway_configs.py`) and byte-identical
+   bytes for any document already on disk; then writes the documents, signs
+   the next index revision with the existing signer, validates it against
+   `tee-gateway-configs.schema.json`, verifies the local tree end to end,
+   commits, deploys and reads the public copy back
+   (`scripts/check-gateway-config.py`: exit 0 verified, 2 not published, 1
+   anything else).
+
+The index is a separate document, not new members of `release_measurements`
+entries: the pinned verifier and the gm-miner reference cache reject unknown
+entry keys, and `tee-measurements.json` prunes old entries while every
+published configuration must stay resolvable. Documents are content-addressed
+by host_data and never removed. The hardware report is the trust root; the
+index signature is publisher provenance.
+
+```bash
+python3 scripts/check-gateway-config.py --environment production \
+  --host-data <64-hex host_data> --image-ref <image_ref>
+```
