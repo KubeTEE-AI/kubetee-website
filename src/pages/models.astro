@@ -1,6 +1,7 @@
 ---
 import ServiceLayout from '../layouts/ServiceLayout.astro';
 import { checked, models, boards, rivalNote } from '../data/services';
+import { prices, usd, saving, ourSource } from '../data/prices';
 
 const title = 'AI models in confidential computing (TEE) — KubeTEE';
 const description =
@@ -116,6 +117,58 @@ const kinds = [...new Set(models.map((m) => m.kind))];
             ))
           }
         </div>
+        <h3 class="sub" id="prices">Prices, next to each maker's own price</h3>
+        <p class="body-text">
+          Our prices are the
+          <a href={ourSource} rel="noopener" target="_blank">public KubeTEE price list</a>.
+          A maker's price is that maker's own public price for its own
+          service, read on {checked}; each figure links to its source. "Lower
+          by" is worked out from the two prices shown and rounded down.
+          Prices are in US dollars.
+        </p>
+        <div class="table-wrap" role="region" aria-label="Price list" tabindex="0">
+          <table class="prices">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Our price</th>
+                <th scope="col">Maker's price</th>
+                <th scope="col">Lower by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                prices.map((p) => (
+                  <tr>
+                    <th scope="row">
+                      {p.name}
+                      <span class="cell-note">{p.unit}</span>
+                    </th>
+                    <td class="num">{p.ours.map(usd).join(' / ')}</td>
+                    <td>
+                      {p.theirs ? (
+                        <a href={p.src} rel="noopener" target="_blank">
+                          {p.theirs.map(usd).join(' / ')}
+                        </a>
+                      ) : (
+                        'No public reference'
+                      )}
+                      {p.note && <span class="cell-note">{p.note}</span>}
+                    </td>
+                    <td class="num">
+                      {p.theirs
+                        ? p.theirs.every((t, i) => saving(p.ours[i], t) === 0)
+                          ? 'same price'
+                          : p.theirs.map((t, i) => `${saving(p.ours[i], t)}%`).join(' / ')
+                        : '–'}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+
         <p class="body-text after">
           The current list, read live:
           <a href="https://llm.kubetee.ai/ui/model_hub_table" rel="noopener" target="_blank">
