@@ -1,5 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
+import { prices, usd, saving, checked, ourSource } from '../data/prices';
 
 const title = 'KubeTEE — The Confidential AI Factory';
 const description =
@@ -21,29 +22,6 @@ const pillars = [
   {
     title: 'Decentralized & open',
     body: 'One identity per cluster, nodes in distinct data centers, expanding across global regions. Built on open-source projects; our patches live in public forks and go upstream.',
-  },
-];
-
-const liveToday = [
-  {
-    title: 'Models, all in TEE',
-    body: 'Chat: Kimi K3.1 Pro, Kimi K3, GLM-5.3, GLM-5.3 Flash, DeepSeek V4.1 Flash, Qwen4 35B, Inkling-2-mini, Ergo 1.0 and Gemma-4-31b-turbo. Image and video: MiniMax H3 Image and H3. Decisions: REAX-1.4. Plus text embeddings. One OpenAI- and Anthropic-compatible endpoint.',
-    link: 'https://llm.kubetee.ai/ui/model_hub_table',
-    linkLabel: 'Live model list',
-  },
-  {
-    title: 'MCP tools',
-    body: 'One MCP server gives your agent Firecrawl, self-hosted in TEE, for web search and page reading; Desearch (SN22) for X and social search; Taostats for live Bittensor data; DeepWiki for public code repositories; and Hugging Face search.',
-  },
-  {
-    title: 'Agent skills',
-    body: 'The Skills Hub teaches your agent how to use each service: chat, embeddings, image, video, decisions and attestation checks. Onboarding installs them.',
-    link: 'https://kubetee.ai/SKILL.md',
-    linkLabel: 'Onboarding skill',
-  },
-  {
-    title: 'Agent-driven, paid from your wallet',
-    body: 'No account, email or card: your agent sets itself up and prepays from a Bittensor wallet. Tested with Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code.',
   },
 ];
 
@@ -75,7 +53,7 @@ const coming = [
       </a>
       <nav aria-label="Primary">
         <a href="/dashboard">Dashboard</a>
-        <a href="#live">Live today</a>
+        <a href="/services">Services</a>
         <a href="#coming">Coming</a>
         <a
           href="https://github.com/KubeTEE-AI"
@@ -157,29 +135,74 @@ const coming = [
       </div>
     </section>
 
-    <section id="live" class="live">
+    <section id="models" class="models">
       <div class="container">
-        <span class="section-label">Live today</span>
-        <h2>Running now, not a whitepaper</h2>
-        <ul class="live-list">
-          {
-            liveToday.map((item) => (
-              <li class="live-item">
-                <span class="live-dot" aria-hidden="true" />
-                <div>
-                  <h3>{item.title}</h3>
-                  <p>{item.body}</p>
-                  {item.link && (
-                    <a href={item.link} class="live-link" rel="noopener">
-                      {item.linkLabel}
-                      <span aria-hidden="true"> &rarr;</span>
-                    </a>
-                  )}
-                </div>
-              </li>
-            ))
-          }
-        </ul>
+        <span class="section-label">Models and prices</span>
+        <h2>Open models in confidential computing, and what they cost</h2>
+        <p class="section-intro">
+          Every model below runs in confidential computing (TEE). The table
+          shows our price next to the price the model's maker charges for its
+          own service, and the difference.
+        </p>
+        <div class="price-wrap" role="region" aria-label="Price list" tabindex="0">
+          <table class="price-table">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Our price</th>
+                <th scope="col">Maker's price</th>
+                <th scope="col">Lower by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                prices.map((p) => (
+                  <tr>
+                    <th scope="row">
+                      {p.name}
+                      <span class="price-unit">{p.unit}</span>
+                    </th>
+                    <td class="num" data-label="Our price">{p.ours.map(usd).join(' / ')}</td>
+                    <td data-label="Maker's price">
+                      {p.theirs ? (
+                        <a href={p.src} class="num" rel="noopener" target="_blank">
+                          {p.theirs.map(usd).join(' / ')}
+                        </a>
+                      ) : (
+                        <span class="muted">No public reference</span>
+                      )}
+                      {p.note && <span class="price-note">{p.note}</span>}
+                    </td>
+                    <td class="num" data-label="Lower by">
+                      {p.theirs ? (
+                        p.theirs.every((t, i) => saving(p.ours[i], t) === 0) ? (
+                          <span class="muted">same price</span>
+                        ) : (
+                          <strong class="save">
+                            {p.theirs.map((t, i) => `${saving(p.ours[i], t)}%`).join(' / ')}
+                          </strong>
+                        )
+                      ) : (
+                        <span class="muted">–</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+        <p class="price-foot">
+          Prices in US dollars. Our prices are the
+          <a href={ourSource} rel="noopener" target="_blank">public KubeTEE price list</a>.
+          A maker's price is that maker's own public price for its own
+          service, read on {checked}; each figure links to its source.
+          "Lower by" is worked out from the two prices shown and rounded down.
+        </p>
+        <a href="/services" class="services-link">
+          What each model and service does
+          <span aria-hidden="true"> &rarr;</span>
+        </a>
       </div>
     </section>
 
@@ -216,6 +239,7 @@ const coming = [
         </p>
       </div>
       <nav class="footer-links" aria-label="Footer">
+        <a href="/services">Services</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/7SsA8Jw5J" rel="noopener">Discord</a>
@@ -425,58 +449,110 @@ const coming = [
     color: var(--text-muted);
   }
 
-  /* Live today */
-  .live {
+  /* Models and prices */
+  .models {
     background: var(--bg-elevated);
     border-top: 1px solid var(--border);
     border-bottom: 1px solid var(--border);
   }
 
-  .live-list {
-    list-style: none;
-    margin-top: 36px;
-    display: grid;
-    gap: 24px;
+  .price-wrap {
+    margin-top: 32px;
+    overflow-x: auto;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--bg-card);
   }
 
-  .live-item {
-    display: flex;
-    gap: 18px;
-    align-items: flex-start;
+  .price-table {
+    width: 100%;
+    min-width: 680px;
+    border-collapse: collapse;
+    font-size: 14.5px;
   }
 
-  .live-dot {
-    flex-shrink: 0;
-    width: 10px;
-    height: 10px;
-    border-radius: 50%;
-    background: var(--accent);
-    margin-top: 8px;
-    box-shadow: 0 0 0 4px var(--accent-subtle);
+  .price-table th,
+  .price-table td {
+    padding: 12px 16px;
+    text-align: left;
+    vertical-align: top;
+    border-bottom: 1px solid var(--border);
   }
 
-  .live-item h3 {
-    font-size: 17px;
+  .price-table tbody tr:last-child th,
+  .price-table tbody tr:last-child td {
+    border-bottom: 0;
+  }
+
+  .price-table thead th {
+    font-size: 13px;
     font-weight: 600;
-    margin-bottom: 6px;
-  }
-
-  .live-item p {
     color: var(--text-muted);
-    font-size: 15px;
-    max-width: 640px;
   }
 
-  .live-link {
-    display: inline-block;
-    margin-top: 8px;
-    font-size: 14px;
+  .price-table tbody th {
     font-weight: 600;
+  }
+
+  .price-table .num {
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .price-table a {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .price-unit,
+  .price-note {
+    display: block;
+    margin-top: 2px;
+    font-size: 12.5px;
+    font-weight: 400;
+    color: var(--text-faint);
+  }
+
+  .price-note {
+    max-width: 300px;
+  }
+
+  .muted {
+    color: var(--text-faint);
+  }
+
+  .save {
     color: var(--accent);
   }
 
-  .live-link:hover {
-    color: var(--accent-strong);
+  .price-foot {
+    margin-top: 16px;
+    max-width: 760px;
+    font-size: 13.5px;
+    color: var(--text-faint);
+  }
+
+  .price-foot a {
+    color: var(--text-muted);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .services-link {
+    display: inline-block;
+    margin-top: 24px;
+    padding: 12px 20px;
+    border-radius: 8px;
+    border: 1px solid var(--accent-border);
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--accent);
+    transition: border-color 0.15s ease;
+  }
+
+  .services-link:hover,
+  .services-link:focus-visible {
+    border-color: var(--accent);
   }
 
   /* Coming */
@@ -565,6 +641,71 @@ const coming = [
 
     .footer-inner {
       flex-direction: column;
+    }
+
+    /* The price list becomes one block per model. */
+    .price-wrap {
+      overflow: visible;
+      border: 0;
+      background: none;
+    }
+
+    .price-table {
+      min-width: 0;
+    }
+
+    .price-table thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .price-table,
+    .price-table tbody,
+    .price-table tr,
+    .price-table th,
+    .price-table td {
+      display: block;
+    }
+
+    .price-table tr {
+      margin-bottom: 12px;
+      padding: 14px 16px;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      background: var(--bg-card);
+    }
+
+    .price-table tbody th,
+    .price-table tbody td {
+      padding: 0;
+      border: 0;
+    }
+
+    .price-table tbody th {
+      margin-bottom: 10px;
+      font-size: 16px;
+    }
+
+    .price-table td {
+      display: grid;
+      grid-template-columns: 110px minmax(0, 1fr);
+      gap: 0 12px;
+      padding: 4px 0;
+    }
+
+    .price-table td::before {
+      content: attr(data-label);
+      grid-row: 1 / span 2;
+      font-size: 13px;
+      color: var(--text-faint);
+      white-space: normal;
+    }
+
+    .price-table td > * {
+      grid-column: 2;
     }
   }
 </style>
