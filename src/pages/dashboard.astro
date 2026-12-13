@@ -562,6 +562,9 @@ const generatedAt = new Date(gamma.generatedAt);
       var points;
       try { points = JSON.parse(svg.getAttribute('data-points')); } catch (e) { return; }
       if (!points.length || !tip || !hover || !hit) return;
+      // On a narrow screen the chart scrolls sideways: open on the latest days.
+      var scroller = svg.closest('.chart-scroll');
+      if (scroller) scroller.scrollLeft = scroller.scrollWidth;
       var line = hover.querySelector('.crosshair');
       var dotM = hover.querySelector('.dot.minted');
       var dotS = hover.querySelector('.dot.spent');
