@@ -57,7 +57,7 @@ type Rival = (typeof rivals)[keyof typeof rivals];
 export interface Compare {
   /** This model, then the closest from Anthropic, OpenAI and xAI. */
   heads: [string, string, string, string];
-  rows: { board: (typeof boards)[BoardKey]; values: (string | undefined)[] }[];
+  rows: { board: { short: string }; values: (string | undefined)[] }[];
 }
 
 function compare(name: string, ours: Scores, picks: [Rival, Rival, Rival]): Compare {
@@ -76,11 +76,17 @@ export interface Model {
   name: string;
   maker: string;
   kind: 'Chat' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
+  /** What kind of model it is, when that needs saying. */
+  about?: string;
+  /** Where the model comes from. */
+  links?: { label: string; href: string }[];
   goodFor: string;
   results: Result[];
   /** Shown under the results, or in their place when there are none. */
   resultsNote?: string;
   compare?: Compare;
+  /** Heading of the comparison, when it is not the closest-model table. */
+  compareTitle?: string;
   /** Plain sentences on the closest products, with or without a table. */
   versus: string;
 }
@@ -278,14 +284,27 @@ export const models: Model[] = [
     name: 'REAX 1.4',
     maker: 'Decision Models',
     kind: 'Decisions',
-    goodFor:
-      'fast yes or no answers, multiple-choice answers and scores about a text. Checking documents against a rule, sorting requests, quality control. It gives a decision, not a written reply.',
-    results: [
-      { value: '74.78', label: 'Decision Index 0.4.1, full score: ranked first, tied, of 383 models', by: 'Decision Index board on Hugging Face, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
-      { value: '75.63', label: 'Decision Index 0.3, public test set', src: 'https://huggingface.co/decisionmodels/REAX-1.4' },
+    about:
+      'A decision model, not a chat model. You give it a text and a closed question, and it returns a probability for each possible answer instead of writing a reply. It comes from REAX, an open network on Bittensor subnet 92 where participants compete to train decision models.',
+    links: [
+      { label: 'REAX, Bittensor subnet 92', href: 'https://reax.co/' },
+      { label: 'Model card', href: 'https://huggingface.co/decisionmodels/REAX-1.4' },
     ],
+    goodFor:
+      'many small, well-defined decisions about a text, each with a confidence figure: sending a request to the right team, approving or escalating a case, sorting documents into classes, scoring a text against a rule. It gives a decision, not a written reply.',
+    results: [
+      { value: '74.78', label: 'Decision Index 0.4.1, Full score: first of 383 entries, marked by the board as a tie. This score comes from tests the board keeps private', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
+      { value: '75.63', label: 'Decision Index 0.4.1, public tests (37 benchmarks): sixth of 383 entries', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
+    ],
+    resultsNote:
+      'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31, and Jev 1.14, the commercial model the board was built around, scores 60.24.',
+    compareTitle: 'Next to Anthropic, OpenAI and xAI',
+    compare: {
+      heads: ['REAX 1.4', 'Claude Fable 5.1', 'GPT-6 Astra', 'Grok 4.6'],
+      rows: [{ board: { short: 'GPQA Diamond' }, values: ['60.7%', '93.7%', '96.1%', '95.0%'] }],
+    },
     versus:
-      'There is no like-for-like public figure. No Anthropic, OpenAI or xAI model is ranked on the Decision Index. Their chat models can answer the same questions, but they are a different kind of product.',
+      'No Anthropic, OpenAI or xAI model is ranked on the Decision Index: theirs are chat models, a different kind of product. For one test, GPQA Diamond (hard science questions), the board prints the published results of large chat models at their highest settings beside its own; these are the models it names, not the newest ones. They answer far more of these questions correctly. Use a large chat model for hard expert questions, and a decision model for many small decisions.',
   },
   {
     id: 'sentence-transformers/all-minilm-l6-v2-tee',

@@ -65,7 +65,18 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                     <h4>{m.name}</h4>
                     <p class="maker">by {m.maker}</p>
                   </header>
+                  {m.about && <p class="about">{m.about}</p>}
                   <p class="good"><strong>Good for:</strong> {m.goodFor}</p>
+                  {m.links && (
+                    <p class="origin">
+                      {m.links.map((l, i) => (
+                        <>
+                          {i > 0 && ' · '}
+                          <a href={l.href} rel="noopener" target="_blank">{l.label}</a>
+                        </>
+                      ))}
+                    </p>
+                  )}
                   <h5>Published results</h5>
                   {m.results.length > 0 && (
                     <ul class="results">
@@ -83,13 +94,13 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                   {m.resultsNote && <p class="none">{m.resultsNote}</p>}
                 </div>
                 <div class="model-vs">
-                  <h5>Closest from Anthropic, OpenAI and xAI</h5>
+                  <h5>{m.compareTitle ?? 'Closest from Anthropic, OpenAI and xAI'}</h5>
                   {m.compare && (
                     <div class="table-wrap" role="region" aria-label={`${m.name} compared`} tabindex="0">
                       <table>
                         <thead>
                           <tr>
-                            <th scope="col">Leaderboard</th>
+                            <th scope="col">{m.compareTitle ? 'Test' : 'Leaderboard'}</th>
                             {m.compare.heads.map((h, i) => (
                               <th scope="col" class={i === 0 ? 'ours' : ''}>{h}</th>
                             ))}

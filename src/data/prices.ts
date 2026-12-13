@@ -69,7 +69,7 @@ export const prices: PriceRow[] = [
   {
     name: 'REAX 1.4, decisions',
     maker: 'Decision Models',
-    use: 'Fast yes or no decisions about a text',
+    use: 'Decisions about a text, with a confidence figure',
     unit: 'per 1M input tokens',
     ours: [0.1],
     note: 'The maker offers only a preview that is free for now, with no availability commitment.',
