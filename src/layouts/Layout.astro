@@ -2,9 +2,12 @@
 interface Props {
   title: string;
   description: string;
+  /** Path of the page, for the canonical and Open Graph URLs. */
+  path?: string;
 }
 
-const { title, description } = Astro.props;
+const { title, description, path = '/' } = Astro.props;
+const url = new URL(path, 'https://kubetee.ai').href;
 ---
 
 <!doctype html>
@@ -17,14 +20,14 @@ const { title, description } = Astro.props;
     <meta name="generator" content={Astro.generator} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" href="/logo.png" />
-    <link rel="canonical" href="https://kubetee.ai/" />
+    <link rel="canonical" href={url} />
 
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="KubeTEE" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
-    <meta property="og:url" content="https://kubetee.ai/" />
+    <meta property="og:url" content={url} />
     <meta property="og:image" content="https://kubetee.ai/logo.png" />
     <meta name="twitter:card" content="summary" />
     <meta name="twitter:title" content={title} />
