@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T03:28:20.051Z",
+  "generatedAt": "2026-12-13T14:28:17.956Z",
   "netuid": 90,
   "service": {
     "hotkey": "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE",
@@ -11,11 +11,11 @@
   },
   "burnSource": {
     "name": "Taostats",
-    "fetchedAt": "2026-12-13T03:28:20.051Z"
+    "fetchedAt": "2026-12-13T14:28:17.955Z"
   },
   "head": {
-    "block": 9710684,
-    "ts": "2026-12-13T03:27:48.000Z"
+    "block": 9713980,
+    "ts": "2026-12-13T14:27:48.000Z"
   },
   "totals": {
     "minted": 34.379280631,
@@ -202,8 +202,8 @@
     },
     {
       "date": "2026-12-13",
-      "block": 9710684,
-      "ts": "2026-12-13T03:27:48.000Z",
+      "block": 9713980,
+      "ts": "2026-12-13T14:27:48.000Z",
       "minted": 34.379280631,
       "spent": 23.008132239,
       "spentAtService": 23.008132239,
