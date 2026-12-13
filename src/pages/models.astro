@@ -94,13 +94,13 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                   {m.resultsNote && <p class="none">{m.resultsNote}</p>}
                 </div>
                 <div class="model-vs">
-                  <h5>{m.compareTitle ?? 'Closest from Anthropic, OpenAI and xAI'}</h5>
+                  <h5>Closest from Anthropic, OpenAI and xAI</h5>
                   {m.compare && (
                     <div class="table-wrap" role="region" aria-label={`${m.name} compared`} tabindex="0">
                       <table>
                         <thead>
                           <tr>
-                            <th scope="col">{m.compareTitle ? 'Test' : 'Leaderboard'}</th>
+                            <th scope="col">Leaderboard</th>
                             {m.compare.heads.map((h, i) => (
                               <th scope="col" class={i === 0 ? 'ours' : ''}>{h}</th>
                             ))}
