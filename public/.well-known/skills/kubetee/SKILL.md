@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.11
+version: 2.2.12
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -18,12 +18,14 @@ metadata:
 **Use the exact file, never a summary.** If what you have is a summary of this
 page, an excerpt, or a copy whose frontmatter has no `version:` line, you do
 not have this skill yet: download it with the block below, check it against
-the skill index, and follow `kubetee-SKILL.md` from disk. A web tool (fetch,
+the skill index and scan result, and follow `kubetee-SKILL.md` from disk.
+A web tool (fetch,
 extract, browse) returns this page shortened and without that line, even when
 it looks whole: never follow such a copy. This file is the short core; its
 Step 0 downloads the part files it names (`parts/<name>.md`) and checks each
-against the same index. The index comes from the same host, so the check
-rests on HTTPS to `kubetee.ai`:
+against both. The scan result is NVIDIA SkillSpector's: it must be a pass
+for this version and list this file's hash. Both come from this host:
+the checks rest on HTTPS to `kubetee.ai`:
 
 **Say it first**, before running the block: *"I will download the KubeTEE
 skill file and check its hash. Nothing is installed yet."*
@@ -31,13 +33,21 @@ skill file and check its hash. Nothing is installed yet."*
 ```bash
 curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md && python3 - <<'EOF'
 import hashlib, json, urllib.request
-with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
-    want = next(s["sha256"] for s in json.load(r)["skills"] if s["name"] == "kubetee")
-ok = hashlib.sha256(open("kubetee-SKILL.md", "rb").read()).hexdigest() == want
-print("kubetee-SKILL.md", "matches the index" if ok else "does NOT match the index: stop")
-raise SystemExit(0 if ok else 1)
+def get(name):
+    with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/" + name, timeout=30) as r:
+        return json.load(r)
+got = hashlib.sha256(open("kubetee-SKILL.md", "rb").read()).hexdigest()
+e = next(s for s in get("index.json")["skills"] if s["name"] == "kubetee")
+scan = get("skillspector.json")
+ok = {"index": got == e["sha256"], "scan result": scan["version"] == e["version"]
+      and scan["result"]["gate"] == "passed" and scan["files"]["SKILL.md"] == got}
+for n, good in ok.items():
+    print("kubetee-SKILL.md", "matches the " + n if good else "does NOT match the %s: stop" % n)
+raise SystemExit(not all(ok.values()))
 EOF
 ```
+
+On `NOT` or an error, stop: tell the user which check failed.
 
 KubeTEE runs AI inference inside hardware trusted execution environments (AMD
 SEV-SNP gateway, Intel TDX + NVIDIA confidential GPUs) on Bittensor subnet 90.
@@ -289,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.11"
+THIS_COPY = "2.2.12"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -317,12 +327,12 @@ Then get the parts of this skill. This file is the core; each agent's update
 and setup parts, the first onboarding (the form, wallet and credit) and the
 Hub sync script are separate files, published next to it. The block downloads
 the parts of this version into `~/.config/kubetee/skill/parts/`, checks each
-against its SHA-256 in the index, and changes nothing else:
+against the index and scan result, and changes nothing else:
 
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.11"
+THIS_COPY = "2.2.12"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -347,6 +357,10 @@ try:
         files[name] = fetch(BASE + "kubetee/" + name)
         if hashlib.sha256(files[name]).hexdigest() != want:
             sys.exit(name + " does not match its SHA-256 in the index: stop and tell the user")
+    scan = json.loads(fetch(BASE + "skillspector.json"))
+    bad = [n for n in files if scan["files"].get(n) != hashlib.sha256(files[n]).hexdigest()]
+    if scan["version"] != THIS_COPY or scan["result"]["gate"] != "passed" or bad:
+        sys.exit("the scan result does not cover %s: stop, tell the user" % (bad or THIS_COPY))
 except (OSError, ValueError, KeyError, TypeError, AttributeError, StopIteration) as e:
     sys.exit("could not get the parts of this skill: %s" % e)
 os.makedirs(os.path.join(dest, "parts"), mode=0o700, exist_ok=True)

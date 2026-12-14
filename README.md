@@ -83,6 +83,15 @@ skillspector scan public/.well-known/skills/kubetee --no-llm \
 python3 scripts/skill-scan-result.py scan.json
 ```
 
+The skill itself reads that file: its first block, Step 0 and the update
+script install a file only when `skillspector.json` is a pass for the
+published version and lists the same SHA-256 (fields `version`,
+`result.gate` and `files`; keep them). The order is fixed: edit, bump and
+sync first, then scan, then publish the result. The result holds the hashes
+of the skill files, and no skill file holds a hash of the result, so nothing
+is circular; the workflow fails when the three (skill files, index, result)
+are not in step. They are deployed together.
+
 Fix a finding in the skill. `.skillspector-baseline.yaml` holds the few
 findings accepted after review, each scoped to one rule, file and text, with
 its reason: add a rule only for behaviour the skill states openly, never to

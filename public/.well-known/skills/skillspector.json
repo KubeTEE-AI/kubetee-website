@@ -1,6 +1,6 @@
 {
   "skill": "kubetee",
-  "version": "2.2.11",
+  "version": "2.2.12",
   "scanner": {
     "name": "NVIDIA SkillSpector",
     "version": "2.13.8",
@@ -18,17 +18,17 @@
     "baseline": "https://github.com/KubeTEE-AI/kubetee-website/blob/main/.skillspector-baseline.yaml"
   },
   "files": {
-    "CHANGELOG.json": "fdee5d0ac310b0a23cefbbc38222d023098e50b88024658eb965732976e3bb66",
-    "CHANGELOG.md": "d143848d2d49736d416e6ce14003534081f7c599456b00c986baaa587acec441",
-    "SKILL.md": "47ac571c112ba5d91282585edc905f2ba5af77a6d4384c8c96fe35e9506a9d57",
-    "parts/claude-code.md": "7ee379b10cbddc07147bfe55e954ab9e051d884c19df8578b3102122bb424d26",
-    "parts/codex.md": "eff98de8a793d13e6b623eb4a0f204506096bd0c89073fe73e6a25f43c15d235",
-    "parts/coding-clis.md": "f42da7be2c2d161d97cc004f4895d25b064750199401706e7bf5aee832941cf1",
-    "parts/first-time.md": "e35b7424b7e3c79a1bf2a6873a6278b31e012395f6e11af5bb4df0e5c8bae1b0",
-    "parts/hermes.md": "0879e49a02a8f6e16470a2928dba7e8aa640047cf2a94353d672a60a8d084f68",
-    "parts/hub-skills.md": "a964703b4edbbb16430d0fe140c65fd0277fe64c5a59abfc59033628826f0793",
-    "parts/kimi-code.md": "a382d3e86aa902aecbd70b2cfbb35abba05f557e6d8e8ed4c2df906df4b9d6f0",
-    "parts/opencode.md": "fb7f102ed36f12772ff1f692fb05a13d1026d17d4b06592938e3390233c97483"
+    "CHANGELOG.json": "8849d30308173e4016986cac7fed99436a37dbba96cc774f17653d1d1fcdce6f",
+    "CHANGELOG.md": "3129f2143a452f73d533d4f58c2b5f9e1b4508f2e1ac68ae1b6bc8c9fd8ca222",
+    "SKILL.md": "0718ba268ce0f5a42889667e5ffc2f4fe10b32930f7807b2162b0aa771619e2c",
+    "parts/claude-code.md": "243b22e11a85f4cc6747b9728ac45af75407e3e0f56ab8f4a0705ef543086634",
+    "parts/codex.md": "494d655da04cd1aa920a7e14c583ee3eb9217b10b8c3002c93cb06aabfdf0a90",
+    "parts/coding-clis.md": "fd13840ae9ea0165fe67c3a966b4b845ab40033a53c567fb5254abce81296736",
+    "parts/first-time.md": "acbba16632f751949dee49e1a4937dc55ef45b58ff545d2282bb8cd6698cacec",
+    "parts/hermes.md": "a63eaddf5da66fa098bf8a9754a5bb77806eaf8c338548592137297b3e20e845",
+    "parts/hub-skills.md": "ca945186bff1aa7462487a8c6462f84d3b8c7ed4980a6fb6f9ed01fc76fdd635",
+    "parts/kimi-code.md": "2629dc8301d47f9d8eb01df8dddd4d0a21d6698c796999c338eaf8c72cdecfed",
+    "parts/opencode.md": "094b68e5a632b29ea4fbc2ef47124a1a4b304c94490e53a364c9ef8998d7c752"
   },
   "workflow": "https://github.com/KubeTEE-AI/kubetee-website/actions/workflows/skill-scan.yml",
   "note": "The result of an automated scan of exactly these files. It is not a guarantee and not an endorsement by NVIDIA."
