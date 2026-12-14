@@ -106,6 +106,33 @@ const coming = [
           </button>
         </div>
         <p class="hero-hint">Click to copy, then paste it to your agent.</p>
+        <div class="hero-alt">
+          <p class="hero-alt-title">
+            No agent yet? Install
+            <a href="https://hermesagent.com/" rel="noopener">Hermes Agent</a>
+            (Linux, macOS, WSL2), then load the skill:
+          </p>
+          <div class="hero-alt-steps">
+            <button
+              type="button"
+              class="install-box install-box-small"
+              data-copy="curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash"
+              aria-label="Copy the command that installs Hermes Agent"
+            >
+              <code>curl -fsSL https://hermes-agent.nousresearch.com/install.sh | bash</code>
+              <span class="install-box-state" aria-live="polite">Copy</span>
+            </button>
+            <button
+              type="button"
+              class="install-box install-box-small"
+              data-copy="hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee"
+              aria-label="Copy the command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
+            >
+              <code>hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee</code>
+              <span class="install-box-state" aria-live="polite">Copy</span>
+            </button>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -406,6 +433,46 @@ const coming = [
     margin-top: 14px;
     font-size: 14px;
     color: var(--text-faint);
+  }
+
+  .hero-alt {
+    margin-top: 36px;
+  }
+
+  .hero-alt-title {
+    margin-bottom: 14px;
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+
+  .hero-alt-title a {
+    color: var(--accent);
+    font-weight: 600;
+  }
+
+  .hero-alt-steps {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+
+  .install-box-small {
+    justify-content: space-between;
+    width: 640px;
+    padding: 10px 12px 10px 16px;
+    border-color: var(--border);
+  }
+
+  .install-box-small code {
+    font-size: clamp(12px, 3vw, 13px);
+    color: var(--text-muted);
+  }
+
+  .install-box-small .install-box-state {
+    background: transparent;
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
   }
 
   /* What is */
