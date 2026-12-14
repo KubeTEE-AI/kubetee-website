@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.12 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.13 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -125,7 +125,7 @@ answers the user can select (Hermes: `clarify`; Claude Code:
 choices). Ask one question at a time, and wait for its answer before the
 next: never put two questions in one card or one message. Wherever this form or a block gives a list, the list is the set of
 answers: never turn it into an open question. Say the plain sentence before
-each question, and offer only the agents the block above found installed.
+each question, and offer exactly the agents the block above printed as `AGENT OPTION:` lines.
 Never pick an answer yourself; in an unattended test, the answers passed to the
 blocks are simulated answers, not defaults of this skill.
 
@@ -598,8 +598,11 @@ spend = dry("spend", "--netuid", "90", "--service-hotkey", service, "--proxy-for
             "--amount-gamma", str(gamma), "-w", wallet, "-H", hotkey)
 if spend.get("args", {}).get("service_hotkey_ss58") != service or (target and spend.get("signer_address") != target):
     sys.exit("the spend preview names another service or hotkey: stop")
-# Before the mint the deposit cannot cover the spend yet: that one violation is expected.
-other = [v for v in spend.get("violations") or [] if not (mint and str(v).startswith("the deposit can spend"))]
+# Before the mint the deposit cannot cover the spend yet: that one violation is expected. A new
+# hotkey has no deposit at all until the mint creates it: btcli says so in exactly these words.
+expected = ("the deposit can spend", "there is no gamma deposit at %s on this subnet" % target)
+other = [v for v in spend.get("violations") or []
+         if not (mint and (str(v).startswith(expected[0]) or str(v) == expected[1]))]
 if other:
     sys.exit("the spend preview is not clean: %s" % str(other)[:300])
 if coldkey:
@@ -637,8 +640,9 @@ ask the Pause 2 question with the `PAY` and `CREDIT` lines. If `MINT` shows
 
 ### Mint and spend
 
-After the one yes, mint with the command that matches `PAY`, with `--yes`
-instead of `--dry-run`. `PAY=tao`:
+After the one yes, mint with the command that matches `PAY`. Each command
+below is written as a preview (`--dry-run`), so that a copy never pays: run it
+with `--yes` in place of `--dry-run`. `PAY=tao`:
 
 ```bash
 btcli --network finney gamma mint --netuid 90 --hotkey "$WALLET/$HOTKEY" \

@@ -338,7 +338,8 @@ class OnboardingSkillTest(unittest.TestCase):
                        "`kimi-kubetee`", "Claude Code with a Claude subscription", "<file>.before-kubetee",
                        "**Install a missing CLI (coding CLIs)**"):
             self.assertIn(needle, choose)
-        self.assertIn("offer only the agents the block above found installed", self.doc)
+        self.assertIn("offer exactly the agents the block above printed as `AGENT OPTION:` lines", self.doc)
+        self.assertNotIn("found installed", self.doc)   # a missing CLI is offered too (Install and create)
         detect = self.block('("Codex", "codex", "codex-kubetee")')
         self.assertIn("shutil.which(cmd)", detect)
         # Detecting runs no CLI: `codex --version` writes into ~/.codex.
@@ -3451,6 +3452,24 @@ class SimpleFlowTest(unittest.TestCase):
             result = self.preview(home, "tao", self.state(spend_violations=("the service is paused",)))
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("the spend preview is not clean", result.stderr)
+        with self.subTest(case="a new hotkey has no deposit before its first mint"):
+            home = self.home()
+            new = "there is no gamma deposit at 5Hot on this subnet"   # btcli 11.3.8 and 11.3.11, word for word
+            result = self.preview(home, "tao", self.state(spend_violations=(new,)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("funds: ok", result.stdout)
+            result = self.preview(self.home(), "alpha", self.state(spend_violations=(new,)))
+            self.assertEqual(result.returncode, 0, result.stderr)
+        with self.subTest(case="no deposit at another hotkey"):
+            other = "there is no gamma deposit at 5Other on this subnet"
+            result = self.preview(self.home(), "tao", self.state(spend_violations=(other,)))
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("the spend preview is not clean", result.stderr)
+        with self.subTest(case="no deposit when paying from the deposit"):
+            new = "there is no gamma deposit at 5Hot on this subnet"
+            result = self.preview(self.home(), "deposit", self.state(spend_violations=(new,)), usd="2")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("the spend preview is not clean", result.stderr)
         with self.subTest(case="deposit only"):
             home = self.home()
             result = self.preview(home, "deposit", self.state(spend_violations=()), usd="2")
@@ -3771,9 +3790,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.12 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.12 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.12 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.13 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.13 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.13 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3802,7 +3821,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.12 codex")
+        launcher = self.block("kubetee-launcher 2.2.13 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3837,7 +3856,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.12 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.13 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4147,7 +4166,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.12 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.13 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
