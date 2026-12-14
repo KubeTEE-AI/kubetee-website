@@ -187,9 +187,22 @@ const coming = [
 
           <section class="hero-alt-panel" data-panel="linux">
             <h3>Linux</h3>
+            <div class="hero-alt-downloads">
+              <a class="hero-alt-download" href="https://hermesagent.com/download/linux" rel="noopener">
+                Download Hermes Desktop for Linux (x86_64 AppImage)
+              </a>
+              <a
+                class="hero-alt-download"
+                href="https://hermesagent.com/download/linux-arm64"
+                rel="noopener"
+              >
+                Download Hermes Desktop for Linux (arm64 AppImage)
+              </a>
+            </div>
             <p class="hero-alt-note">
-              Hermes Desktop has no installer download for Linux. Install Hermes Agent from the
-              terminal (this also works in WSL2):
+              The AppImage needs Ubuntu 22.04 or Debian 12 or later on x86_64, and Ubuntu 24.04 or
+              Debian 13 or later on arm64. On other systems and servers, or to use the terminal
+              instead (this also works in WSL2):
             </p>
             <button
               type="button"
@@ -651,6 +664,13 @@ const coming = [
     font-size: 14px;
     font-weight: 600;
     text-decoration: none;
+  }
+
+  .hero-alt-downloads {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
   }
 
   .hero-alt-download:hover,
