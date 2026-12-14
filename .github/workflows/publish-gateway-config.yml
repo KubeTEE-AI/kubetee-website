@@ -1,0 +1,248 @@
+# Publish the attested configuration of a signed gateway release entry.
+#
+# For a tuple {image_ref, host_data} that tee-measurements.json already signs,
+# publish the two documents a user needs to read the gateway's configuration
+# and check it against the SNP report:
+#   /.well-known/tee-gateway-configs/<host_data>/initdata.toml
+#       HOST_DATA = sha384(initdata.toml)[:32]
+#   /.well-known/tee-gateway-configs/<host_data>/config.yaml
+#       sha256(config.yaml) = KUBETEE_CONFIG_SHA256 pinned by the agent policy
+#       in initdata.toml
+# and list them in the signed, append-only index
+# /.well-known/tee-gateway-configs.json (existing key and signer).
+#
+# Two jobs, as in derive-production-release.yml:
+#   recompute (fleet-kubetee-read: read-only Fleet deploy key, no signing key)
+#     renders both documents from the exact Fleet commit on main with Fleet's
+#     own scripts (candidate pin applied for a production image release) and
+#     checks the chain itself;
+#   sign (staging-release-signing) checks the chain again, requires the
+#     signed release entry, writes the documents and signs the index.
+# Fleet's litellm-config-publication.yml dispatches this; nothing is signed
+# for a tuple that is not already signed, and published documents are
+# immutable.
+name: publish-gateway-config
+run-name: publish-gateway-config ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "staging or production"
+        required: true
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest of the signed tuple"
+        required: true
+      host_data:
+        description: "64-hex host_data of the signed tuple"
+        required: true
+      fleet_commit:
+        description: "40-hex pamanseau/fleet-kubetee commit on main to render from"
+        required: true
+      request_id:
+        description: "Caller correlation id, shown in the run name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  recompute:
+    environment: fleet-kubetee-read
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    outputs:
+      initdata_gz_b64: ${{ steps.render.outputs.initdata_gz_b64 }}
+      config_gz_b64: ${{ steps.render.outputs.config_gz_b64 }}
+      pin_substituted: ${{ steps.render.outputs.pin_substituted }}
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      IMAGE_REF: ${{ inputs.image_ref }}
+      HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Refuse any ref but main and malformed inputs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$ENVIRONMENT" =~ ^(staging|production)$ ]]
+          [[ "$FLEET_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+
+      - name: Check out the recomputation code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: publisher
+          persist-credentials: false
+
+      - name: Check out Fleet main read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pamanseau/fleet-kubetee
+          ref: main
+          fetch-depth: 0
+          path: fleet
+          ssh-key: ${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install checksum-pinned helm and PyYAML
+        # The same render toolchain as Fleet's litellm-measured-inputs-ci.yml,
+        # which proves this render equals the digest the InitData pins.
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$BIN"
+          curl -fsSL -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP" linux-amd64/helm
+          install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" "$BIN/helm"
+          echo "$BIN" >> "$GITHUB_PATH"
+          python3 -m pip install pyyaml==6.0.2
+
+      - name: Render and check the configuration at the Fleet commit
+        id: render
+        run: |
+          set -euo pipefail
+          python3 publisher/scripts/recompute-gateway-config.py \
+            --fleet-dir fleet \
+            --main-ref refs/remotes/origin/main \
+            --environment "$ENVIRONMENT" \
+            --fleet-commit "$FLEET_COMMIT" \
+            --image-ref "$IMAGE_REF" \
+            --host-data "$HOST_DATA" \
+            --github-output "$GITHUB_OUTPUT"
+
+  sign:
+    needs: recompute
+    environment: staging-release-signing
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: measure-release-publication
+      cancel-in-progress: false
+    env:
+      ENVIRONMENT: ${{ inputs.environment }}
+      IMAGE_REF: ${{ inputs.image_ref }}
+      HOST_DATA: ${{ inputs.host_data }}
+      FLEET_COMMIT: ${{ inputs.fleet_commit }}
+      PIN_SUBSTITUTED: ${{ needs.recompute.outputs.pin_substituted }}
+      INITDATA_GZ_B64: ${{ needs.recompute.outputs.initdata_gz_b64 }}
+      CONFIG_GZ_B64: ${{ needs.recompute.outputs.config_gz_b64 }}
+    steps:
+      - name: Check out publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          # The locked test requirements are resolved for this version.
+          python-version: "3.15.2"
+
+      - name: Install verification dependencies
+        run: python3 -m pip install --require-hashes --no-deps -r requirements-test.txt
+
+      - name: Run configuration publication tests
+        run: python3 -m pytest -q tests/test_gateway_configs.py
+
+      - name: Check the chain again and sign the index
+        id: publish
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$INITDATA_GZ_B64" > "$RUNNER_TEMP/initdata.gz.b64"
+          printf '%s' "$CONFIG_GZ_B64" > "$RUNNER_TEMP/config.gz.b64"
+          python3 scripts/publish-gateway-config.py \
+            --environment "$ENVIRONMENT" \
+            --image-ref "$IMAGE_REF" \
+            --host-data "$HOST_DATA" \
+            --fleet-commit "$FLEET_COMMIT" \
+            --pin-substituted "$PIN_SUBSTITUTED" \
+            --initdata-gz-b64-file "$RUNNER_TEMP/initdata.gz.b64" \
+            --config-gz-b64-file "$RUNNER_TEMP/config.gz.b64" \
+            --website-run-id "$GITHUB_RUN_ID" \
+            --result-file "$RUNNER_TEMP/publish-result.json"
+          ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/publish-result.json")
+          case "$ACTION" in
+            publish|already-published) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected publication action $ACTION" >&2; exit 1 ;;
+          esac
+
+      - name: Validate the signed index against its schema
+        if: steps.publish.outputs.action == 'publish'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-gateway-configs.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-gateway-configs.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed index validates against schema", schema["title"])
+          PY
+
+      - name: Verify the local publication end to end
+        if: steps.publish.outputs.action == 'publish'
+        run: |
+          python3 scripts/check-gateway-config.py \
+            --base public \
+            --environment "$ENVIRONMENT" \
+            --image-ref "$IMAGE_REF" \
+            --host-data "$HOST_DATA"
+
+      - name: Commit the documents and the signed index
+        if: steps.publish.outputs.action == 'publish'
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-gateway-configs.json "public/.well-known/tee-gateway-configs/$HOST_DATA"
+          git diff --cached --check
+          git commit -m "attestation: publish $ENVIRONMENT gateway configuration for host_data $HOST_DATA"
+          git push origin HEAD:main
+
+      - name: Deploy through GitHub Pages
+        if: steps.publish.outputs.action == 'publish'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
+
+      - name: Read back the public configuration before declaring success
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            if python3 scripts/check-gateway-config.py \
+              --environment "$ENVIRONMENT" \
+              --image-ref "$IMAGE_REF" \
+              --host-data "$HOST_DATA"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the configuration did not become publicly readable in time" >&2
+          exit 1
