@@ -69,14 +69,14 @@ jobs:
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
 
       - name: Check out the recomputation code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
           path: publisher
           persist-credentials: false
 
       - name: Check out Fleet main read-only
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: pamanseau/fleet-kubetee
           ref: main
@@ -86,7 +86,7 @@ jobs:
           persist-credentials: false
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -140,12 +140,12 @@ jobs:
       FLEET_COMMIT_ON_MAIN: ${{ needs.recompute.outputs.on_main }}
     steps:
       - name: Check out publisher
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           ref: main
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 

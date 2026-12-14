@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout publisher (kubetee-website)
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: KubeTEE-AI/kubetee-website
           ref: main
