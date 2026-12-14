@@ -3790,9 +3790,20 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.13 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.13 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.13 kimi-code", "Kimi Code is not installed")):
+        setup_order = self.doc.split("Do the parts in this order",1)[1].split("#### Profile (Hermes)",1)[0]
+        self.assertLess(setup_order.index("provider"), setup_order.index("model list"))
+        self.assertLess(setup_order.index("model list"), setup_order.index("confidential settings"))
+        self.assertIn("up to three times", self.doc.split("#### Provider (Hermes)", 1)[1].split("#### Model list (Hermes)", 1)[0])
+        update = (skill_parts.PARTS_DIR / "hermes.md").read_text()
+        # A heredoc terminator repeated on the next line runs as a command
+        # (`EOF: command not found`, exit 127) after the block's own output.
+        self.assertIsNone(re.search(r"(?m)^(EOF|PY)\n\1\n", self.doc), "a heredoc terminator is repeated")
+        self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
+        self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
+
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.14 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.14 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.14 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3821,7 +3832,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.13 codex")
+        launcher = self.block("kubetee-launcher 2.2.14 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3856,7 +3867,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.13 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.14 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4166,7 +4177,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.13 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.14 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))

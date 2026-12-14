@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.13 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.14 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -242,7 +242,8 @@ blocks are simulated answers, not defaults of this skill.
   agent?"**
 
 **Defaults, not asked.** Use these, and show them to the user once, in the
-same message as **Fund the wallet**, ending with *"Tell me if you want any of
+after the model question (and in the same message as **Fund the wallet** when that
+message must be sent), ending with *"Tell me if you want any of
 these changed."* Change one only when the user says so:
 
 | Setting | Default | Variable |

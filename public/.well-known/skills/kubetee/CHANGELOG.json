@@ -1,5 +1,28 @@
 [
  {
+  "version": "2.2.14",
+  "date": "2026-12-14",
+  "summary": "A fresh Hermes setup now runs Model list, so its first Step 0 refresh has the script and is not a silent no-op. The form does not ask about profiles twice and shows defaults without a funding message. Briefly empty catalogs get up to three documented retries.",
+  "apply": {
+   "hermes": [
+    "Model list (Hermes)"
+   ],
+   "claude-code": [
+    "claude-kubetee launcher (Claude Code)"
+   ],
+   "codex": [
+    "codex-kubetee launcher (Codex)"
+   ],
+   "opencode": [
+    "opencode-kubetee launcher (OpenCode)"
+   ],
+   "kimi-code": [
+    "kimi-kubetee launcher (Kimi Code)"
+   ]
+  },
+  "new_services": []
+ },
+ {
   "version": "2.2.13",
   "date": "2026-12-14",
   "summary": "First credit on a new hotkey: the purchase preview no longer stops on btcli's 'there is no gamma deposit' line, which every hotkey has before its first mint. The agents question offers every AGENT OPTION line, and the mint text says the commands are written as previews.",

@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.13
+version: 2.2.14
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.13"
+THIS_COPY = "2.2.14"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.13"
+THIS_COPY = "2.2.14"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -758,17 +758,17 @@ if missing:
 EOF
 ```
 
-In the form, show the list it printed and say which agents cannot use an id
-(a KubeTEE agent needs a `-tee` id; a model the block prints as `not active
-yet` for an agent cannot be that agent's main or fast/small model; today it
-prints none). After the credit
-is confirmed, run it again with `CATALOG=hotkey`, `SETUPS` and `MODEL`: for
-every agent it prints `NOT eligible`, ask for that agent's model in one
-message. `MODEL`, `EFFORT` (from the form) and `FAST` (empty: the same model)
+An empty hotkey list after purchase can be brief: wait 30 seconds, then run
+it up to three times. Never substitute the public list; if it
+stays empty, stop and report it.
+
+In the form: show the options, mark exclusions (KubeTEE needs a `-tee`
+id; a model printed `not active yet` cannot be main or fast/small; today
+none). After credit, run it with `CATALOG=hotkey`, `SETUPS` and `MODEL`: ask again
+for any `NOT eligible` agent. `MODEL`, `EFFORT` (from the form) and `FAST` (empty: the same model)
 are the user's answers; the agent cannot run a setup block until the user has
 answered, and never picks a model itself. In an unattended test, those
-variables passed to the block are the simulated answers, not defaults in
-this skill.
+variables are the simulated answers, not defaults.
 
 **Update (every re-run, Step 0 included):** show the stored model, effort
 and, for Claude Code and OpenCode, fast/small model. Ask: **"Keep these, or
