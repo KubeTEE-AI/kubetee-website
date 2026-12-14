@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-13T14:28:17.956Z",
+  "generatedAt": "2026-12-14T15:41:31.639Z",
   "netuid": 90,
   "service": {
     "hotkey": "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE",
@@ -11,11 +11,11 @@
   },
   "burnSource": {
     "name": "Taostats",
-    "fetchedAt": "2026-12-13T14:28:17.955Z"
+    "fetchedAt": "2026-12-14T15:41:31.639Z"
   },
   "head": {
-    "block": 9713980,
-    "ts": "2026-12-13T14:27:48.000Z"
+    "block": 9721545,
+    "ts": "2026-12-14T15:40:48.000Z"
   },
   "totals": {
     "minted": 34.379280631,
@@ -202,8 +202,25 @@
     },
     {
       "date": "2026-12-13",
-      "block": 9713980,
-      "ts": "2026-12-13T14:27:48.000Z",
+      "block": 9716840,
+      "ts": "2026-12-13T23:59:48.000Z",
+      "minted": 34.379280631,
+      "spent": 23.008132239,
+      "spentAtService": 23.008132239,
+      "outstanding": 11.371148392,
+      "deposits": 15,
+      "spenders": 15,
+      "mintedDay": 0,
+      "spentDay": 0,
+      "alphaBurned": 0,
+      "taoPaid": 0,
+      "mints": 0,
+      "spends": 0
+    },
+    {
+      "date": "2026-12-14",
+      "block": 9721545,
+      "ts": "2026-12-14T15:40:48.000Z",
       "minted": 34.379280631,
       "spent": 23.008132239,
       "spentAtService": 23.008132239,
