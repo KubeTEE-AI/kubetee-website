@@ -106,118 +106,145 @@ const coming = [
           </button>
         </div>
         <p class="hero-hint">Click to copy, then paste it to your agent.</p>
+        <p class="hero-hint hero-hint-check">
+          The skill has your agent check the downloaded file's SHA-256 against the
+          <a href="/.well-known/skills/index.json">published skill index</a> before it installs
+          anything.
+        </p>
         <div class="hero-alt" data-hermes>
           <p class="hero-alt-title">
             No agent yet? Install
             <a href="https://hermesagent.com/" rel="noopener">Hermes Agent</a>, then give it the sentence
             above.
           </p>
-          <div class="hero-alt-tabs" role="group" aria-label="Choose your operating system" hidden>
+          <div class="hero-alt-tabs" role="group" aria-label="Operating system" data-os-tabs hidden>
             <button type="button" data-os="mac" aria-pressed="false">macOS</button>
             <button type="button" data-os="windows" aria-pressed="false">Windows</button>
             <button type="button" data-os="linux" aria-pressed="false">Linux</button>
-            <button type="button" data-os="all" aria-pressed="true">All</button>
+          </div>
+          <div
+            class="hero-alt-tabs hero-alt-modes"
+            role="group"
+            aria-label="Desktop app or terminal"
+            data-mode-tabs
+            hidden
+          >
+            <button type="button" data-mode-choice="desktop" aria-pressed="true">Desktop</button>
+            <button type="button" data-mode-choice="terminal" aria-pressed="false">Terminal</button>
           </div>
           <p class="hero-alt-note" data-mobile-note hidden>
             Hermes Agent installs on a computer, not on a phone or tablet. These are the options for
             each system.
           </p>
+          <p class="hero-alt-note" data-pick-note hidden>
+            Choose your system above, or read every option below.
+          </p>
 
-          <section class="hero-alt-panel" data-panel="mac">
-            <h3>macOS</h3>
-            <a class="hero-alt-download" href="https://hermesagent.com/download/mac" rel="noopener">
-              Download Hermes Desktop for macOS
-            </a>
-            <p class="hero-alt-note">
-              The desktop app needs Apple Silicon and macOS 13 or later. On an Intel Mac, or to use the
-              terminal instead:
-            </p>
-            <button
-              type="button"
-              class="install-box install-box-small"
-              data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
-              aria-label="Copy the terminal command that installs Hermes Agent on macOS"
-            >
-              <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
-              <span class="install-box-state" aria-live="polite">Copy</span>
-            </button>
+          <section class="hero-alt-panel" data-panel="mac" aria-labelledby="hermes-mac">
+            <h3 id="hermes-mac">macOS</h3>
+            <div class="hero-alt-mode" data-mode="desktop">
+              <h4>Desktop</h4>
+              <div class="hero-alt-downloads">
+              <a class="hero-alt-download" href="https://hermesagent.com/download/mac" rel="noopener">
+                Download Hermes Desktop for macOS
+              </a>
+              </div>
+              <p class="hero-alt-note">The desktop app needs Apple Silicon and macOS 13 or later. On an Intel Mac, use the Terminal option.</p>
+            </div>
+            <div class="hero-alt-mode" data-mode="terminal">
+              <h4>Terminal</h4>
+              <p class="hero-alt-note">Works on Apple Silicon and Intel Macs. In Terminal:</p>
+              <button
+                type="button"
+                class="install-box install-box-small"
+                data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
+                aria-label="Copy the terminal command that installs Hermes Agent on macOS"
+              >
+                <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
+                <span class="install-box-state" aria-live="polite">Copy</span>
+              </button>
+            </div>
+            <p class="hero-alt-note">Then load the KubeTEE skill, in Terminal:</p>
             <button
               type="button"
               class="install-box install-box-small"
               data-copy="hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee"
-              aria-label="Copy the terminal command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
+              aria-label="Copy the command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
             >
               <code>hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee</code>
               <span class="install-box-state" aria-live="polite">Copy</span>
             </button>
           </section>
 
-          <section class="hero-alt-panel" data-panel="windows">
-            <h3>Windows</h3>
-            <a
-              class="hero-alt-download"
-              href="https://apps.microsoft.com/detail/9PMXK8CZC7KR"
-              rel="noopener"
-            >
-              Get Hermes Desktop from the Microsoft Store
-            </a>
-            <p class="hero-alt-note">
-              The desktop app needs Windows 11 22H2 or later. On an older Windows, or to use
-              PowerShell instead:
-            </p>
-            <button
-              type="button"
-              class="install-box install-box-small"
-              data-copy="iex (irm https://hermesagent.com/install.ps1)"
-              aria-label="Copy the PowerShell command that installs Hermes Agent on Windows"
-            >
-              <code>iex (irm https://hermesagent.com/install.ps1)</code>
-              <span class="install-box-state" aria-live="polite">Copy</span>
-            </button>
+          <section class="hero-alt-panel" data-panel="windows" aria-labelledby="hermes-windows">
+            <h3 id="hermes-windows">Windows</h3>
+            <div class="hero-alt-mode" data-mode="desktop">
+              <h4>Desktop</h4>
+              <div class="hero-alt-downloads">
+              <a class="hero-alt-download" href="https://apps.microsoft.com/detail/9PMXK8CZC7KR" rel="noopener">
+                Get Hermes Desktop from the Microsoft Store
+              </a>
+              </div>
+              <p class="hero-alt-note">The desktop app needs Windows 11 22H2 or later. On an older Windows, use the Terminal option.</p>
+            </div>
+            <div class="hero-alt-mode" data-mode="terminal">
+              <h4>Terminal</h4>
+              <p class="hero-alt-note">Works on older Windows too. In PowerShell:</p>
+              <button
+                type="button"
+                class="install-box install-box-small"
+                data-copy="iex (irm https://hermesagent.com/install.ps1)"
+                aria-label="Copy the PowerShell command that installs Hermes Agent on Windows"
+              >
+                <code>iex (irm https://hermesagent.com/install.ps1)</code>
+                <span class="install-box-state" aria-live="polite">Copy</span>
+              </button>
+            </div>
+            <p class="hero-alt-note">Then load the KubeTEE skill, in PowerShell:</p>
             <button
               type="button"
               class="install-box install-box-small"
               data-copy="hermes skills install https://kubetee.ai/SKILL.md; hermes -s kubetee"
-              aria-label="Copy the PowerShell command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
+              aria-label="Copy the command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
             >
               <code>hermes skills install https://kubetee.ai/SKILL.md; hermes -s kubetee</code>
               <span class="install-box-state" aria-live="polite">Copy</span>
             </button>
           </section>
 
-          <section class="hero-alt-panel" data-panel="linux">
-            <h3>Linux</h3>
-            <div class="hero-alt-downloads">
+          <section class="hero-alt-panel" data-panel="linux" aria-labelledby="hermes-linux">
+            <h3 id="hermes-linux">Linux</h3>
+            <div class="hero-alt-mode" data-mode="desktop">
+              <h4>Desktop</h4>
+              <div class="hero-alt-downloads">
               <a class="hero-alt-download" href="https://hermesagent.com/download/linux" rel="noopener">
                 Download Hermes Desktop for Linux (x86_64 AppImage)
               </a>
-              <a
-                class="hero-alt-download"
-                href="https://hermesagent.com/download/linux-arm64"
-                rel="noopener"
-              >
+              <a class="hero-alt-download" href="https://hermesagent.com/download/linux-arm64" rel="noopener">
                 Download Hermes Desktop for Linux (arm64 AppImage)
               </a>
+              </div>
+              <p class="hero-alt-note">The AppImage needs Ubuntu 22.04 or Debian 12 or later on x86_64, and Ubuntu 24.04 or Debian 13 or later on arm64. On other systems and servers, use the Terminal option.</p>
             </div>
-            <p class="hero-alt-note">
-              The AppImage needs Ubuntu 22.04 or Debian 12 or later on x86_64, and Ubuntu 24.04 or
-              Debian 13 or later on arm64. On other systems and servers, or to use the terminal
-              instead (this also works in WSL2):
-            </p>
-            <button
-              type="button"
-              class="install-box install-box-small"
-              data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
-              aria-label="Copy the terminal command that installs Hermes Agent on Linux"
-            >
-              <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
-              <span class="install-box-state" aria-live="polite">Copy</span>
-            </button>
+            <div class="hero-alt-mode" data-mode="terminal">
+              <h4>Terminal</h4>
+              <p class="hero-alt-note">Works on servers and in WSL2 too. In a terminal:</p>
+              <button
+                type="button"
+                class="install-box install-box-small"
+                data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
+                aria-label="Copy the terminal command that installs Hermes Agent on Linux"
+              >
+                <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
+                <span class="install-box-state" aria-live="polite">Copy</span>
+              </button>
+            </div>
+            <p class="hero-alt-note">Then load the KubeTEE skill, in a terminal:</p>
             <button
               type="button"
               class="install-box install-box-small"
               data-copy="hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee"
-              aria-label="Copy the terminal command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
+              aria-label="Copy the command that installs the KubeTEE skill in Hermes Agent and starts a session with it"
             >
               <code>hermes skills install https://kubetee.ai/SKILL.md && hermes -s kubetee</code>
               <span class="install-box-state" aria-live="polite">Copy</span>
@@ -387,21 +414,55 @@ const coming = [
   }
 
   for (const block of document.querySelectorAll<HTMLElement>('[data-hermes]')) {
-    const tabs = block.querySelector<HTMLElement>('.hero-alt-tabs');
-    const buttons = block.querySelectorAll<HTMLButtonElement>('[data-os]');
+    const osTabs = block.querySelector<HTMLElement>('[data-os-tabs]');
+    const modeTabs = block.querySelector<HTMLElement>('[data-mode-tabs]');
+    const osButtons = block.querySelectorAll<HTMLButtonElement>('[data-os]');
+    const modeButtons = block.querySelectorAll<HTMLButtonElement>('[data-mode-choice]');
     const panels = block.querySelectorAll<HTMLElement>('[data-panel]');
-    const show = (os: string) => {
-      for (const panel of panels) panel.hidden = os !== 'all' && panel.dataset.panel !== os;
-      for (const button of buttons) button.setAttribute('aria-pressed', String(button.dataset.os === os));
-      block.classList.toggle('hero-alt-single', os !== 'all');
+    const modes = block.querySelectorAll<HTMLElement>('[data-mode]');
+    // No system chosen (phone, tablet, unknown): every option stays visible.
+    let chosenOs = '';
+    let chosenMode = 'desktop';
+    const render = () => {
+      for (const panel of panels) panel.hidden = chosenOs !== '' && panel.dataset.panel !== chosenOs;
+      for (const mode of modes) mode.hidden = chosenOs !== '' && mode.dataset.mode !== chosenMode;
+      for (const button of osButtons) button.setAttribute('aria-pressed', String(button.dataset.os === chosenOs));
+      for (const button of modeButtons)
+        button.setAttribute('aria-pressed', String(button.dataset.modeChoice === chosenMode));
+      if (modeTabs) modeTabs.hidden = chosenOs === '';
+      block.classList.toggle('hero-alt-single', chosenOs !== '');
+      const pickNote = block.querySelector<HTMLElement>('[data-pick-note]');
+      if (pickNote) pickNote.hidden = chosenOs !== '' || block.dataset.detected === 'mobile';
     };
-    for (const button of buttons) button.addEventListener('click', () => show(button.dataset.os ?? 'all'));
-    if (tabs) tabs.hidden = false;
+    for (const button of osButtons)
+      button.addEventListener('click', () => {
+        chosenOs = button.dataset.os ?? '';
+        render();
+      });
+    for (const button of modeButtons)
+      button.addEventListener('click', () => {
+        chosenMode = button.dataset.modeChoice ?? 'desktop';
+        render();
+      });
+    // Left and right arrows move between the buttons of a selector.
+    for (const group of [osTabs, modeTabs]) {
+      group?.addEventListener('keydown', (event) => {
+        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+        const items = [...group.querySelectorAll<HTMLButtonElement>('button')];
+        const at = items.indexOf(document.activeElement as HTMLButtonElement);
+        if (at < 0) return;
+        event.preventDefault();
+        items[(at + (event.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length].focus();
+      });
+    }
+    if (osTabs) osTabs.hidden = false;
     const os = detectOs();
     block.dataset.detected = os;
     const mobileNote = block.querySelector<HTMLElement>('[data-mobile-note]');
     if (mobileNote) mobileNote.hidden = os !== 'mobile';
-    show(os === 'mac' || os === 'windows' || os === 'linux' ? os : 'all');
+    // Every listed system has a desktop installer, so Desktop is the default.
+    if (os === 'mac' || os === 'windows' || os === 'linux') chosenOs = os;
+    render();
   }
 
   for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
@@ -564,6 +625,17 @@ const coming = [
     color: var(--text-faint);
   }
 
+  .hero-hint-check {
+    max-width: 560px;
+    margin: 8px auto 0;
+    font-size: 13px;
+  }
+
+  .hero-hint-check a {
+    color: var(--text-muted);
+    text-decoration: underline;
+  }
+
   .hero-alt {
     margin-top: 36px;
   }
@@ -589,6 +661,7 @@ const coming = [
 
   .hero-alt-tabs[hidden],
   .hero-alt-panel[hidden],
+  .hero-alt-mode[hidden],
   .hero-alt-note[hidden] {
     display: none;
   }
@@ -607,6 +680,42 @@ const coming = [
   .hero-alt-tabs button:hover,
   .hero-alt-tabs button:focus-visible {
     border-color: var(--accent);
+  }
+
+  .hero-alt-tabs button:focus-visible,
+  .hero-alt-download:focus-visible,
+  .install-box-small:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  /* Second selector: Desktop or Terminal, under the system. */
+  .hero-alt-modes {
+    display: flex;
+    margin-top: -6px;
+  }
+
+  .hero-alt-modes button {
+    border-radius: 6px;
+  }
+
+  .hero-alt-mode {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+  }
+
+  .hero-alt-panel h4 {
+    margin-top: 6px;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  .hero-alt-single .hero-alt-panel h4 {
+    display: none;
   }
 
   .hero-alt-tabs button[aria-pressed='true'] {
@@ -639,7 +748,7 @@ const coming = [
     color: var(--text-faint);
   }
 
-  /* One system chosen: the pressed tab already names it. */
+  /* One system chosen: the pressed buttons already name it. */
   .hero-alt-single .hero-alt-panel h3 {
     display: none;
   }
