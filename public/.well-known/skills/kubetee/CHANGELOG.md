@@ -2,6 +2,16 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.14 (2026-12-14)
+
+A fresh Hermes setup now runs Model list, so its first Step 0 refresh has the script and is not a silent no-op. The form does not ask about profiles twice and shows defaults without a funding message. Briefly empty catalogs get up to three documented retries.
+
+- Run again for hermes: Model list (Hermes).
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.13 (2026-12-14)
 
 First credit on a new hotkey: the purchase preview no longer stops on btcli's 'there is no gamma deposit' line, which every hotkey has before its first mint. The agents question offers every AGENT OPTION line, and the mint text says the commands are written as previews.

@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.13 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.14 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -41,9 +41,10 @@ fi
 ```
 
 `kubetee-tee` is the confidential agent; ask the user whether another profile
-has KubeTEE too. If none does, or the block said `first onboarding`, go to
-Step 1 and run no other Hermes block of this step. Otherwise set `PROFILE`
-and continue here.
+has KubeTEE too. On a first onboarding this is answered by the form's Hermes profiles card later, so
+ask nothing here: go to Step 1 and run no other Hermes block of this step.
+Otherwise ask which profile has KubeTEE; set `PROFILE` to it and continue
+here. If the block said `first onboarding`, go to Step 1.
 
 Show what this profile has and what changed since it was set up. The block
 saves itself in the profile's `scripts/` (the daily update uses it) and
@@ -308,7 +309,7 @@ If it cannot read the version, show the user the first line of `hermes
 --version` and stop.
 
 Do the parts in this order (the form already holds each answer): install (only when Hermes is
-missing and the user chose it, before reading the version), profile, key, provider,
+missing and the user chose it, before reading the version), profile, key, provider, model list,
 confidential settings (strict only), MCP tools, Hub sync script (with the
 instructions script), KubeTEE skills, this skill, privacy check, daily update (if the user said yes) and
 record. For Default, the form's answer is the user's confirmation to change
@@ -439,6 +440,12 @@ The privacy check lists them. Ask the user to delete them, and do so after
 replacing or deleting a key (Step 5).
 
 #### Provider (Hermes)
+
+A newly generated key can briefly get an empty catalog from the gateway. If
+this block stops with `no -tee chat models returned for this key`, wait 30
+seconds and run this exact unchanged block again, up to three times. Never
+use the public catalog instead of the key's own list. If it still fails,
+report it as a service problem and stop.
 
 This adds the provider with every chat model the key can use and makes the
 user's answer the main model; other providers stay in the picker. Default
@@ -1295,7 +1302,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.13"
+VERSION = "2.2.14"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:
