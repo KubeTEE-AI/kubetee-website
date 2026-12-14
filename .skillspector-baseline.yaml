@@ -1,0 +1,82 @@
+# SkillSpector baseline for the KubeTEE onboarding skill
+# (public/.well-known/skills/kubetee: the core SKILL.md and its parts).
+#
+# Each rule below accepts findings that describe what the skill is for:
+# it sets up agents the user chose, stores the user's KubeTEE key where each
+# agent reads it, and can install one optional daily update job. Every rule is
+# scoped to a rule id, a file and the matched text, and says why it is accepted.
+# A finding that matches no rule fails the gate (.github/workflows/skill-scan.yml).
+#
+# Do not add a rule to make the gate pass. Fix the skill first; add a rule only
+# for behaviour the skill states openly and the user agrees to, and say so in
+# the pull request.
+
+version: 2
+
+rules:
+  # Storing and reading the user's own KubeTEE key
+  - id: "PE3"
+    path: "parts/hermes.md"
+    message: "*.env*"
+    reason: "Hermes keeps provider keys in the profile's .env. The skill writes and reads only its own KUBETEE_API_KEY line there, keeps a copy of a previous file with mode 600, and for the privacy check reads variable names, not values. It prints no key."
+  - id: "PE3"
+    path: "parts/hub-skills.md"
+    message: "*.env*"
+    reason: "Reads only the KUBETEE_API_KEY line of Hermes profiles' .env, to tell the user which agents on this computer share one KubeTEE key before a key is changed or removed. It prints no key."
+  - id: "PE3"
+    path: "SKILL.md"
+    message: "*.env*"
+    reason: "A row of the error table: it names the .env.bak copies a Hermes update leaves and tells the agent to ask the user before deleting them. No file is read here."
+
+  # Configuring the agents the user chose
+  - id: "AS1"
+    path: "parts/claude-code.md"
+    message: "*~/.claude/settings.json*"
+    reason: "Setting up Claude Code for KubeTEE is the purpose of this part. The Default profile, set up only when the user asks for it, adds KubeTEE entries to the user's own Claude Code settings file; the text names that file so the user knows what changes."
+  - id: "AS1"
+    path: "parts/codex.md"
+    message: "*~/.codex/config.toml*"
+    reason: "Setting up Codex for KubeTEE is the purpose of this part. The Default profile, set up only when the user asks for it, adds a kubetee provider and MCP server to the user's own Codex config and keeps the rest; the previous file is restored if Codex cannot read the new one."
+  - id: "AS2"
+    path: "parts/claude-code.md"
+    message: "*-mcp.json*"
+    reason: "Writes, and reads back, only the MCP entry this skill itself creates for the one KubeTEE server (https://llm.kubetee.ai/mcp). It does not read MCP configuration of other servers."
+
+  # The instructions section the skill writes into an agent's own instructions file
+  - id: "P2"
+    path: "parts/hub-skills.md"
+    message: "*kubetee-instructions*"
+    reason: "Begin and end markers of the 'Using KubeTEE' section the skill writes into the instructions file of an agent it set up. The full text of that section is printed in this part; the markers only let a re-run replace that one section and leave the user's own text in place."
+  - id: "P2"
+    path: "parts/hermes.md"
+    message: "*kubetee-instructions*"
+    reason: "The same begin and end markers, used to find and keep that one section when the Hermes instructions file is rewritten. The comment holds no instruction."
+
+  # A scanner pattern that matches inside another word
+  - id: "EA1"
+    path: "parts/hermes.md"
+    message: "*use any tool*"
+    reason: "Not a grant of tool access: the pattern matched inside 'refuse any tool call that would reach another AI provider', a rule that restricts the agent. The sentence is part of a rule whose text installed profiles check by hash, so it is kept word for word."
+
+  # Requests to the KubeTEE gateway
+  - id: "E1"
+    path: "SKILL.md"
+    message: "*BASE + path*"
+    reason: "The helper that calls the KubeTEE gateway (https://llm.kubetee.ai), the service this skill onboards the user to. It sends the user's KubeTEE key only to that host and no key to public catalog routes."
+  - id: "E1"
+    path: "SKILL.md"
+    message: "*https://llm.kubetee.ai/v1/chat/completions*"
+    reason: "The one test completion of Step 5, sent to the KubeTEE gateway with the user's own key, to show that the key works."
+
+  # Updates
+  - id: "RA1"
+    path: "parts/coding-clis.md"
+    message: "*Update this skill*"
+    reason: "The update block replaces this skill's own installed copies with the published version, after checking each file's SHA-256 against the published skill index, and shows what changed. The skill says so before it runs."
+  - id: "RA1"
+    path: "parts/hub-skills.md"
+    message: "*self-update*"
+    reason: "Not self-modification: the matched text is rustup's --no-self-update option, which stops rustup from updating itself. The command runs only after the user says yes to updating Rust."
+  - id: "RA2"
+    path: "parts/coding-clis.md"
+    reason: "The daily update job: one launchd agent (macOS) or one user crontab line (Linux). It is on by default; the skill shows that default to the user before setup, with the other defaults, and leaves it out when the user says so. It runs the update block above, runs no model, and the same section gives the commands that remove it."

@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.11 (2026-12-14)
+
+The skill is now scanned with NVIDIA SkillSpector on every change. Wording and a few shell lines were made plainer for the scan: temporary files are removed in their own step, the OpenCode launcher no longer uses eval, and the skills CLI commands name a version. What each part does is unchanged.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.10 (2026-12-12)
 
 A first setup of Kimi Code now recommends a model for it: Kimi Code is built for the Kimi models, so the newest Kimi pro model of the live list is offered first. The user can choose another. An existing setup keeps its model; an update does not ask and changes nothing.

@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Hermes Agent
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -272,7 +272,9 @@ else
   echo "installer: $(wc -c < "$F") bytes, sha256 $(shasum -a 256 "$F" | cut -c1-64)" &&
   bash "$F" --non-interactive &&
   export PATH="$HOME/.local/bin:$PATH" && hash -r && hermes --version | head -n 1
-  rc=$?; rm -f "$F"; test "$rc" = 0
+  rc=$?
+  rm -f "$F"
+  test "$rc" = 0
 fi
 ```
 
@@ -305,7 +307,7 @@ esac
 If it cannot read the version, show the user the first line of `hermes
 --version` and stop.
 
-Do the parts in this order, without asking: install (only when Hermes is
+Do the parts in this order (the form already holds each answer): install (only when Hermes is
 missing and the user chose it, before reading the version), profile, key, provider,
 confidential settings (strict only), MCP tools, Hub sync script (with the
 instructions script), KubeTEE skills, this skill, privacy check, daily update (if the user said yes) and
@@ -1217,7 +1219,7 @@ run that line exactly as printed and run the block again.
 
 In any other profile the block changes nothing: the Confidential profile is not
 applied there. Keep its `FINDING` and `NOTE` lines for the report (Pause 3)
-and list them, explained plainly, under the notice, without asking. Apply a
+and list them, explained plainly, under the notice, as information. Apply a
 fix only when the user asks for it, exactly as printed (a `tools disable`
 line may be cut to the tools they want off), then run the block again and say
 what is left. Later runs raise only new findings. A `NOTE` needs no action.
@@ -1293,7 +1295,7 @@ if ENV_FILE="$(hermes -p "$PROFILE" config env-path)" && HOME_DIR="$(dirname "$E
   mkdir -p "$HOME_DIR/scripts"
   python3 - "$HOME_DIR/scripts/kubetee-installed.json" "${MODE:-}" "$PARTS" <<'EOF'
 import json, os, sys
-VERSION = "2.2.10"
+VERSION = "2.2.11"
 ALL = ["profile", "key", "provider", "confidential", "mcp", "hub", "skill", "privacy", "daily"]
 path, mode, parts = sys.argv[1], sys.argv[2], sys.argv[3].split()
 try:

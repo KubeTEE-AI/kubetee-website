@@ -1,6 +1,6 @@
 # KubeTEE onboarding: the Hub sync script and the agent's instructions
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -58,7 +58,8 @@ def read_key(path):
             text = f.read()
     except OSError:
         sys.exit("cannot read the key file " + path)
-    key = next((l.split("=", 1)[1].strip().strip("\"'") for l in text.splitlines()
+    quotes = "\"'"
+    key = next((l.split("=", 1)[1].strip().strip(quotes) for l in text.splitlines()
                 if l.startswith("KUBETEE_API_KEY=")), text.strip())
     if not re.fullmatch(r"sk-[A-Za-z0-9_-]{8,200}", key):
         sys.exit("the key file %s holds no sk- key" % path)
@@ -332,7 +333,7 @@ def main():
         j += old[j:j + 1] == "\n"
         new, rest = old[:i] + section + old[j:], old[:i] + old[j:]
     elif b in old or e in old:
-        fail("the kubetee-instructions markers in %s are damaged; nothing written. Remove the lines from "
+        fail("the kubetee-instructions markers in %s are damaged; nothing written. Clear the lines from "
              "'<!-- kubetee-instructions begin' to '%s' (or what is left of them), then run this again" % (path, e))
     else:
         rest = old
@@ -615,10 +616,10 @@ fi
 ```
 
 - **`RUST UPDATE: offer`**: ask the user with a question card before you
-  change anything. Say first, with the two versions the line shows: *"Your
+  change anything. Say first, with the two versions the line shows: "Your
   Rust stable toolchain is behind the latest release. Updating it changes the
   Rust stable toolchain in `~/.rustup` to the latest release, and changes
-  nothing else."* Answers: **Update Rust stable**; **Keep the installed
+  nothing else." Answers: **Update Rust stable**; **Keep the installed
   version**. On a yes run `rustup update --no-self-update stable`, then build.
   On a no, build with the installed version, and say in the report that Rust
   was not updated and which version built the verifier.
@@ -653,7 +654,9 @@ else
   F="$(mktemp)" &&
   curl --proto '=https' --tlsv1.2 -fsSL -o "$F" https://sh.rustup.rs &&
   sh "$F" -y --profile minimal && . "$HOME/.cargo/env" && cargo --version
-  rc=$?; rm -f "$F"; test "$rc" = 0
+  rc=$?
+  rm -f "$F"
+  test "$rc" = 0
 fi
 ```
 [//]: # (end rust)

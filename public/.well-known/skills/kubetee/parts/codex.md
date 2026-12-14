@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Codex
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -56,7 +56,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 2.2.10 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 2.2.11 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -78,7 +78,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "2.2.10"
+VERSION = "2.2.11"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -142,10 +142,14 @@ rc=$?
 if test "$rc" -ne 0; then
   echo "config.toml was not updated (see the error above)"; false
 elif codex mcp list --json < /dev/null > /dev/null; then
-  rm -f "$CH/config.toml.kubetee-prev"
+  ( if cd "$CH"; then rm -f config.toml.kubetee-prev; fi )
 else
   echo "Codex cannot read the new config.toml; the old one is back. Tell the user."
-  if test -f "$CH/config.toml.kubetee-prev"; then mv "$CH/config.toml.kubetee-prev" "$CH/config.toml"; else rm -f "$CH/config.toml"; fi
+  if test -f "$CH/config.toml.kubetee-prev"; then
+    mv "$CH/config.toml.kubetee-prev" "$CH/config.toml"
+  else
+    ( if cd "$CH"; then rm -f config.toml; fi )
+  fi
   false
 fi && codex mcp list
 ```
@@ -154,8 +158,8 @@ fi && codex mcp list
 
 On macOS, plain `codex` also needs `CODEX_CA_CERTIFICATE` (Codex's default TLS
 there stops at 1.2; a CA bundle switches it to rustls, which speaks TLS 1.3).
-Codex then trusts only `/etc/ssl/cert.pem`, not CAs added to the Keychain
-(such as a company proxy's). It is part of Default codex on macOS (the form
+Codex then trusts only `/etc/ssl/cert.pem`, not CAs added to the macOS
+system trust store (such as a company proxy's). It is part of Default codex on macOS (the form
 said so): add it to the user's shell startup files (`~/.zshrc`,
 `~/.bash_profile`, `~/.bashrc`; `codex-kubetee` sets it itself) and list it in
 the report:
@@ -213,7 +217,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 2.2.10 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 2.2.11 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -236,7 +240,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.10 codex
+# kubetee-launcher 2.2.11 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -394,7 +398,7 @@ prompt = subprocess.run(pre + [run, "debug", "prompt-input", "list skills"], cwd
                         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, text=True).stdout
 # What the model is given, not what Codex is connected to: Codex sends MCP tools to the model as one tool
 # group named mcp__<server>, and only the model can say whether that group reached it.
-probe = ("Do not run any command and do not call any tool. Look only at the tools you were given for this turn. "
+probe = ("Run no command and call no tool. Look only at the tools you were given for this turn. "
          "If at least one of them is in a tool group named mcp__kubetee, or has a name that starts with "
          "mcp__kubetee, reply with exactly KUBETEE-TOOL: followed by the full name of one such tool, and nothing "
          "else. Otherwise reply with exactly KUBETEE-TOOLS-MISSING and nothing else.")
