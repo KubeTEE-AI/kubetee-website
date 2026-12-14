@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -300,7 +300,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.10 kimi-code
+# kubetee-launcher 2.2.11 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -513,7 +513,7 @@ EOF
     ask env KIMI_MCP_STARTUP_WAIT_MS=90000
     judge waited; ok=$?
   fi
-  for f in kubetee-check.txt out.txt providers.txt; do rm -f "$D/$f"; done
+  ( if cd "$D"; then rm -f kubetee-check.txt out.txt providers.txt; fi )
   rmdir "$D" 2> /dev/null
   test "$ok" -eq 0 && python3 "$HOME/.config/kubetee/kubetee-record.py" kimi-code "$MODE" "$KH/skills"
 fi
@@ -530,7 +530,7 @@ Tell the user, for `kimi-kubetee`:
 - Its own instructions are in `~/.kimi-code-kubetee/AGENTS.md` (written by
   **KubeTEE instructions (coding CLIs)**). It still reads `AGENTS.md`
   (project and `~/.agents/`) as instructions too.
-- In `kimi-kubetee -p` every tool runs without asking: do not use `-p` on
+- In `kimi-kubetee -p` Kimi Code runs each tool call straight away and never stops for the user's OK: do not use `-p` on
   files you do not trust. Interactively, shell commands ask first.
 - `kimi-kubetee -p` prints the answer on standard output, starting with a
   bullet (`• `), and the model's reasoning on standard error. Kimi Code has no option to turn the reasoning

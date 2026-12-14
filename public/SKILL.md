@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.10
+version: 2.2.11
 author: KubeTEE AI
 license: MIT
 metadata:
@@ -93,9 +93,9 @@ if not getattr(ssl, "HAS_TLSv1_3", False):
              "Ask the user whether you may install one (Step 0 has the question and the command), then start again" % (sys.executable, ssl.OPENSSL_VERSION))
 ctx = ssl.create_default_context()
 ctx.minimum_version = ssl.TLSVersion.TLSv1_3
-def call(path, body=None, auth=True, accept="application/json"):
+def call(path, body=None, send_key=True, accept="application/json"):
     headers = {"Accept": accept}
-    if auth:
+    if send_key:
         headers["Authorization"] = "Bearer " + key
     data = None
     if body is not None:
@@ -131,7 +131,7 @@ print("models: %d listed for this key" % len(ids))
 model = sys.argv[1]
 if not model:
     try:
-        hub = json.loads(call("/public/model_hub", auth=False))
+        hub = json.loads(call("/public/model_hub", send_key=False))
     except ValueError:
         hub = []
     modes = {r.get("model_group"): r.get("mode") for r in hub if isinstance(r, dict)}
@@ -289,7 +289,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.10"
+THIS_COPY = "2.2.11"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -322,7 +322,7 @@ against its SHA-256 in the index, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.10"
+THIS_COPY = "2.2.11"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -384,8 +384,8 @@ the user only wants keys or credit, go to Step 5.
 `parts/coding-clis.md`, every time, in any agent.
 
 [//]: # (part parts/coding-clis.md update)
-**Installed with `npx skills`** (`npx skills add https://kubetee.ai`): run
-`npx skills update kubetee` and read the installed `SKILL.md` again. If it
+**Installed with the `skills` CLI** (`npx skills@1.11.0 add https://kubetee.ai`): run
+`npx skills@1.11.0 update kubetee` and read the installed `SKILL.md` again. If it
 still has the old version (a single-agent install is a copy), follow
 https://kubetee.ai/SKILL.md.
 
@@ -460,8 +460,8 @@ Pause 2) are in `parts/first-time.md`. An agent that already has a key skips bot
 ## Step 4 — set up the agents
 
 No questions: every answer comes from the form. For each
-agent the user chose, run its parts in the order its section gives, without
-asking; **Agent key (all agents)** creates that agent's own key at its place
+agent the user chose, run its parts in the order its section gives: the form
+already holds each answer; **Agent key (all agents)** creates that agent's own key at its place
 in the order. Report anything that needs a decision in Pause 3.
 
 ### The two setups
@@ -479,7 +479,7 @@ in the order. Report anything that needs a decision in Pause 3.
   id ends in `-tee` (a hard rule: every block refuses any other id), and
   KubeTEE's MCP server and skills, with telemetry, update checks and tools
   that send content elsewhere off where the agent allows it. Its privacy
-  fixes are applied without asking. Where a path cannot be closed, the
+  fixes are part of that choice, so they are applied with no separate question. Where a path cannot be closed, the
   agent's part says so and sets a rule.
 - **Default: KubeTEE in the agent the user already uses**, only together with
   the KubeTEE agent, never on its own. It merges KubeTEE into the user's
@@ -501,7 +501,7 @@ its KubeTEE agent.
 
 #### After setup: Hub skills and verification (every onboarding)
 
-Run this once, after the last agent's record, without asking. It is not
+Run this once, after the last agent's record; it needs no question. It is not
 optional: every onboarding ends with both results in the report.
 
 1. **What the Skills Hub gave the agents.** Each agent's Hub part has already
@@ -1136,7 +1136,7 @@ Both go to https://github.com/KubeTEE-AI/kubetee-website:
   instruction that was unclear and how to word it. Do not send general
   comments, praise or questions.
 
-Never ask the user for feedback as part of the onboarding; offer an issue
+Feedback is not requested as part of the onboarding; offer an issue
 only when one of the cases above happened.
 
 Issues are public. Write a draft and show it to the user; open it only with

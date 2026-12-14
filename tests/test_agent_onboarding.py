@@ -228,7 +228,7 @@ class OnboardingSkillTest(unittest.TestCase):
     def test_asks_for_credit_in_usd_not_tao(self):
         self.assertIn("How much KubeTEE\n   credit do you want to buy now?", self.doc)
         self.assertIn("**$5**, **$10**, **$25**", self.doc)
-        self.assertIn("Never ask the user for a TAO or alpha amount", self.doc)
+        self.assertIn("The user is not asked for a TAO or alpha amount", self.doc)
         self.assertNotRegex(self.doc, r"(?i)how much TAO")
         self.assertNotIn("<TAO>", self.doc)
         quote = next(b for b in self.blocks if "TAO=$(python3" in b)
@@ -379,7 +379,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("PROFILE=default", step0)
         self.assertIn("https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json", step0)
         self.assertIn("**Coding CLIs**", step0)
-        self.assertIn("npx skills update kubetee", step0)
+        self.assertIn("npx skills@1.11.0 update kubetee", step0)
         self.assertNotIn("--force", step0)
         self.assertLess(self.doc.index("## Step 0"), self.doc.index("## Step 1"))
 
@@ -391,7 +391,7 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn("KubeTEE itself misbehaves later", normalized)
         self.assertIn("**Suggestion** (label `enhancement`): a constructive, specific improvement", normalized)
         self.assertIn("Do not send general comments, praise or questions.", normalized)
-        self.assertIn("Never ask the user for feedback as part of the onboarding", normalized)
+        self.assertIn("Feedback is not requested as part of the onboarding", normalized)
         self.assertIn("open it only with their yes", normalized)
         self.assertIn("`sk-` value", section)
         self.assertIn("gh issue create --repo KubeTEE-AI/kubetee-website --label bug", section)
@@ -2902,7 +2902,7 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertNotIn("Default: add KubeTEE", form)
         pause3 = " ".join(self.doc.split("### Pause 3", 1)[1].split("## Rules", 1)[0].split())
         self.assertIn("the Confidential profile (Confidential Computing, TEE) is not applied", pause3)
-        self.assertIn("list the privacy check's `FINDING` lines under it as information, without asking", pause3)
+        self.assertIn("list the privacy check's `FINDING` lines under it as information, not as questions", pause3)
         self.assertNotIn("Apply all", self.doc)
         self.assertNotIn("which ones?", self.doc)
         setups = " ".join(self.doc.split("### The two setups", 1)[1].split("#### Agent key", 1)[0].split())
@@ -3683,9 +3683,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.10 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.10 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.10 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.11 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.11 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.11 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3714,7 +3714,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.10 codex")
+        launcher = self.block("kubetee-launcher 2.2.11 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3749,7 +3749,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.10 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.11 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4059,7 +4059,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.10 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.11 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))

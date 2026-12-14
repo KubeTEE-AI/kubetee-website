@@ -1,6 +1,6 @@
 # KubeTEE onboarding: first onboarding (the form, wallet and credit)
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -295,7 +295,7 @@ the credit (`preview.gamma` USD, at least `preview.minimum_gamma`) and the
 daily cap. Ask exactly: **"Pay `<cost>` for about `<gamma>` USD of KubeTEE
 credit: mint, then spend exactly what the mint returns. Yes?"** One explicit
 yes for that exact purchase covers both transactions: then run the mint and
-the spend of exactly `data.minted.gamma`, without asking again. If the coldkey
+the spend of exactly `data.minted.gamma`; that yes is the only one needed. If the coldkey
 is short of TAO, send the **Fund the wallet** message (Step 2) with the
 address and the amount, and wait before asking. Anything other than a clear yes: stop and report the state.
 
@@ -317,7 +317,7 @@ agent the user already used (Default), add this notice: **"On your
 other providers, plugins, telemetry, memory and tools stay as they are and can
 send content outside KubeTEE. Use `<KubeTEE agent>` for work that needs the
 Confidential profile."** For a default Hermes profile, list the privacy check's
-`FINDING` lines under it as information, without asking; apply a fix only
+`FINDING` lines under it as information, not as questions; apply a fix only
 when the user asks for it later. Tell
 every user: commands an agent runs can reach the network, so read each one
 before allowing it; every KubeTEE MCP tool sends its query to the service it
@@ -435,7 +435,7 @@ to buy for the user.
 No questions here: the amount (`USD`), the payment (`PAY`, `ORIGIN`) and the
 daily cap (`DAILY_CAP`) come from the form. **Preview the purchase** below is
 Pause 2, the one money question. 1 gamma buys 1 USD of credit; the minimum is
-0.1. Never ask the user for a TAO or alpha amount: the blocks work it out.
+0.1. The user is not asked for a TAO or alpha amount: the blocks work it out.
 
 ### Credit already on the hotkey
 
@@ -666,8 +666,8 @@ Check that `signer_address` is the user's `hotkey_ss58`,
 `args.service_hotkey_ss58` is
 `5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE` and `violations` is empty.
 The yes of Pause 2 covered spending exactly what the mint returned: run the
-same command with `--yes` instead of `--dry-run` (no TAO fee) without asking
-again. If `SPEND` is less than `USD`, say so in the report.
+same command with `--yes` instead of `--dry-run` (no TAO fee); that yes already
+covers it. If `SPEND` is less than `USD`, say so in the report.
 
 ### Confirm the credit
 

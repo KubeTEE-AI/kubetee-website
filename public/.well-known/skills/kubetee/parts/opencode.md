@@ -1,6 +1,6 @@
 # KubeTEE onboarding: OpenCode
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -197,7 +197,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 2.2.10 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 2.2.11 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -252,7 +252,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.10 opencode
+# kubetee-launcher 2.2.11 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"
@@ -311,13 +311,10 @@ for a in "$@"; do
   if test -d "$a"; then refuse_plugins "$a"; fi
 done
 # The wrapper in $home/bin/sh gives these back to the commands the agent runs.
-for v in CONFIG DATA STATE CACHE; do
-  if eval "test -n \"\${XDG_${v}_HOME+set}\""; then
-    eval "export KUBETEE_USER_XDG_${v}_HOME=\"\$XDG_${v}_HOME\""
-  else
-    unset "KUBETEE_USER_XDG_${v}_HOME"
-  fi
-done
+if test -n "${XDG_CONFIG_HOME+set}"; then export KUBETEE_USER_XDG_CONFIG_HOME="$XDG_CONFIG_HOME"; else unset KUBETEE_USER_XDG_CONFIG_HOME; fi
+if test -n "${XDG_DATA_HOME+set}"; then export KUBETEE_USER_XDG_DATA_HOME="$XDG_DATA_HOME"; else unset KUBETEE_USER_XDG_DATA_HOME; fi
+if test -n "${XDG_STATE_HOME+set}"; then export KUBETEE_USER_XDG_STATE_HOME="$XDG_STATE_HOME"; else unset KUBETEE_USER_XDG_STATE_HOME; fi
+if test -n "${XDG_CACHE_HOME+set}"; then export KUBETEE_USER_XDG_CACHE_HOME="$XDG_CACHE_HOME"; else unset KUBETEE_USER_XDG_CACHE_HOME; fi
 export XDG_CONFIG_HOME="$home/config" XDG_DATA_HOME="$home/data"
 export XDG_STATE_HOME="$home/state" XDG_CACHE_HOME="$home/cache"
 export KUBETEE_MODEL="$model" KUBETEE_EFFORT="$effort"
@@ -423,7 +420,7 @@ if problems:
     sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   ok=$?
-  for f in kubetee-check.txt out.json models.txt mcp.txt skills.json; do rm -f "$D/$f"; done
+  ( if cd "$D"; then rm -f kubetee-check.txt out.json models.txt mcp.txt skills.json; fi )
   rmdir "$D" 2> /dev/null
   test "$ok" -eq 0 && python3 "$HOME/.config/kubetee/kubetee-record.py" opencode "$MODE" "$SKILLS"
 fi

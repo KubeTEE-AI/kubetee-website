@@ -67,6 +67,28 @@ bump `version` in the core's frontmatter, add a `CHANGELOG.json` entry, run
 `python3 scripts/sync-skill-index.py`, then the tests (they read the core and
 parts assembled by `scripts/skill_parts.py`).
 
+The skill is scanned with [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)
+on every change (`.github/workflows/skill-scan.yml`), with the gate the Skills
+Hub uses: static analysis only, no active finding, complete analysis, 100 %
+coverage. A change that fails it fails the pull request check. The result
+is published as `public/.well-known/skills/skillspector.json` (scanner
+version, date, every file's SHA-256), and the workflow checks that it matches
+the scan. After the sync script, scan and publish the result (Python 3.13,
+`pip install --require-hashes --no-deps -r requirements-skill-scan.txt`):
+
+```bash
+skillspector scan public/.well-known/skills/kubetee --no-llm \
+  --fail-on-findings --fail-on-incomplete --min-coverage 100 \
+  --baseline .skillspector-baseline.yaml --format json --output scan.json
+python3 scripts/skill-scan-result.py scan.json
+```
+
+Fix a finding in the skill. `.skillspector-baseline.yaml` holds the few
+findings accepted after review, each scoped to one rule, file and text, with
+its reason: add a rule only for behaviour the skill states openly, never to
+make the gate pass, and never by weakening the hash check or a step that asks
+the user.
+
 ## Brand assets
 
 `public/brand/` contains the official logos and icons (SVG, PNG, PDF, high-res JPG) plus the brand guidelines PDF. Usage do's and don'ts: `public/brand/README.md`.

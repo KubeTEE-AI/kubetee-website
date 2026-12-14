@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.10 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -114,7 +114,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.10 claude-code
+# kubetee-launcher 2.2.11 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -472,7 +472,8 @@ if problems:
     sys.exit("check failed, nothing recorded: " + "; ".join(problems) + note)
 EOF
   rc=$?
-  rm -f "$D/kubetee-check.txt" "$D/mcp.txt" "$D/out.jsonl"; rmdir "$D" 2> /dev/null
+  ( if cd "$D"; then rm -f kubetee-check.txt mcp.txt out.jsonl; fi )
+  rmdir "$D" 2> /dev/null
   test "$rc" -eq 0 && python3 "$HOME/.config/kubetee/kubetee-record.py" claude-code "$MODE" "$SKILLS"
 fi
 ```
