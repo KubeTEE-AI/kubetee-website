@@ -2,6 +2,7 @@
 """Write the complete revision 6 entry set (fail closed).
 
   make_v6_entries.py <manifest.json> <published-v5.json> <nim-dir> <out-entries-dir>
+  make_v6_entries.py <manifest.json> <published-v5.json> <nim-dir> --print-expected
 
 <published-v5.json> is the signed revision 5 as served (public/.well-known/...).
 <nim-dir> is `nim/` of KubeTEE's internal repository at the commit the backends
@@ -16,21 +17,29 @@ as `json.dumps(record, indent=2)`, the format of the repository's `entries/`:
   * one added record per manifest `add` item, all six registers taken from the
     verified quote.
 
+The manifest names no digest, image or record id for an added record. They are
+read from <nim-dir>, so a new deployment needs a new capture and no edit here:
+the expected MRCONFIGID is `digests.json`'s value for the record's policy, the
+image is the one image the serving manifest names, and the id is
+`<id_prefix>-<image tag without "initdata-">-initdata-<first 8 hex of MRCONFIGID>`.
+`--print-expected` prints these (JSON) and writes nothing.
+
 Checks, every one fatal (nothing is written when any fails):
   * the published document is the manifest's previous version and transition hash;
   * the manifest's `keep` list names exactly the active revision 5 records; for
-    each, MRCONFIGID = SHA-384(<policy>.initdata.toml) = digests.json, and every
-    serving manifest listed names exactly the record's image (the backend still
-    runs what the record declares);
+    each, MRCONFIGID = SHA-384(<policy>.initdata.toml) = digests.json, every
+    serving manifest listed names exactly the record's image, and the InitData
+    names that image (the backend still runs what the record declares);
   * each capture verified (verdict PASS; TDX TCB, QE and TDX module status
     UpToDate), its quote digest, canonical digest, padding and registers
     recompute from the raw quote, it is TDX evidence from a fresh-nonce mint, and
     the verified statement carries the request's nonce;
-  * for an added record: MRCONFIGID in the quote = SHA-384(<policy>.initdata.toml)
-    = digests.json = the manifest value = SHA-384 of the InitData inside the
+  * for an added record: MRCONFIGID in the quote = digests.json =
+    SHA-384(<policy>.initdata.toml) = SHA-384 of the InitData inside the
     serving manifest's `cc_init_data` annotation; digests.json lists the serving
-    manifest for that policy; image_ref is the one image the serving manifest
-    names; the runtime class of the capture, the manifest and the serving
+    manifest for that policy; the serving manifest names exactly one image,
+    pinned as `name:tag@sha256:digest`, and the InitData names that same image
+    (so the image is bound to the MRCONFIGID the quote carries); the runtime class of the capture, the manifest and the serving
     manifest's `runtimeClassName` agree; the GPU evidence echoes the request's
     nonce and counts exactly `gpu_count` GPUs, the number the serving manifest
     requests and sets as KUBETEE_EVIDENCE_GPU_COUNT; the serving manifest loads
@@ -56,6 +65,7 @@ REGISTER_OFFSETS = {"mrtd": 136, "mrconfigid": 184, "rtmr0": 328, "rtmr1": 376, 
 ORDER = ("mrconfigid", "mrtd", "rtmr0", "rtmr1", "rtmr2", "rtmr3")
 REQUIRED_STATUS = "UpToDate"
 HEX96 = re.compile(r"[0-9a-f]{96}")
+PINNED_IMAGE = re.compile(r"[a-z0-9./_-]+:([A-Za-z0-9._-]+)@sha256:[0-9a-f]{64}")
 ANNOTATION = "io.katacontainers.config.hypervisor.cc_init_data"
 EVIDENCE = "KubeTEE-AI/kubetee-website captures/registry-v6/{dir}/"
 
@@ -115,6 +125,12 @@ def initdata_digest(nim: Path, policy: str, problems: list[str], who: str) -> st
     return digest
 
 
+def initdata_names_image(nim: Path, policy: str, image: str) -> bool:
+    """The InitData (whose SHA-384 the quote carries as MRCONFIGID) names this image."""
+    toml = nim / "agent-policy" / "out" / f"{policy}.initdata.toml"
+    return bool(image) and toml.is_file() and image in toml.read_text()
+
+
 def listed_policy(nim: Path, policy: str) -> dict:
     return json.loads((nim / "agent-policy" / "out" / "digests.json").read_text()).get(policy, {})
 
@@ -143,16 +159,40 @@ def annotation_digests(path: Path) -> list[str]:
     return out
 
 
-def check_serving_manifest(path: Path, item: dict, who: str) -> list[str]:
+def expected(nim: Path, item: dict, who: str) -> tuple[dict, list[str]]:
+    """What <nim-dir> says an added record must be: MRCONFIGID, image and id."""
+    problems: list[str] = []
+    policy = item["initdata_policy"]
+    listed = listed_policy(nim, policy)
+    digest = listed.get("initdata_sha384") or ""
+    if not HEX96.fullmatch(digest):
+        problems.append(f"{who}: digests.json has no SHA-384 for {policy}")
+    file_digest = initdata_digest(nim, policy, problems, who)
+    if item["serving_manifest"] not in listed.get("manifests", []):
+        problems.append(f"{who}: digests.json does not list {item['serving_manifest']} for {policy}")
+    images = serving_images(nim / item["serving_manifest"])
+    image = images[0] if len(images) == 1 else ""
+    pinned = PINNED_IMAGE.fullmatch(image)
+    if not pinned:
+        problems.append(f"{who}: {item['serving_manifest']} does not name exactly one image pinned as "
+                        f"name:tag@sha256:digest (it names {images})")
+    if pinned and not initdata_names_image(nim, policy, image):
+        problems.append(f"{who}: {policy}.initdata.toml does not name the image of {item['serving_manifest']}: "
+                        "the serving manifest and the InitData describe different deployments")
+    tag = pinned.group(1).replace("initdata-", "") if pinned else "unknown"
+    ok = HEX96.fullmatch(digest) and digest == file_digest
+    return {"mrconfigid": digest if ok else "", "image_ref": image,
+            "id": f"{item['id_prefix']}-{tag}-initdata-{digest[:8]}"}, problems
+
+
+def check_serving_manifest(path: Path, item: dict, want: dict, who: str) -> list[str]:
     """What the serving manifest of an added record must say."""
     text = manifest_text(path)
     name = path.name
     problems = []
-    if serving_images(path) != [item["image_ref"]]:
-        problems.append(f"{who}: {name} does not name exactly image {item['image_ref']}")
-    if annotation_digests(path) != [item["mrconfigid"]]:
+    if annotation_digests(path) != [want["mrconfigid"]]:
         problems.append(f"{who}: {name} cc_init_data annotation is not the InitData of MRCONFIGID "
-                        f"{item['mrconfigid'][:8]}")
+                        f"{want['mrconfigid'][:8] or '(unknown)'}")
     if re.findall(r"^\s+runtimeClassName:\s*(\S+)\s*$", text, re.M) != [item["runtime_class"]]:
         problems.append(f"{who}: {name} runtimeClassName is not {item['runtime_class']}")
     want = str(item["gpu_count"])
@@ -186,6 +226,13 @@ def main() -> int:
     manifest_path, v5_path, nim, out_dir = (Path(p) for p in sys.argv[1:])
     base = manifest_path.parent
     m = json.loads(manifest_path.read_text())
+    if sys.argv[4] == "--print-expected":
+        found = [expected(nim, item, f"add {item['id_prefix']}") for item in m["add"]]
+        for _, p in found:
+            for x in p:
+                print(x, file=sys.stderr)
+        print(json.dumps([dict(want, label=item["label"]) for (want, _), item in zip(found, m["add"])], indent=1))
+        return 1 if any(p for _, p in found) else 0
     v5 = json.loads(v5_path.read_text())
     problems: list[str] = []
     if v5.get("version") != m["previous"]["version"] or \
@@ -220,21 +267,19 @@ def main() -> int:
         for name in item["serving_manifests"]:
             if serving_images(nim / name) != [r["image_ref"]]:
                 problems.append(f"{who}: {name} does not name exactly the record's image")
+        if not initdata_names_image(nim, item["initdata_policy"], r["image_ref"]):
+            problems.append(f"{who}: {item['initdata_policy']}.initdata.toml does not name the record's image")
 
     for item in m["add"]:
-        rid = item["id"]
+        want, p = expected(nim, item, f"add {item['id_prefix']}")
+        problems += p
+        rid = want["id"]
         who = f"add {rid}"
         if rid in by_id:
-            problems.append(f"{who}: id already used by a revision 5 record")
+            problems.append(f"{who}: id already used by another record")
             continue
-        digest = initdata_digest(nim, item["initdata_policy"], problems, who)
-        known_digests.add(digest or "")
-        if not HEX96.fullmatch(item["mrconfigid"]) or digest != item["mrconfigid"]:
-            problems.append(f"{who}: manifest MRCONFIGID != SHA-384({item['initdata_policy']}.initdata.toml)")
-        if item["serving_manifest"] not in listed_policy(nim, item["initdata_policy"]).get("manifests", []):
-            problems.append(f"{who}: digests.json does not list {item['serving_manifest']} for "
-                            f"{item['initdata_policy']}")
-        problems += check_serving_manifest(nim / item["serving_manifest"], item, who)
+        known_digests.add(want["mrconfigid"])
+        problems += check_serving_manifest(nim / item["serving_manifest"], item, want, who)
         caps = []
         for cap in item["captures"]:
             c, p = check_capture(base, cap)
@@ -247,8 +292,10 @@ def main() -> int:
         for c, cap in caps:
             if c["regs"] != first["regs"]:
                 problems.append(f"{who}: captures of one record measure different registers")
-            if c["regs"]["mrconfigid"] != item["mrconfigid"]:
-                problems.append(f"{who}: {cap['dir']} MRCONFIGID {c['regs']['mrconfigid'][:8]} != manifest")
+            if c["regs"]["mrconfigid"] != want["mrconfigid"]:
+                problems.append(f"{who}: {cap['dir']} MRCONFIGID {c['regs']['mrconfigid'][:8]} is not the "
+                                f"{want['mrconfigid'][:8] or '(unknown)'} that digests.json names for "
+                                f"{item['initdata_policy']}: capture again (tools/recapture_v6.sh)")
             if c["envelope"].get("runtime_class") != item["runtime_class"]:
                 problems.append(f"{who}: {cap['dir']} runtime class {c['envelope'].get('runtime_class')}")
             gpu = c["envelope"].get("gpu") or {}
@@ -267,14 +314,14 @@ def main() -> int:
             "tee": "tdx",
             "runtime_class": item["runtime_class"],
             "status": "active",
-            "image_ref": item["image_ref"],
+            "image_ref": want["image_ref"],
             "captured_at": first["meta"]["captured_at"],
             "initdata": {
                 "algorithm": "sha384",
                 "annotation": ANNOTATION,
                 "role": env.get("role"),
                 "kbs_url": item["kbs_url"],
-                "sha384": item["mrconfigid"],
+                "sha384": want["mrconfigid"],
                 "text": "not published; MRCONFIGID is its SHA-384",
             },
             "measurements": {
@@ -283,7 +330,7 @@ def main() -> int:
                 **{k: "hex:" + first["regs"][k] for k in ORDER},
             },
             "provenance": {
-                "image_ref": item["image_ref"],
+                "image_ref": want["image_ref"],
                 "gateway_model": item["gateway_model"],
                 "checkpoint": item["checkpoint"],
                 "mrconfigid_observed": True,
@@ -314,6 +361,10 @@ def main() -> int:
     for r in records:
         (out_dir / f"{r['id']}.json").write_text(json.dumps(r, indent=2) + "\n")
         print(f"wrote [{r['status']}] {r['id']}.json")
+    for note in m.get("never_sign", []):
+        for r in records:
+            if r.get("status") == "active" and declared(r).get("mrconfigid") == note["mrconfigid"]:
+                print(f"NOT FOR SIGNING: {r['id']}: {note['reason']}")
     return 0
 
 

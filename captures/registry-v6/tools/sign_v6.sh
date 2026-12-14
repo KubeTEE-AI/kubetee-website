@@ -17,7 +17,6 @@ set -euo pipefail
 PY=/opt/homebrew/bin/python3.14          # an interpreter with `cryptography`
 PROD_X=FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc   # kubetee-measurements-2026-11-25 public x
 V5_TRANSITION=5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2
-ADDED=deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887
 LIVE_URL=https://kubetee.ai/.well-known/tee-measurements-registry.json
 V6=captures/registry-v6
 TEST_DOC=$V6/test-signed/tee-measurements-registry.v6.TEST-SIGNED.json
@@ -38,6 +37,22 @@ step "0. signature self-check is mandatory"
   echo "KUBETEE_REGISTRY_VERIFY_X must be set to the production public x ($PROD_X)"; exit 1; }
 "$PY" -c 'import cryptography' || { echo "$PY has no cryptography"; exit 1; }
 [ -f "$key" ] || { echo "signing key file not found: $key"; exit 1; }
+
+step "0b. no record is on the manifest's never-sign list"
+"$PY" - "$V6/manifest.json" entries <<'PY'
+import json, sys
+from pathlib import Path
+never = {n["mrconfigid"]: n["reason"] for n in json.load(open(sys.argv[1])).get("never_sign", [])}
+stop = 0
+for path in sorted(Path(sys.argv[2]).glob("*.json")):
+    rec = json.loads(path.read_text())
+    digest = rec["measurements"].get("mrconfigid", "").removeprefix("hex:")
+    if rec.get("status") == "active" and digest in never:
+        print(f"DO NOT SIGN: {rec['id']}: {never[digest]}")
+        stop = 1
+sys.exit(stop)
+PY
+echo "none"
 
 step "1. worktree is at the reviewed commit and clean"
 [ "$(git rev-parse HEAD)" = "$expected" ] || { echo "HEAD $(git rev-parse HEAD) != expected $expected"; exit 1; }
@@ -78,10 +93,10 @@ grep -q '^registry signature self-check: VERIFIED$' "$work/build.log" || { echo 
 grep -q '^registry chain self-check: VERIFIED$' "$work/build.log" || { echo "no chain self-check"; exit 1; }
 
 step "6. signed records equal the reviewed TEST-signed records; revision 5's records are unchanged"
-"$PY" - "$work/signed.json" "$TEST_DOC" "$work/published-v5.json" "$V5_TRANSITION" "$ADDED" <<'PY'
+"$PY" - "$work/signed.json" "$TEST_DOC" "$work/published-v5.json" "$V5_TRANSITION" <<'PY'
 import json, sys
 signed, test, v5 = (json.load(open(p)) for p in sys.argv[1:4])
-want, added = sys.argv[4], sys.argv[5]
+want = sys.argv[4]
 assert "test_only" not in signed, "the real document must not carry the TEST marker"
 assert signed["records"] == test["records"], "records differ from the reviewed TEST-signed build"
 assert signed["version"] == 6 and signed["chain"]["previous_transition_hash"] == want
@@ -90,7 +105,9 @@ by_id = {r["id"]: r for r in signed["records"]}
 assert len(by_id) == len(signed["records"]) == 9, sorted(by_id)
 for old in v5["records"]:
     assert by_id.get(old["id"]) == old, f"revision 5 record {old['id']} changed or is missing"
-assert sorted(set(by_id) - {r["id"] for r in v5["records"]}) == [added], "the one added record is not the expected id"
+new = sorted(set(by_id) - {r["id"] for r in v5["records"]})
+assert len(new) == 1 and by_id[new[0]]["status"] == "active", f"expected one added, active record: {new}"
+added = new[0]
 assert signed["policy"] == v5["policy"], "policy differs from revision 5"
 active = sorted(r["id"] for r in signed["records"] if r["status"] == "active")
 retired = sorted(r["id"] for r in signed["records"] if r["status"] == "retired")

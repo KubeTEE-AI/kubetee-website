@@ -1,8 +1,8 @@
 {
- "verified_at": "2026-12-14T22:11:27Z",
+ "verified_at": "2026-12-14T22:30:19Z",
  "verdict": "PASS",
- "quote_sha256": "sha256:1962c549ba62a2210ba336ec347ac679cdeb5e7926b859bc71b0219dc43af3ad",
- "canonical_quote_sha256": "sha256:cfcc1f98c1688d27596990b5b9d4da77928148e1d72c21b7f9ff832255e1848d",
+ "quote_sha256": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f",
+ "canonical_quote_sha256": "sha256:ffa828d1063902ff2809c5c546bb544bc0aac6cd2a6e3ddded7f5057bf4b8854",
  "trailing_zero_padding": 307,
  "registers": {
   "mrtd": "382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
@@ -29,17 +29,17 @@
  "qe_tcb_status": "UpToDate",
  "tdx_module_status": "UpToDate",
  "statement": {
-  "epoch_id": "1797286239637447424-fresh",
-  "issued_at": "2026-12-14T22:10:39Z",
+  "epoch_id": "1797287379955636480-fresh",
+  "issued_at": "2026-12-14T22:29:39Z",
   "keyset_digest": "sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b",
-  "nonce": "8c5443ed67bff36fa3ae4ff1a5df69bacf04c7d716c05979f58566f4a1a9f7cc",
+  "nonce": "3bb2640507522d6eeab8ad19475c67c7366cb29bda33c881c9bfb487055e1a0b",
   "purpose": "kubetee.attestation.v1"
  },
  "checks": [
   {
    "check": "quote-sha256",
    "result": "INFO",
-   "detail": "sha256:1962c549ba62a2210ba336ec347ac679cdeb5e7926b859bc71b0219dc43af3ad"
+   "detail": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f"
   },
   {
    "check": "quote-layout",
@@ -54,7 +54,7 @@
   {
    "check": "envelope-digest",
    "result": "PASS",
-   "detail": "envelope digest 1962c549ba62a2210ba336ec347ac679cdeb5e7926b859bc71b0219dc43af3ad"
+   "detail": "envelope digest 064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f"
   },
   {
    "check": "intel-root-ca-pinned",
@@ -204,7 +204,7 @@
   {
    "check": "report-data-statement",
    "result": "INFO",
-   "detail": "{\"epoch_id\":\"1797286239637447424-fresh\",\"issued_at\":\"2026-12-14T22:10:39Z\",\"keyset_digest\":\"sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b\",\"nonce\":\"8c5443ed67bff36fa3ae4ff1a5df69bacf04c7d716c05979f58566f4a1a9f7cc\",\"purpose\":\"kubetee.attestation.v1\"}"
+   "detail": "{\"epoch_id\":\"1797287379955636480-fresh\",\"issued_at\":\"2026-12-14T22:29:39Z\",\"keyset_digest\":\"sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b\",\"nonce\":\"3bb2640507522d6eeab8ad19475c67c7366cb29bda33c881c9bfb487055e1a0b\",\"purpose\":\"kubetee.attestation.v1\"}"
   },
   {
    "check": "keyset-digest-bound",

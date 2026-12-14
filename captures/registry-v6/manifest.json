@@ -3,6 +3,12 @@
     "version": 5,
     "transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2"
   },
+  "never_sign": [
+    {
+      "mrconfigid": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+      "reason": "Rehearsal. Decision of 2026-12-15: DeepSeek-V4.1-Flash-1214 is rebuilt on a newer SGLang image, which changes the InitData. The record of this MRCONFIGID never goes to production; re-capture after the image change (tools/recapture_v6.sh)."
+    }
+  ],
   "keep": [
     {
       "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
@@ -36,20 +42,35 @@
   ],
   "add": [
     {
-      "id": "deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887",
+      "id_prefix": "deepseek-v4.1-flash-1214",
+      "label": "deepseek-v4-1-flash-1214",
       "model": "deepseek/deepseek-v4.1-flash-1214",
       "gateway_model": "deepseek/deepseek-v4.1-flash-1214-tee",
       "checkpoint": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
       "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
-      "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
       "serving_manifest": "deepseek-v4-1-flash-1214-sglang-b200-cc.yaml",
       "initdata_policy": "dsv41-flash-dallas",
-      "mrconfigid": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
       "gpu_count": 4,
       "kbs_url": "https://kbs.kubetee.ai",
+      "node": "tx-b200-16",
+      "accept_zero_padding": 307,
+      "capture_request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "json": {
+          "model": "deepseek/deepseek-v4.1-flash-1214-tee",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Reply with the single word: ok"
+            }
+          ],
+          "max_tokens": 64
+        }
+      },
       "captures": [
         {
-          "dir": "source-captures/deepseek-v4-1-flash-1214-20261214T221100Z",
+          "dir": "source-captures/deepseek-v4-1-flash-1214-20261214T223012Z",
           "node": "tx-b200-16",
           "accept_zero_padding": 307
         }
