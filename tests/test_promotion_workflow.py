@@ -6,7 +6,8 @@ from pathlib import Path
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/promote-production-release.yml"
-COSIGN_INSTALLER = "sigstore/cosign-installer@faadad0cce49287aee09b3a48701e75088a2c6ad"
+# v4.1.4; the workflow pins the cosign binary itself with cosign-release.
+COSIGN_INSTALLER = "sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab"
 IDENTITY = "https://github.com/KubeTEE-AI/litellm/.github/workflows/build-litellm-overlay.yaml@refs/heads/kubetee-prod"
 
 

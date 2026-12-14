@@ -61,3 +61,32 @@ jobs:
           git fetch --no-tags --depth=1 origin "+refs/heads/$BASE:refs/remotes/origin/$BASE"
           git rev-parse --verify "origin/$BASE^{commit}"
           python scripts/sync-skill-index.py --check --base "origin/$BASE"
+
+  # The Pages deploy builds the site only after a merge; this proves a pull
+  # request still builds, with the same lockfile.
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+
+      - name: Install the locked dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the site
+        run: pnpm build
+
+      - name: Check the built pages exist
+        run: test -s dist/index.html && test -s dist/CNAME && test -s dist/sitemap-index.xml
