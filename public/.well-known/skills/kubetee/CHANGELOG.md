@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.13 (2026-12-14)
+
+First credit on a new hotkey: the purchase preview no longer stops on btcli's 'there is no gamma deposit' line, which every hotkey has before its first mint. The agents question offers every AGENT OPTION line, and the mint text says the commands are written as previews.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.12 (2026-12-14)
 
 The skill now also checks the published NVIDIA SkillSpector scan result: the downloaded skill file and each part must be the files that were scanned, and the result must be a pass for this version. A download that fails the check is not installed; an update keeps the installed copy and says why.
