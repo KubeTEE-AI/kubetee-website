@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.11 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.12 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -17,7 +17,8 @@ four coding CLIs share) and one file per agent.
 every time, in any agent. It saves itself as
 `~/.config/kubetee/kubetee-cli-update.py` (the daily update runs it), reads
 `~/.config/kubetee/installed.json`, replaces this skill's copy in each
-recorded skills directory (checked by SHA-256), shows what changed, and
+recorded skills directory (checked by SHA-256 against the index and the
+published scan result), shows what changed, and
 records the new version for a setup with no part to run. A CLI with no record
 is not set up yet. It always exits 0:
 
@@ -79,6 +80,10 @@ try:
     text = fetch(BASE + "kubetee/SKILL.md")
     if hashlib.sha256(text).hexdigest() != published["sha256"]:
         raise ValueError("the published copy does not match its SHA-256 in the index")
+    scan = json.loads(fetch(BASE + "skillspector.json"))
+    if (scan["version"] != published["version"] or scan["result"]["gate"] != "passed"
+            or scan["files"]["SKILL.md"] != published["sha256"]):
+        raise ValueError("the published copy is not the file of the published scan result")
 except Exception as e:
     text = None
     print("skill copies: not updated (%s)" % clean(e, 160))
@@ -575,7 +580,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.11"
+VERSION = "2.2.12"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
@@ -629,10 +634,16 @@ try:
         entry = next(s for s in json.load(r)["skills"] if s["name"] == "kubetee")
     with urllib.request.urlopen(base + "kubetee/SKILL.md", timeout=30, context=ctx) as r:
         text = r.read(8 * 1024 * 1024)
+    with urllib.request.urlopen(base + "skillspector.json", timeout=30, context=ctx) as r:
+        scan = json.loads(r.read(1024 * 1024))
+    scanned = (scan["version"] == entry["version"] and scan["result"]["gate"] == "passed"
+               and scan["files"]["SKILL.md"] == entry["sha256"])
 except Exception as e:
     sys.exit("this skill: cannot read the published copy (%s)" % str(e)[:160])
 if hashlib.sha256(text).hexdigest() != entry["sha256"]:
     sys.exit("this skill: the published copy does not match its SHA-256 in the index")
+if not scanned:
+    sys.exit("this skill: the published copy is not the file of the published scan result")
 target = os.path.join(skills, "kubetee", "SKILL.md")
 old = None
 if os.path.exists(target):

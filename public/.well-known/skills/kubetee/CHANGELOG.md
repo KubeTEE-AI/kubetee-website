@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.12 (2026-12-14)
+
+The skill now also checks the published NVIDIA SkillSpector scan result: the downloaded skill file and each part must be the files that were scanned, and the result must be a pass for this version. A download that fails the check is not installed; an update keeps the installed copy and says why.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.11 (2026-12-14)
 
 The skill is now scanned with NVIDIA SkillSpector on every change. Wording and a few shell lines were made plainer for the scan: temporary files are removed in their own step, the OpenCode launcher no longer uses eval, and the skills CLI commands name a version. What each part does is unchanged.

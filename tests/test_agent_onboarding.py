@@ -1889,7 +1889,10 @@ def routes_for_published_skill(skill, log):
     index = {"skills": [{"name": "kubetee", "version": re.search(rb"(?m)^version: (.*)$", skill).group(1).decode(),
                          "sha256": hashlib.sha256(skill).hexdigest()}]}
     base = "https://kubetee.ai/.well-known/skills/"
+    scan = {"version": index["skills"][0]["version"], "result": {"gate": "passed"},
+            "files": {"SKILL.md": index["skills"][0]["sha256"]}}
     return {base + "index.json": {"body": json.dumps(index).encode().hex()},
+            base + "skillspector.json": {"body": json.dumps(scan).encode().hex()},
             base + "kubetee/SKILL.md": {"body": skill.hex()},
             base + "kubetee/CHANGELOG.json": {"body": json.dumps(log).encode().hex()}}
 
@@ -1998,6 +2001,27 @@ class Step0CodingCliTest(unittest.TestCase):
         self.assertIn("skill copies: not updated", result.stdout)
         self.assertFalse((skills / "kubetee" / "SKILL.md").exists())
         self.assertIn("RERUN codex kubetee: codex-kubetee launcher (Codex)", result.stdout)
+
+    def test_a_copy_the_scan_result_does_not_cover_is_not_installed_and_the_block_still_exits_0(self):
+        """2.2.12: an update installs only the file of the published SkillSpector result; else the copy stays."""
+        base = "https://kubetee.ai/.well-known/skills/"
+        good = json.loads(bytes.fromhex(routes_for_published_skill(self.skill, self.log)[base + "skillspector.json"]["body"]))
+        cases = {"another file": {"body": json.dumps(dict(good, files={"SKILL.md": "0" * 64})).encode().hex()},
+                 "another version": {"body": json.dumps(dict(good, version="0.0.1")).encode().hex()},
+                 "not a pass": {"body": json.dumps(dict(good, result={"gate": "failed"})).encode().hex()},
+                 "not published": {"status": 404}}
+        for case, route in cases.items():
+            with self.subTest(case):
+                routes = routes_for_published_skill(self.skill, self.log)
+                routes[base + "skillspector.json"] = route
+                skills = self.home / ("k-" + case.replace(" ", "-"))
+                (skills / "kubetee").mkdir(parents=True)
+                (skills / "kubetee" / "SKILL.md").write_text("---\nname: kubetee\nversion: 1.4.0\n---\nold\n")
+                result, _ = self.run_step0({"codex": {"kubetee": {"version": "1.4.0", "policy": "strict",
+                                                                  "skills": str(skills)}}}, routes)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                self.assertIn("skill copies: not updated", result.stdout)
+                self.assertTrue((skills / "kubetee" / "SKILL.md").read_text().endswith("old\n"))
 
     def test_kubetee_files_without_a_record_are_not_a_setup(self):
         """B1/S2/N7: nothing before the first release is detected; no record means not set up yet."""
@@ -2281,11 +2305,41 @@ class SkillSplitTest(unittest.TestCase):
         self.path.write_text(self.script)
         self.dest = self.home / ".config" / "kubetee" / "skill"
 
-    def routes(self, index=None):
+    def routes(self, index=None, scan=None):
         routes = {self.BASE + "index.json": {"body": json.dumps(index or self.index).encode().hex()}}
         for name in skill_parts.part_names():
             routes[self.BASE + "kubetee/" + name] = {"body": (skill_parts.SKILL_DIR / name).read_bytes().hex()}
+        if scan is None:
+            scan = json.loads((ROOT / ".well-known/skills/skillspector.json").read_text(encoding="utf-8"))
+        if scan:
+            routes[self.BASE + "skillspector.json"] = {"body": json.dumps(scan).encode().hex()}
         return routes
+
+    def test_the_parts_block_writes_nothing_when_the_scan_result_does_not_cover_the_files(self):
+        """2.2.12: each part must be a file of the published SkillSpector result, a pass for this version."""
+        good = json.loads((ROOT / ".well-known/skills/skillspector.json").read_text(encoding="utf-8"))
+        name = skill_parts.part_names()[0]
+        cases = {
+            "another version": (dict(good, version="0.0.1"), "the scan result does not cover"),
+            "not a pass": (dict(good, result=dict(good["result"], gate="failed")), "the scan result does not cover"),
+            "another file": (dict(good, files=dict(good["files"], **{name: "0" * 64})), name),
+            "file not listed": (dict(good, files={k: v for k, v in good["files"].items() if k != name}), name),
+            "no result section": ({k: v for k, v in good.items() if k != "result"}, "could not get the parts"),
+            "not published": ({}, "could not get the parts"),
+        }
+        for case, (scan, message) in cases.items():
+            with self.subTest(case):
+                result, _ = run_with_gateway(self.path, self.routes(scan=scan), home=self.home)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(message, result.stderr)
+                self.assertFalse(self.dest.exists())
+
+    def test_the_published_scan_result_is_a_pass_for_this_version_and_these_files(self):
+        scan = json.loads((ROOT / ".well-known/skills/skillspector.json").read_text(encoding="utf-8"))
+        (entry,) = self.index["skills"]
+        self.assertEqual((scan["skill"], scan["version"], scan["result"]["gate"]), ("kubetee", entry["version"], "passed"))
+        for name, digest in entry["file_sha256"].items():
+            self.assertEqual(scan["files"][name], digest)
 
     def test_the_core_is_short(self):
         # One read for an agent: under 60 kB and 1,200 lines (a quarter of the skill before the split).
@@ -3099,7 +3153,41 @@ class SimpleFlowTest(unittest.TestCase):
             self.assertIn(needle, head)
         first = self.blocks[0]
         self.assertIn("curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md", first)
-        self.assertIn("matches the index", first)
+        self.assertIn('"matches the " + n', first)
+        self.assertIn('ok = {"index": got == e["sha256"], "scan result": scan["version"] == e["version"]', first)
+        self.assertIn('scan["result"]["gate"] == "passed" and scan["files"]["SKILL.md"] == got', first)
+
+    def test_the_first_block_checks_the_index_and_the_scan_result(self):
+        """2.2.12: the downloaded file must match the index and be the file of the published scan result."""
+        body = heredoc(self.blocks[0], "python3 - <<'EOF'")
+        skill = (ROOT / "SKILL.md").read_bytes()
+        digest, version = hashlib.sha256(skill).hexdigest(), re.search(rb"(?m)^version: (.*)$", skill).group(1).decode()
+        base = "https://kubetee.ai/.well-known/skills/"
+        index = {"skills": [{"name": "kubetee", "version": version, "sha256": digest}]}
+        good = {"version": version, "result": {"gate": "passed"}, "files": {"SKILL.md": digest}}
+        cases = {
+            "all good": (index, good, 0, ["matches the index", "matches the scan result"]),
+            "index differs": (dict(skills=[dict(index["skills"][0], sha256="0" * 64)]), good, 1,
+                              ["does NOT match the index: stop", "matches the scan result"]),
+            "another file scanned": (index, dict(good, files={"SKILL.md": "0" * 64}), 1,
+                                     ["matches the index", "does NOT match the scan result: stop"]),
+            "another version scanned": (index, dict(good, version="0.0.1"), 1, ["does NOT match the scan result: stop"]),
+            "scan did not pass": (index, dict(good, result={"gate": "failed"}), 1, ["does NOT match the scan result: stop"]),
+            "scan result not published": (index, None, 1, []),
+        }
+        for case, (idx, scan, code, lines) in cases.items():
+            with self.subTest(case):
+                work = Path(tempfile.mkdtemp())
+                self.addCleanup(shutil.rmtree, work, True)
+                (work / "kubetee-SKILL.md").write_bytes(skill)
+                script = work / "first.py"
+                script.write_text("import os\nos.chdir(%r)\n" % str(work) + body)
+                routes = {base + "index.json": {"body": json.dumps(idx).encode().hex()}}
+                routes[base + "skillspector.json"] = {"body": json.dumps(scan).encode().hex()} if scan else {"status": 404}
+                result, _ = run_with_gateway(script, routes)
+                self.assertEqual(result.returncode, code, result.stderr)
+                for line in lines:
+                    self.assertIn("kubetee-SKILL.md " + line, result.stdout)
 
     def test_the_agent_says_what_a_command_does_before_asking_to_run_it(self):
         """2.2.4: a user got three approval prompts before the agent had said what it was doing."""
@@ -3683,9 +3771,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("a key created before version 2.2.0 is named plainly after its agent", " ".join(step5.split()))
 
     def test_a_missing_cli_is_said_in_one_line(self):
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.11 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.11 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.11 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.12 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.12 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.12 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3714,7 +3802,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.11 codex")
+        launcher = self.block("kubetee-launcher 2.2.12 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3749,7 +3837,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.11 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.12 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4059,7 +4147,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.11 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.12 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))

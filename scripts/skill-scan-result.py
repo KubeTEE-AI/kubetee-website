@@ -11,6 +11,10 @@ the one the Skills Hub uses, plus the reviewed baseline:
         --baseline .skillspector-baseline.yaml --format json --output scan.json
     python3 scripts/skill-scan-result.py scan.json
 
+The skill reads this file before it installs anything (its first block, Step 0
+and the update script): `version`, `result.gate` ("passed") and `files` are a
+contract with every published copy of the skill, so keep those fields.
+
 Run both after every change to the skill (after scripts/sync-skill-index.py).
 `--check` only verifies that the published file matches the report and the
 files on disk; .github/workflows/skill-scan.yml runs it on every change. A
