@@ -3795,6 +3795,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertLess(setup_order.index("model list"), setup_order.index("confidential settings"))
         self.assertIn("up to three times", self.doc.split("#### Provider (Hermes)", 1)[1].split("#### Model list (Hermes)", 1)[0])
         update = (skill_parts.PARTS_DIR / "hermes.md").read_text()
+        # A heredoc terminator repeated on the next line runs as a command
+        # (`EOF: command not found`, exit 127) after the block's own output.
+        self.assertIsNone(re.search(r"(?m)^(EOF|PY)\n\1\n", self.doc), "a heredoc terminator is repeated")
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 

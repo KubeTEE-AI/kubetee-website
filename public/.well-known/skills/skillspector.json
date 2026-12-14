@@ -20,12 +20,12 @@
   "files": {
     "CHANGELOG.json": "e424ed2afa9f043964e346eaab297ee81fe35ce418558a624647efc162ef958f",
     "CHANGELOG.md": "d1f215a4351e90d88d5aeead0dead2e7dd1b3aa6412ef7b9ecfeb2881d564bee",
-    "SKILL.md": "b085575c099ebc3ec50127c60ba88bda0c078b383ef48f3606ba8c0e6f2fc033",
+    "SKILL.md": "5b6fd73e6c17bea785360f4080e77f4e97a0abef271c19b9142797f9e2743839",
     "parts/claude-code.md": "00ffd07920fa843e285bb873e5ef55fcf7c1aa0e31c2c8b4684c00ae02d4d0a4",
     "parts/codex.md": "63891b6ebd3ddaccf0b5ab1c9db7c4a8725942088992f4d718aec9b6635da5ee",
     "parts/coding-clis.md": "2dbf18c45477318cd3391b93f39b7528aea99030ead467213a16e98e691a9ea4",
     "parts/first-time.md": "c9fdeee532a1d27079ac5b97cd56524f105d480f4d4ae7237fa98785aead9408",
-    "parts/hermes.md": "ffe17e583754f0044607789240171b4fae4fdf8924862fbbcdeb1bfce7134020",
+    "parts/hermes.md": "7176322366bc9db567791b8184eecad96b0e74123837a6ec2bb9b504fde4db69",
     "parts/hub-skills.md": "0ab8fc2ae859cbd8654e47b20028284c394aff629d6694cfd8fd6c434eecae79",
     "parts/kimi-code.md": "37e61a3bf3c673b23d564c08696a3d76ab0d6f2abe8bab74d9adf92d90197f8e",
     "parts/opencode.md": "69b75b1a9787d035c0d205d672ba60c334fa9265313071fa1a002f330200b12e"

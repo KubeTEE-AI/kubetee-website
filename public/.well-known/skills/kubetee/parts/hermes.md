@@ -40,11 +40,12 @@ else
 fi
 ```
 
-`kubetee-tee` is the confidential agent; ask the user whether another profile
-has KubeTEE too. On a first onboarding this is answered by the form's Hermes profiles card later, so
-ask nothing here: go to Step 1 and run no other Hermes block of this step.
-Otherwise ask which profile has KubeTEE; set `PROFILE` to it and continue
-here. If the block said `first onboarding`, go to Step 1.
+`kubetee-tee` is the confidential agent. If the block said `first onboarding`,
+or the user is setting KubeTEE up for the first time, ask nothing here, go to
+Step 1 and run no other Hermes block of this step.
+On a first onboarding this is answered by the form's Hermes profiles card later.
+Otherwise (an update or a re-run) ask which profile has KubeTEE, set
+`PROFILE` to it and continue here.
 
 Show what this profile has and what changed since it was set up. The block
 saves itself in the profile's `scripts/` (the daily update uses it) and

@@ -756,7 +756,6 @@ for agent, setup in pairs:
 if missing:
     print("ask the user for a model for:", " ".join(missing))
 EOF
-EOF
 ```
 
 An empty hotkey list after purchase can be brief: wait 30 seconds, then run
