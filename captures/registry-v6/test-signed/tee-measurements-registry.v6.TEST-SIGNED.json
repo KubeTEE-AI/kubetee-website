@@ -4,7 +4,7 @@
   "version": 6,
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
-  "issued_at": "2026-12-14T22:31:09Z",
+  "issued_at": "2026-12-15T06:39:18Z",
   "policy": {
     "match": "any-active-record",
     "match_note": "Observed TEE evidence is legitimate iff its registers match ANY record with status=active and now < valid_until (when set), for the same `tee`. No per-model / per-image pin on the verifier.",
@@ -26,7 +26,7 @@
       "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
       "status": "active",
       "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
-      "captured_at": "2026-12-14T22:30:12Z",
+      "captured_at": "2026-12-15T06:38:45Z",
       "initdata": {
         "algorithm": "sha384",
         "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
@@ -51,14 +51,14 @@
         "mrconfigid_observed": true,
         "registers_observed": [
           {
-            "captured_at": "2026-12-14T22:30:12Z",
+            "captured_at": "2026-12-15T06:38:45Z",
             "node": "tx-b200-16",
-            "quote_sha256": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f",
-            "canonical_quote_sha256": "sha256:ffa828d1063902ff2809c5c546bb544bc0aac6cd2a6e3ddded7f5057bf4b8854",
+            "quote_sha256": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9",
+            "canonical_quote_sha256": "sha256:f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8",
             "tdx_tcb_status": "UpToDate",
             "qe_tcb_status": "UpToDate",
             "tdx_module_status": "UpToDate",
-            "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261214T223012Z/"
+            "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/"
           }
         ]
       }
@@ -566,15 +566,15 @@
   ],
   "chain": {
     "algorithm": "sha256",
-    "content_hash": "85ba431ca4053ab37c422e75a85822355d710570beb35f7889ec0fa6a9729a53",
+    "content_hash": "ae59f686f5f6c309dde2633a435ca927ec040ab0774856eabbce0454a332dcaf",
     "previous_transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2",
-    "transition_hash": "1280fae057e1ff6911c84a9c0493de64906f1159f85d02f3da9912e6ddd59dc3",
+    "transition_hash": "1e9b4d16b4d8224a93a25de2c88870b9aecea5b4f884b31256bb8d19f6c9af2f",
     "previous_version": 5
   },
   "signature": {
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "yn1rd13w3y07l7-ubbwz2GVpcjEVjvlopcHMkHSSzBxMSN-VCxnCOdtr04GG03ie2GzazDfxIhnT18aETr8sCg"
+    "sig": "TvsnQz8XdNJRM3VfjcieIT91jZMpBYIKgq6KEmcTl2Y4J1Diwq-pFAiM-cjhFN3apQtyxz_UV8IwIvPlcS5lDA"
   }
 }

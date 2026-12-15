@@ -1,12 +1,13 @@
 # Registry revision 6: DeepSeek-V4.1-Flash-1214 added
 
-> **Do not sign or publish.** Decision of 2026-12-15: DeepSeek-V4.1-Flash-1214 is
-> rebuilt on a newer SGLang image. A new image changes the backend's InitData, so its
-> MRCONFIGID (now `27ce8887…44ad`) and possibly RTMR0-3 change: **the DeepSeek record
-> below is a rehearsal and must be captured again after the image change**
-> ([Re-running after the image change](#re-running-after-the-image-change)). The
-> manifest lists this MRCONFIGID under `never_sign`, and `tools/sign_v6.sh` refuses to
-> run while a record carries it.
+> **Ready for Pierre's review and signature.** The DeepSeek record below is the record
+> of the backend that runs now: captured on 2026-12-15T06:38:45Z from the pod that
+> has served since 05:18Z, with the image and InitData (MRCONFIGID `27ce8887…44ad`)
+> that the internal repository and the production gateway name. The image change
+> announced on 2026-12-15 was dropped, and an earlier "do not sign" notice on this PR
+> with it. If the backend is redeployed with another image or InitData before the
+> signature, capture again first
+> ([Re-capturing after a redeployment](#re-capturing-after-a-redeployment)).
 
 > **Draft, not signed with the production key.** `test-signed/` holds a candidate
 > signed with a throwaway local TEST key (`test-signed/TEST-KEY.pub.x`); it carries a
@@ -34,8 +35,7 @@ After the change: 5 active records (DeepSeek-V4.1-Flash-1214, Kimi K3.1 Pro, REA
 H3-Image, H3 video), 4 retired. The policy block is revision 5's. The builder runs
 without `--prune`, as for revisions 4 and 5.
 
-The added record as captured today (rehearsal: these values change with the new image),
-all six registers:
+The added record, all six registers:
 
 | Register | Value |
 |---|---|
@@ -46,10 +46,25 @@ all six registers:
 | RTMR3 | `000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000` |
 | MRCONFIGID | `27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad` |
 
-`model` follows the existing records: the gateway's model name without its `-tee`
-suffix; the gateway name is in `provenance.gateway_model`. The record also names the
-checkpoint the backend loads, `provenance.checkpoint`
-(`deepseek-ai/DeepSeek-V4.1-Flash-1214`), a field the earlier records do not have.
+`model` is `deepseek/deepseek-v4.1-flash-1214`, without `-tee`, and that is the right
+spelling:
+
+- The gateway's breaker does not compare `model` with anything. `_match_registry_record`
+  (kubetee.28) compares the registers a record declares and nothing else; it reads
+  `model` only as a label for a record that has no `id`. The verifier library does not
+  read the field.
+- The live Kimi K3.1 Pro record of revision 5 is `moonshotai/kimi-k3.1-pro` for the
+  gateway model `moonshotai/kimi-k3.1-pro-tee`, and the three other active records
+  follow the same rule: the gateway's model name without its `-tee` suffix.
+- In this repository the field names a family: the builder groups records by
+  (`model`, `role`, `tee`) and the reference-value publisher names a class
+  `{model}#{id}`. A `-tee` spelling would name this one family differently from all
+  the others.
+
+The gateway name is in `provenance.gateway_model`
+(`deepseek/deepseek-v4.1-flash-1214-tee`). The record also names the checkpoint the
+backend loads, `provenance.checkpoint` (`deepseek-ai/DeepSeek-V4.1-Flash-1214`), a
+field the earlier records do not have.
 `role` and `initdata.role` are the envelope's `subject` and `role`; `subject` is the
 keyset subject the backend serves.
 
@@ -93,39 +108,43 @@ MRCONFIGID>`. What the reviewer and the signer pin is the committed `entries/` f
 `tools/sign_v6.sh` regenerates it and stops on any difference.
 
 The InitData files come from KubeTEE's internal repository (`nim/agent-policy/out`
-at `77c53e77`); only their digests are published. The image, runtime class, node,
-GPU count and `cc_init_data` digest were also read back from the running pod, and
-match.
+at `f06910f`); only their digests are published. The image, runtime class, node,
+GPU count and `cc_init_data` digest were also read back from the running pod
+(created 2026-12-15T04:32:40Z, Ready since 05:18:39Z, no restart) before the capture,
+and match.
 
 ## The capture (`source-captures/`)
 
-Taken through the staging gateway only, with a normal chat request and a fresh
+Taken through the staging gateway, with a normal chat request and a fresh
 `X-KubeTEE-Nonce` (`tools/recapture_v6.sh`, which runs `tools/capture_v6.py`,
-revision 5's tool); no backend pod was contacted. The directory holds the decoded evidence envelope, the verification and
+revision 5's tool); no backend pod was contacted. The staging and the production
+gateway reach this backend at the same endpoint
+(`dsv41-flash.na-us-dallas-132.inference.kubetee.ai`). The directory holds the decoded evidence envelope, the verification and
 `capture.json` (nonce, gateway, path, model, time); response headers are not kept.
 `tools/verify_tdx_capture.py` (kubetee-website#42's verifier, unchanged) against
-Intel's collateral (`collateral/`, fetched 2026-12-14T22:30Z) gives **34 PASS,
+Intel's collateral (`collateral/`, fetched 2026-12-15T06:38Z) gives **34 PASS,
 3 INFO, 0 FAIL**, including the Intel PCK chain to the pinned Intel SGX Root CA,
 CRLs, QE identity, TCB info, quote signature, `report_data` binding to the nonce,
 keyset digest, CCEL replay of RTMR0-3 and MRCONFIGID = SHA-384(InitData).
 
 | Capture | Gateway, path | Quote sha256 | MRCONFIGID | RTMR0 | TCB / QE / module |
 |---|---|---|---|---|---|
-| `deepseek-v4-1-flash-1214-20261214T223012Z` (tx-b200-16) | `staging-llm.kubetee.ai` `/v1/chat/completions` | `064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f` | `27ce8887` | `f80ad995` | UpToDate ×3 |
+| `deepseek-v4-1-flash-1214-20261215T063845Z` (tx-b200-16) | `staging-llm.kubetee.ai` `/v1/chat/completions` | `1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9` | `27ce8887` | `f80ad995` | UpToDate ×3 |
 
 Canonical quote sha256 (without the padding)
-`ffa828d1063902ff2809c5c546bb544bc0aac6cd2a6e3ddded7f5057bf4b8854`; TD attributes
+`f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8`; TD attributes
 without DEBUG; FMSPC `00a06d080000`; GPU evidence: 4 GPUs, nonce echoed. The platform
 instance ID in the quote's PCK certificate is the one of revision 5's three captures
 from tx-b200-16.
 
-- This is the second capture of the day: the first (22:11:00Z, quote
-  `1962c549…f3ad`) showed the same six registers and was replaced when
-  `tools/recapture_v6.sh` was run end to end.
-- The backend has a model row on the staging gateway only
-  (`deepseek/deepseek-v4.1-flash-1214-tee`). The gateway served the request and
-  reported the breaker trip that this revision removes: `registry-no-match` (4 active
-  records checked).
+- This capture replaces two of 2026-12-14 (22:11:00Z, quote `1962c549…f3ad`, and
+  22:30:12Z, quote `064f4fc2…cc3f`), taken from the previous pod of the same
+  deployment. The pod was created again on 2026-12-15; the new VM has a new key set
+  (keyset digest `25e6922a…09b9`, before `8b88bf3c…545b`) and the same six registers.
+- The gateway served the request and reported the breaker trip that this revision
+  removes: `registry-no-match` (4 active records checked). The model
+  (`deepseek/deepseek-v4.1-flash-1214-tee`) is routed on the staging and on the
+  production gateway.
 
 `results/reverify-offline.txt` re-runs the verifier on the capture with the committed
 collateral; `results/reverify-fresh-collateral.txt` with collateral fetched again
@@ -136,10 +155,12 @@ from Intel. Both: OK, same digests, registers, PIID and statuses.
 `results/compat-v6.txt` runs the gateway's own functions (`tools/compat_v6.py`, the
 cell of revision 5's `compat_v5.py`; `tools/run_compat_v6.sh` is the exact
 invocation) for kubetee.28 (`ec2e7da487d`), the gateway both environments run, with
-the published v5 and this candidate, floor 2, and four per-backend MRCONFIGID maps
+the published v5 and this candidate, floor 2, and three per-backend MRCONFIGID maps
 (`KUBETEE_BACKEND_ACCEPTED_MRCONFIGIDS`): the production value and the staging value
-in the fleet repository at the time of the run (staging lists the DeepSeek backend,
-production does not yet), the production map plus the DeepSeek backend, and no map.
+in the fleet repository at the time of the run (`ab6259e`; both list the DeepSeek
+backend with `27ce8887`, staging with a second digest that has no record), and no
+map. (The result file has a fourth cell, the production map plus the DeepSeek
+backend: it now equals the production map.)
 The column `records matched one at a time` gives each record alone to
 `_match_registry_record`: a quote that matches does so with exactly one record. Rows
 with a replaced MRCONFIGID change the quote bytes in memory (its signature then
@@ -147,16 +168,15 @@ fails, which these functions do not check): they test the two gates only.
 
 | Gateway, registry, map | DeepSeek-V4.1-Flash-1214 | Kimi lu-b300-39 and lu-b300-40, REAX-1.4, H3-Image, H3 video | Quotes with another backend's or an old InitData |
 |---|---|---|---|
+| kubetee.28, v5, production map | `registry-no-match` (what production shows today) | 0 trips | refused |
 | kubetee.28, v5, staging map | `registry-no-match` (what staging shows today) | 0 trips | refused |
-| kubetee.28, v5, production map | `mrconfigid-drift` + `registry-no-match` | 0 trips | refused |
-| **kubetee.28, this revision, staging map** | **0 trips** (matches its record and no other) | **0 trips** (each matches its own record and no other) | **refused by both gates** |
-| **kubetee.28, this revision, production map plus the DeepSeek backend** | **0 trips** | **0 trips** | **refused by both gates** |
-| kubetee.28, this revision, production map | `mrconfigid-drift` (record matches) | 0 trips | refused |
+| **kubetee.28, this revision, production map** | **0 trips** (matches its record and no other) | **0 trips** (each matches its own record and no other) | **refused by both gates** |
+| **kubetee.28, this revision, staging map** | **0 trips** | **0 trips** | **refused by both gates** |
 | kubetee.28, this revision, no map | `mrconfigid-drift` (record matches) | `mrconfigid-drift` (record matches) | refused |
 
 As in revisions 4 and 5, the registry match and the per-backend MRCONFIGID map are two
-independent gates: the DeepSeek backend shows no trip once this revision is live and
-the gateway's map lists its digest. The DeepSeek quote presented from a Kimi endpoint
+independent gates: both gateways' maps list the DeepSeek backend's digest, so the
+backend shows no trip once this revision is live. The DeepSeek quote presented from a Kimi endpoint
 matches the DeepSeek record (the registry is not per endpoint) and is refused by the
 map gate.
 
@@ -190,17 +210,19 @@ record's InitData, image or published MRCONFIGID, quote bytes in MRTD, RTMR0-3 o
 and TCB statuses, TEE type, nonce, epoch-cache evidence, the previous revision) are
 each refused with nothing written.
 
-The repository's own test suite (`python -m pytest`) passes on this branch.
+The repository's own test suite (`python -m pytest`) passes on this branch
+(595 passed, 2 skipped, in CI's layout).
 
-## Re-running after the image change
+## Re-capturing after a redeployment
 
-Nothing in `tools/` or in `manifest.json` is edited by hand: the expected MRCONFIGID,
-the image and the record id are read from the internal repository's `nim/`.
+Needed only if the backend is redeployed with another image or InitData before the
+signature. Nothing in `tools/` or in `manifest.json` is edited by hand: the expected
+MRCONFIGID, the image and the record id are read from the internal repository's `nim/`.
 
-Before: the new image is deployed, the internal repository's `nim/` is at the commit
-the backend runs (`agent-policy/out/digests.json`, the InitData and the serving
-manifest regenerated), and the gateway used for the capture routes the model. From
-`captures/registry-v6`, with the gateway key loaded in a subshell:
+Before: the internal repository's `nim/` is at the commit the backend runs
+(`agent-policy/out/digests.json`, the InitData and the serving manifest), and the
+gateway used for the capture routes the model. From `captures/registry-v6`, with the
+gateway key loaded in a subshell:
 
 ```bash
 tools/recapture_v6.sh <nim>
@@ -217,26 +239,29 @@ tools/run_compat_v6.sh <python-with-pydantic> <gateway-overlay> <production-map.
    gateway and key variable are the second and third arguments), verifies the evidence
    against Intel's current collateral and stops, changing nothing, unless the quote's
    MRCONFIGID is the one `digests.json` names. It then replaces the capture, the
-   collateral and the manifest's capture entry, and rewrites `entries/`: the old
-   DeepSeek entry file is removed and the new one, with its new id, is written.
+   collateral and the manifest's capture entry, and rewrites `entries/`: with a new
+   InitData the old DeepSeek entry file is removed and the new one, with its new id,
+   is written.
 2. `rebuild_candidate_v6.sh` rebuilds the TEST-signed candidate with a new throwaway
    key, and re-runs the mutation suite, both re-verifications and the Rust case list.
-3. `run_compat_v6.sh` needs the gateway overlay source and both MRCONFIGID maps; the
-   staging map must list the new digest first, or the DeepSeek row shows
-   `mrconfigid-drift`. Then the Rust test (Reproduce, below).
+3. `run_compat_v6.sh` needs the gateway overlay source and both MRCONFIGID maps, which
+   must list the backend's digest, or the DeepSeek row shows `mrconfigid-drift`. Then
+   the Rust test (Reproduce, below).
 4. Update this README's figures (registers, quote digests, counts, the gateway
-   version if it changed) and the PR description, and remove the banner at the top.
-   `sign_v6.sh` stops refusing by itself once no record carries a `never_sign` digest.
+   version if it changed) and the PR description.
 
-If the kernel, the firmware or the VM size changed with the image, MRTD or RTMR0-2
-differ too; that needs no other step, since all six registers are read from the quote.
-Today the script was run end to end against the current deployment (same registers,
-new quote); a run against a changed MRCONFIGID can only happen after the redeployment.
+If the kernel, the firmware or the VM size changed too, MRTD or RTMR0-2 differ; that
+needs no other step, since all six registers are read from the quote. The script was
+run end to end twice: on 2026-12-14 against the same pod, and on 2026-12-15 after the
+pod was created again (same image and InitData: same registers, new key set, new
+quote). A run against a changed MRCONFIGID has not happened; the refusal when `nim/`
+names another digest than the quote carries is in the mutation suite.
+
+`manifest.json` has a `never_sign` list (MRCONFIGID and reason), empty now:
+`sign_v6.sh` refuses, before any other check, while an active record carries a digest
+on it. It held `27ce8887…` while the image change was planned.
 
 ## Signing and publishing (Pierre, offline)
-
-**Not before the re-capture.** `sign_v6.sh` refuses while a record carries a
-`never_sign` digest of the manifest (step 0b, before any other check).
 
 Merge nothing on kubetee-website while a release chain is publishing.
 
@@ -257,7 +282,28 @@ Merge nothing on kubetee-website while a release chain is publishing.
    signature or chain self-check, signed records that differ from the TEST
    candidate, or a revision 5 record that changed.
 3. It writes the signed document to `public/.well-known/tee-measurements-registry.json`
-   and stops. Commit that one file to this PR and push. Merging the PR publishes it.
+   and stops: nothing is committed or published. Commit that one file to this PR and
+   push:
+   ```bash
+   git add public/.well-known/tee-measurements-registry.json
+   ```
+   ```bash
+   git commit -m "feat(registry): signed revision 6"
+   ```
+   ```bash
+   git push origin attestation/registry-v6
+   ```
+4. Mark the PR ready and merge it. **The merge is the publication**: `deploy.yml`
+   deploys `main` to https://kubetee.ai. Then compare the live file with the signed
+   one; both digests must be equal:
+   ```bash
+   python3 -c 'import hashlib, urllib.request; print(hashlib.sha256(urllib.request.urlopen("https://kubetee.ai/.well-known/tee-measurements-registry.json").read()).hexdigest())'
+   ```
+   ```bash
+   shasum -a 256 public/.well-known/tee-measurements-registry.json
+   ```
+   The gateways fetch the registry again when their cached copy expires; the DeepSeek
+   backend's `registry-no-match` trip then goes away without a gateway change.
 
 Do not raise `KUBETEE_REGISTRY_MIN_REVISION` in the same step.
 

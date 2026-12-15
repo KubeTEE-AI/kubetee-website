@@ -3,12 +3,7 @@
     "version": 5,
     "transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2"
   },
-  "never_sign": [
-    {
-      "mrconfigid": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
-      "reason": "Rehearsal. Decision of 2026-12-15: DeepSeek-V4.1-Flash-1214 is rebuilt on a newer SGLang image, which changes the InitData. The record of this MRCONFIGID never goes to production; re-capture after the image change (tools/recapture_v6.sh)."
-    }
-  ],
+  "never_sign": [],
   "keep": [
     {
       "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
@@ -70,7 +65,7 @@
       },
       "captures": [
         {
-          "dir": "source-captures/deepseek-v4-1-flash-1214-20261214T223012Z",
+          "dir": "source-captures/deepseek-v4-1-flash-1214-20261215T063845Z",
           "node": "tx-b200-16",
           "accept_zero_padding": 307
         }

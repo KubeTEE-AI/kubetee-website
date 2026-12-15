@@ -1,8 +1,8 @@
 {
- "verified_at": "2026-12-14T22:30:19Z",
+ "verified_at": "2026-12-15T06:38:52Z",
  "verdict": "PASS",
- "quote_sha256": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f",
- "canonical_quote_sha256": "sha256:ffa828d1063902ff2809c5c546bb544bc0aac6cd2a6e3ddded7f5057bf4b8854",
+ "quote_sha256": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9",
+ "canonical_quote_sha256": "sha256:f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8",
  "trailing_zero_padding": 307,
  "registers": {
   "mrtd": "382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
@@ -29,17 +29,17 @@
  "qe_tcb_status": "UpToDate",
  "tdx_module_status": "UpToDate",
  "statement": {
-  "epoch_id": "1797287379955636480-fresh",
-  "issued_at": "2026-12-14T22:29:39Z",
-  "keyset_digest": "sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b",
-  "nonce": "3bb2640507522d6eeab8ad19475c67c7366cb29bda33c881c9bfb487055e1a0b",
+  "epoch_id": "1797316694679850240-fresh",
+  "issued_at": "2026-12-15T06:38:14Z",
+  "keyset_digest": "sha256:25e6922a42cdb18c679b6abf82c5b9c0a281e95844210adedc1952441e5c09b9",
+  "nonce": "84f3b46cf6898677a56a73b8964a5c5b5cdf8179f9fdba220b0f853f5c5d64f9",
   "purpose": "kubetee.attestation.v1"
  },
  "checks": [
   {
    "check": "quote-sha256",
    "result": "INFO",
-   "detail": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f"
+   "detail": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9"
   },
   {
    "check": "quote-layout",
@@ -54,7 +54,7 @@
   {
    "check": "envelope-digest",
    "result": "PASS",
-   "detail": "envelope digest 064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f"
+   "detail": "envelope digest 1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9"
   },
   {
    "check": "intel-root-ca-pinned",
@@ -104,7 +104,7 @@
   {
    "check": "pck-crl",
    "result": "PASS",
-   "detail": "next_update=2027-01-13T21:29:02+00:00 leaf serial 38dbf8f46a513e64e9174b18cf610802ee0fee22 not revoked"
+   "detail": "next_update=2027-01-14T05:29:11+00:00 leaf serial 38dbf8f46a513e64e9174b18cf610802ee0fee22 not revoked"
   },
   {
    "check": "qe-report-signature",
@@ -149,7 +149,7 @@
   {
    "check": "qe-identity-fresh",
    "result": "PASS",
-   "detail": "id=TD_QE nextUpdate=2027-01-13T21:35:53Z"
+   "detail": "id=TD_QE nextUpdate=2027-01-14T05:36:21Z"
   },
   {
    "check": "qe-identity-match",
@@ -179,7 +179,7 @@
   {
    "check": "tcb-info-applies",
    "result": "PASS",
-   "detail": "id=TDX version=3 fmspc=00a06d080000 nextUpdate=2027-01-13T21:41:44Z"
+   "detail": "id=TDX version=3 fmspc=00a06d080000 nextUpdate=2027-01-14T05:43:15Z"
   },
   {
    "check": "tdx-module-signer",
@@ -204,12 +204,12 @@
   {
    "check": "report-data-statement",
    "result": "INFO",
-   "detail": "{\"epoch_id\":\"1797287379955636480-fresh\",\"issued_at\":\"2026-12-14T22:29:39Z\",\"keyset_digest\":\"sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b\",\"nonce\":\"3bb2640507522d6eeab8ad19475c67c7366cb29bda33c881c9bfb487055e1a0b\",\"purpose\":\"kubetee.attestation.v1\"}"
+   "detail": "{\"epoch_id\":\"1797316694679850240-fresh\",\"issued_at\":\"2026-12-15T06:38:14Z\",\"keyset_digest\":\"sha256:25e6922a42cdb18c679b6abf82c5b9c0a281e95844210adedc1952441e5c09b9\",\"nonce\":\"84f3b46cf6898677a56a73b8964a5c5b5cdf8179f9fdba220b0f853f5c5d64f9\",\"purpose\":\"kubetee.attestation.v1\"}"
   },
   {
    "check": "keyset-digest-bound",
    "result": "PASS",
-   "detail": "sha256:8b88bf3c3eb1bb62e482ae10ed137474f20303e21fd5b4dfdf7498fc054e545b; tls_public_keys=['96bdbc8af78dc6d5de4521b408ab5334f99dd3433690dbcfadd58bb64c8fa902']"
+   "detail": "sha256:25e6922a42cdb18c679b6abf82c5b9c0a281e95844210adedc1952441e5c09b9; tls_public_keys=['96bdbc8af78dc6d5de4521b408ab5334f99dd3433690dbcfadd58bb64c8fa902']"
   },
   {
    "check": "ccel-replay-rtmr0-3",

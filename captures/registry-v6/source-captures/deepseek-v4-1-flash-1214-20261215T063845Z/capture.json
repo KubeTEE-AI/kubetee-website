@@ -1,9 +1,9 @@
 {
- "captured_at": "2026-12-14T22:30:12Z",
+ "captured_at": "2026-12-15T06:38:45Z",
  "gateway": "https://staging-llm.kubetee.ai",
  "path": "/v1/chat/completions",
  "model": "deepseek/deepseek-v4.1-flash-1214-tee",
- "nonce": "3bb2640507522d6eeab8ad19475c67c7366cb29bda33c881c9bfb487055e1a0b",
+ "nonce": "84f3b46cf6898677a56a73b8964a5c5b5cdf8179f9fdba220b0f853f5c5d64f9",
  "status": 200,
  "evidence_source": "fresh-nonce",
  "evidence_schema": "kubetee.tdx-evidence/1"

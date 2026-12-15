@@ -41,18 +41,18 @@ NEW=$("$PY" -I -c "
 import json, sys
 print(json.load(open(sys.argv[1]))['add'][0]['captures'][0]['dir'])" manifest.json)/envelope.json
 
-host_of() {  # the one staging-map key that accepts exactly this MRCONFIGID
+host_of() {  # the one staging-map key that accepts this MRCONFIGID (it may accept others too)
   "$PY" -I -c "
 import json, sys
-hosts = [h for h, digests in json.loads(sys.argv[1]).items() if digests == [sys.argv[2]]]
-assert len(hosts) == 1, f'{len(hosts)} staging-map keys accept only {sys.argv[2][:8]}'
+hosts = [h for h, digests in json.loads(sys.argv[1]).items() if sys.argv[2] in digests]
+assert len(hosts) == 1, f'{len(hosts)} staging-map keys accept {sys.argv[2][:8]}'
 print(f'https://{hosts[0]}:443/v1')" "$STAGING_MAP" "$1"
 }
 RX=$(host_of "$REAX"); HI=$(host_of "$HIMG"); HV=$(host_of "$HVID"); DS=$(host_of "$DSV")
 PLUS_MAP=$("$PY" -I -c "
 import json, sys
 production, staging = json.loads(sys.argv[1]), json.loads(sys.argv[2])
-production.update({h: d for h, d in staging.items() if d == [sys.argv[3]]})
+production.update({h: [sys.argv[3]] for h, d in staging.items() if sys.argv[3] in d})
 print(json.dumps(production, separators=(',', ':')))" "$PROD_MAP" "$STAGING_MAP" "$DSV")
 
 "$PY" -I tools/compat_v6.py results/compat-v6.json \

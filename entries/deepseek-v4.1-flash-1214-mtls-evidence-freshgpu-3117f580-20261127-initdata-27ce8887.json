@@ -7,7 +7,7 @@
   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
   "status": "active",
   "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
-  "captured_at": "2026-12-14T22:30:12Z",
+  "captured_at": "2026-12-15T06:38:45Z",
   "initdata": {
     "algorithm": "sha384",
     "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
@@ -32,14 +32,14 @@
     "mrconfigid_observed": true,
     "registers_observed": [
       {
-        "captured_at": "2026-12-14T22:30:12Z",
+        "captured_at": "2026-12-15T06:38:45Z",
         "node": "tx-b200-16",
-        "quote_sha256": "sha256:064f4fc2c2a01b5b7a6af08f4a6bf32d6851a567067bbd7a38a098991570cc3f",
-        "canonical_quote_sha256": "sha256:ffa828d1063902ff2809c5c546bb544bc0aac6cd2a6e3ddded7f5057bf4b8854",
+        "quote_sha256": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9",
+        "canonical_quote_sha256": "sha256:f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8",
         "tdx_tcb_status": "UpToDate",
         "qe_tcb_status": "UpToDate",
         "tdx_module_status": "UpToDate",
-        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261214T223012Z/"
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/"
       }
     ]
   }
