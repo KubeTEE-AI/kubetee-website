@@ -1,0 +1,46 @@
+{
+  "id": "deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887",
+  "model": "deepseek/deepseek-v4.1-flash-1214",
+  "role": "nim-terminator",
+  "subject": "sglang-backend",
+  "tee": "tdx",
+  "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "status": "active",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "captured_at": "2026-12-15T06:38:45Z",
+  "initdata": {
+    "algorithm": "sha384",
+    "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
+    "role": "image-gen",
+    "kbs_url": "https://kbs.kubetee.ai",
+    "sha384": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+    "text": "not published; MRCONFIGID is its SHA-384"
+  },
+  "measurements": {
+    "_capture": "Observed. All six registers are read from the verified quote named in provenance; MRCONFIGID equals the SHA-384 of the backend's InitData.",
+    "mrconfigid": "hex:27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+    "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+    "rtmr0": "hex:f80ad995e64bd161cdab34190426f63c31fe2ccc52f1cea6cb5c4dfdf654799ec9f526eb7e46a3c4bdfa640e0c06ffb4",
+    "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
+    "rtmr2": "hex:77903a48ffcc66809d3f01a9853186ac08bc0081d06e4d05a0e0307450188e08d9f21b9c77e6747df0a90e65d7e3bff9",
+    "rtmr3": "hex:000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "provenance": {
+    "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+    "gateway_model": "deepseek/deepseek-v4.1-flash-1214-tee",
+    "checkpoint": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+    "mrconfigid_observed": true,
+    "registers_observed": [
+      {
+        "captured_at": "2026-12-15T06:38:45Z",
+        "node": "tx-b200-16",
+        "quote_sha256": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9",
+        "canonical_quote_sha256": "sha256:f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8",
+        "tdx_tcb_status": "UpToDate",
+        "qe_tcb_status": "UpToDate",
+        "tdx_module_status": "UpToDate",
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/"
+      }
+    ]
+  }
+}

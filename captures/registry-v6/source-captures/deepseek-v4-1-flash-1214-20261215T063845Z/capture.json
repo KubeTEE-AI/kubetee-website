@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-15T06:38:45Z",
+ "gateway": "https://staging-llm.kubetee.ai",
+ "path": "/v1/chat/completions",
+ "model": "deepseek/deepseek-v4.1-flash-1214-tee",
+ "nonce": "84f3b46cf6898677a56a73b8964a5c5b5cdf8179f9fdba220b0f853f5c5d64f9",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}
