@@ -55,9 +55,9 @@ const rivals = {
 type Rival = (typeof rivals)[keyof typeof rivals];
 
 export interface Compare {
-  /** This model, then the closest from Anthropic, OpenAI and xAI. */
-  heads: [string, string, string, string];
-  rows: { board: (typeof boards)[BoardKey]; values: (string | undefined)[] }[];
+  /** This model, then the models it is compared with. */
+  heads: string[];
+  rows: { board: { short: string }; values: (string | undefined)[] }[];
 }
 
 function compare(name: string, ours: Scores, picks: [Rival, Rival, Rival]): Compare {
@@ -85,6 +85,8 @@ export interface Model {
   /** Shown under the results, or in their place when there are none. */
   resultsNote?: string;
   compare?: Compare;
+  /** Heading of the comparison, when it is not with Anthropic, OpenAI and xAI. */
+  compareHeading?: string;
   /** Plain sentences on the closest products, with or without a table. */
   versus: string;
 }
@@ -296,9 +298,17 @@ export const models: Model[] = [
       { value: '75.63', label: 'Decision Index 0.4.1, public tests (37 benchmarks): sixth of 383 entries', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
     ],
     resultsNote:
-      'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31, and Jev 1.14, the commercial model the board was built around, scores 60.24.',
+      'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31.',
+    compareHeading: 'Next to the closed-weights decision models on the same board',
+    compare: {
+      heads: ['REAX 1.4', 'Jev 1.14', 'Jev 1.13'],
+      rows: [
+        { board: { short: 'Decision Index, Full score' }, values: ['74.78', '60.24', '59.22'] },
+        { board: { short: 'Decision Index, public tests' }, values: ['75.63', '60.70', '57.96'] },
+      ],
+    },
     versus:
-      'There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.',
+      "Jev 1.14 and Jev 1.13 are TypeSafe's commercial decision models, the ones the board was built around. Their weights are not published; the board scored them through TypeSafe's API, and they are the only closed-weights models it gives an overall score. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.",
   },
   {
     id: 'sentence-transformers/all-minilm-l6-v2-tee',
