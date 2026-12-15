@@ -1,0 +1,124 @@
+general_settings:
+  background_health_checks: true
+  coordination_redis:
+    password: os.environ/REDIS_PASSWORD
+    sentinel_nodes:
+    - - redis-litellm-sentinel.litellm.svc.cluster.local
+      - 26379
+    sentinel_password: os.environ/REDIS_PASSWORD
+    service_name: mymaster
+  disable_env_credential_login: true
+  disable_requester_ip_address_logging: true
+  enable_health_check_routing: true
+  enforce_fallback_model_access: false
+  health_check_interval: 30
+  health_check_skip_disabled_background_models: true
+  health_check_staleness_threshold: 120
+  master_key: os.environ/PROXY_MASTER_KEY
+  pass_through_endpoints: []
+  skill_scanner:
+    api_key_env: SKILL_SCANNER_API_KEY
+    endpoint: https://skill-scanner.skill-scanner.svc.cluster.local/scan
+    timeout_seconds: 180
+    use_llm: false
+  store_prompts_in_spend_logs: false
+  use_shared_health_check: true
+litellm_settings:
+  budget_exceeded_status_code: 402
+  cache: false
+  callbacks:
+  - prometheus
+  - kubetee_attestation.kubetee_attestation_logger
+  - kubetee_route_guard.kubetee_route_guard_logger
+  - kubetee_mcp_trust.kubetee_mcp_trust_logger
+  - kubetee_health_latest.kubetee_health_latest_logger
+  - redpill_tee.redpill_tee_logger
+  - kubetee_mcp_provider_costs.proxy_handler_instance
+  custom_prometheus_metadata_labels: []
+  enable_public_model_hub: true
+  failure_callback: []
+  json_logs: false
+  json_logs_include_request: false
+  log_raw_request_response: false
+  personal_key_model_access_from_teams: true
+  set_verbose: false
+  ssl_certificate: /run/kubetee-eastwest/client.pem
+  ssl_verify: /run/kubetee-eastwest/ca.pem
+  success_callback: []
+  turn_off_message_logging: true
+mcp_servers:
+  desearch:
+    allow_all_keys: true
+    allowed_tools:
+    - x-search
+    - x-posts-by-urls
+    - x-post-by-id
+    - x-posts-by-user
+    - x-post-retweeters
+    - x-user-posts
+    - x-user-replies
+    - x-post-replies
+    - x-trends
+    - tiktok
+    - facebook
+    - instagram
+    - youtube
+    - reddit
+    - threads
+    auth_type: bearer_token
+    authentication_token: os.environ/DESEARCH_API_KEY
+    description: Desearch (SN22) — read-only public X, TikTok, Facebook, Instagram,
+      YouTube, Reddit and Threads data, funded through the Gamma-linked Console account.
+      Not a confidential path.
+    include_all_tools: false
+    mcp_info:
+      mcp_server_cost_info:
+        response_cost_field: cost_usd
+    server_id: 74622e34c7b2e30e73daa4d13460f36b
+    transport: http
+    url: https://mcp.desearch.ai/mcp
+  firecrawl:
+    allow_all_keys: true
+    allowed_tools:
+    - firecrawl_search
+    - firecrawl_scrape
+    - firecrawl_map
+    - firecrawl_crawl
+    - firecrawl_check_crawl_status
+    auth_type: none
+    description: Firecrawl — web scraping, crawling, site mapping and web search.
+    mcp_info:
+      mcp_server_cost_info:
+        credit_rate_usd: 0.0003
+        fallback_credits_by_tool:
+          firecrawl_map: 1
+        idempotent_per_job: firecrawl_check_crawl_status
+        response_cost_field: creditsUsed
+    transport: http
+    url: https://firecrawl-mcp.firecrawl.svc.cluster.local:3000/v2/mcp
+  taostats:
+    allow_all_keys: true
+    auth_type: authorization
+    authentication_token: os.environ/TAOSTATS_API_KEY
+    description: Live Bittensor chain, account, subnet, validator, staking and price
+      data from Taostats.
+    mcp_info:
+      mcp_server_cost_info:
+        default_cost_per_query: 0.01
+    transport: http
+    url: https://mcp.taostats.io
+model_list: []
+router_settings:
+  cooldown_time: 5
+  enable_pre_call_checks: true
+  num_retries: 3
+  optional_pre_call_checks:
+  - session_affinity
+search_tools:
+- litellm_params:
+    api_base: https://firecrawl-api.firecrawl.svc.cluster.local:3002/v2
+    api_key: self-hosted
+    max_retries: 1
+    search_provider: firecrawl
+    timeout: 60
+  search_tool_name: firecrawl
