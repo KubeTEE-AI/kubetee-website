@@ -299,16 +299,16 @@ export const models: Model[] = [
     ],
     resultsNote:
       'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31.',
-    compareHeading: 'Next to the closed-weights decision models on the same board',
+    compareHeading: 'Next to decision models with no published weights, on the same board',
     compare: {
-      heads: ['REAX 1.4', 'Jev 1.14', 'Jev 1.13'],
+      heads: ['REAX 1.4', 'Jev 1.14', 'Perplexity Decider v1.3', 'Nace.AI Drex Max v1'],
       rows: [
-        { board: { short: 'Decision Index, Full score' }, values: ['74.78', '60.24', '59.22'] },
-        { board: { short: 'Decision Index, public tests' }, values: ['75.63', '60.70', '57.96'] },
+        { board: { short: 'Decision Index, Full score' }, values: ['74.78', '60.24', '67.67', '66.60'] },
+        { board: { short: 'Decision Index, public tests' }, values: ['75.63', '60.70', '69.72', '67.52'] },
       ],
     },
     versus:
-      "Jev 1.14 and Jev 1.13 are TypeSafe's commercial decision models, the ones the board was built around. Their weights are not published; the board scored them through TypeSafe's API, and they are the only closed-weights models it gives an overall score. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.",
+      "Jev 1.14 is TypeSafe's commercial decision model, the one the board was built around. Its weights are not published, and the board scored it through TypeSafe's API. Perplexity Decider v1.3 and Nace.AI Drex Max v1 have no published weights either; the board marks both \"Open weights coming soon\". There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.",
   },
   {
     id: 'sentence-transformers/all-minilm-l6-v2-tee',
