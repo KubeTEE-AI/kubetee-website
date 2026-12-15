@@ -840,7 +840,7 @@ class RenamedModelCatalogTest(unittest.TestCase):
     QWEN = "vendor/not-active-yet-tee"  # a made-up id: stands in for a model not active yet for a CLI
     CHAT = [
         "vendor/another-chat-tee", FAST, DEFAULT, "moonshotai/kimi-k3-tee",
-        "z-ai/glm-5.3-tee", "deepseek/deepseek-v4.1-flash-1017-tee", QWEN,
+        "z-ai/glm-5.3-tee", "deepseek/deepseek-v4.1-flash-1214-tee", QWEN,
     ]
     EMBEDDING = "sentence-transformers/all-minilm-l6-v2-tee"
     MODELS_URL = "https://llm.kubetee.ai/v1/models?include_metadata=true"

@@ -164,20 +164,21 @@ export const models: Model[] = [
     versus: 'Level with GPT-6 Luna, and a little below Claude Haiku 5.5 and Grok 4.7.',
   },
   {
-    id: 'deepseek/deepseek-v4.1-flash-1017-tee',
+    id: 'deepseek/deepseek-v4.1-flash-1214-tee',
     name: 'DeepSeek V4.1 Flash',
     maker: 'DeepSeek',
     kind: 'Chat',
     goodFor:
-      'reasoning, coding and agent tasks at a low cost, with images as input. A good default for high-volume work.',
+      'reasoning, coding and agent tasks at a low cost, with images as input. A good default for high-volume work. We serve the 1214 release.',
     results: [
-      { value: '77.0', label: 'DeepSWE v1.1: fixing real software problems', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017' },
-      { value: '42.3', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017' },
-      { value: '42.6', label: "Humanity's Last Exam, no tools: very hard expert questions", src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1017' },
+      { value: '61.1', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+      { value: '83.3', label: 'OSWorld V2.1, offline subset of 82 tasks: operating a computer like a person would', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+      { value: '65.7', label: 'THU-ResearchMath: 65 research-level mathematics problems, a private benchmark from Tsinghua University', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
     ],
-    compare: compare('DeepSeek V4.1 Flash', { aa: '32', tb: '38.5%', vals: '59.70%', lb: '70.3' }, small),
+    resultsNote: 'DeepSeek ran the coding-agent tests with the Claude Code harness.',
+    compare: compare('DeepSeek V4.1 Flash', { lb: '72.6' }, [rivals.haiku, rivals.terra, rivals.grok]),
     versus:
-      'Level with Claude Haiku 5.5 and Grok 4.7, and ahead of GPT-6 Luna on the boards that list both.',
+      'Ahead of Claude Haiku 5.5 and Grok 4.7 on LiveBench, and below GPT-6.1 Terra. The Intelligence Index, Terminal-Bench 4.1 and the Vals Index list only the earlier 1017 release, so those rows are left out and the closest models were chosen from LiveBench.',
   },
   {
     id: 'amazon/ergo-1.0-tee',
