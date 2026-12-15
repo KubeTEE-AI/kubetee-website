@@ -165,18 +165,18 @@ export const models: Model[] = [
   },
   {
     id: 'deepseek/deepseek-v4.1-flash-1214-tee',
-    name: 'DeepSeek V4.1 Flash',
+    name: 'DeepSeek V4.1 Flash 1214',
     maker: 'DeepSeek',
     kind: 'Chat',
     goodFor:
-      'reasoning, coding and agent tasks at a low cost, with images as input. A good default for high-volume work. We serve the 1214 release.',
+      'reasoning, coding and agent tasks at a low cost, with images as input. A good default for high-volume work.',
     results: [
       { value: '61.1', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
       { value: '83.3', label: 'OSWorld V2.1, offline subset of 82 tasks: operating a computer like a person would', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
       { value: '65.7', label: 'THU-ResearchMath: 65 research-level mathematics problems, a private benchmark from Tsinghua University', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
     ],
     resultsNote: 'DeepSeek ran the coding-agent tests with the Claude Code harness.',
-    compare: compare('DeepSeek V4.1 Flash', { lb: '72.6' }, [rivals.haiku, rivals.terra, rivals.grok]),
+    compare: compare('DeepSeek V4.1 Flash 1214', { lb: '72.6' }, [rivals.haiku, rivals.terra, rivals.grok]),
     versus:
       'Ahead of Claude Haiku 5.5 and Grok 4.7 on LiveBench, and below GPT-6.1 Terra. The Intelligence Index, Terminal-Bench 4.1 and the Vals Index list only the earlier 1017 release, so those rows are left out and the closest models were chosen from LiveBench.',
   },
