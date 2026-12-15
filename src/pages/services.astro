@@ -1,0 +1,75 @@
+---
+import ServiceLayout from '../layouts/ServiceLayout.astro';
+import { models, mcpServices, skills, scanner } from '../data/services';
+
+const title = 'KubeTEE AI Factory Services — models, agent tools and skills';
+const description =
+  'What the KubeTEE AI Factory offers: open AI models served from confidential computing (TEE), tools for AI agents, and a Skills Hub of security-scanned agent skills.';
+---
+
+<ServiceLayout title={title} description={description} path="/services" current="overview">
+  <Fragment slot="heading">KubeTEE <span class="accent">AI Factory</span> Services</Fragment>
+  <Fragment slot="intro">
+    Three services for your business, behind one address and one key: open AI
+    models, tools your AI agents can use, and a library of security-scanned
+    skills that teach agents how to do a job.
+  </Fragment>
+
+  <section class="explain">
+    <div class="container explain-grid">
+      <div>
+        <h2>What "confidential" means here</h2>
+        <p>
+          Confidential computing keeps your data protected while it is being
+          processed, not only when it is stored or sent. The work runs inside
+          a Trusted Execution Environment (TEE): a sealed area of the
+          processor that the operator of the machine cannot look into.
+        </p>
+      </div>
+      <div>
+        <h2>How to read these pages</h2>
+        <p>
+          Every service says plainly where your request goes. Some run in
+          confidential computing. Some are outside services, and a request
+          to them leaves the confidential environment. We mark each one.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="container svc-grid">
+      <a id="models" class="card svc-card" href="/models">
+        <span class="kind">Service 1</span>
+        <h2>AI models</h2>
+        <p>
+          {models.length} open models from leading AI labs, all served from
+          confidential computing (TEE). For each one: what it is good for,
+          its published results, and the closest models from Anthropic,
+          OpenAI and xAI.
+        </p>
+        <span class="go">See the models<span aria-hidden="true"> &rarr;</span></span>
+      </a>
+      <a id="tools" class="card svc-card" href="/agent-tools">
+        <span class="kind">Service 2</span>
+        <h2>Tools for AI agents (MCP)</h2>
+        <p>
+          {mcpServices.length} services your agent can use through one
+          connection, to search the web and look things up. Each one says
+          whether a request stays in confidential computing or leaves it.
+        </p>
+        <span class="go">See the agent tools<span aria-hidden="true"> &rarr;</span></span>
+      </a>
+      <a id="skills" class="card svc-card" href="/skills-hub">
+        <span class="kind">Service 3</span>
+        <h2>Skills Hub for agents</h2>
+        <p>
+          {skills.length} skills that teach an agent how to do a job. Every
+          skill is scanned for security with {scanner.name} and approved by
+          a person before release.
+        </p>
+        <span class="go">See the Skills Hub<span aria-hidden="true"> &rarr;</span></span>
+      </a>
+    </div>
+  </section>
+</ServiceLayout>

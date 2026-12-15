@@ -1,0 +1,24 @@
+name: Suggestion
+description: A constructive, specific improvement to the onboarding or the KubeTEE service.
+title: "SKILL.md <version>: <summary>"
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Suggestions only: say what to change and why. General comments and questions are not tracked here.
+        Issues are public: never paste secrets, keys or wallet details.
+  - type: textarea
+    id: change
+    attributes:
+      label: What to change
+      description: The step, instruction or behaviour, and the wording or behaviour you propose.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What was unclear, slow or error-prone, and what the change would improve.
+    validations:
+      required: true

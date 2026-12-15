@@ -55,6 +55,49 @@ code/content/security review and verification. Do not upload secrets to the
 website or turn the llms.txt guide into an unattended transaction or deployment
 instruction. Publishing to GitHub Pages is a separate approved operation.
 
+## Onboarding skill: a core and its parts
+
+`public/SKILL.md` is the short core an agent downloads first. The rest of the
+procedure is in `public/.well-known/skills/kubetee/parts/*.md` (one file per
+agent, the first onboarding, the Hub sync script). The core names each part
+section with a `[//]: # (part parts/<file>.md <section>)` line; its Step 0
+downloads the parts and checks each SHA-256 against
+`public/.well-known/skills/index.json`. After any edit to the core or a part:
+bump `version` in the core's frontmatter, add a `CHANGELOG.json` entry, run
+`python3 scripts/sync-skill-index.py`, then the tests (they read the core and
+parts assembled by `scripts/skill_parts.py`).
+
+The skill is scanned with [NVIDIA SkillSpector](https://github.com/NVIDIA/SkillSpector)
+on every change (`.github/workflows/skill-scan.yml`), with the gate the Skills
+Hub uses: static analysis only, no active finding, complete analysis, 100 %
+coverage. A change that fails it fails the pull request check. The result
+is published as `public/.well-known/skills/skillspector.json` (scanner
+version, date, every file's SHA-256), and the workflow checks that it matches
+the scan. After the sync script, scan and publish the result (Python 3.13,
+`pip install --require-hashes --no-deps -r requirements-skill-scan.txt`):
+
+```bash
+skillspector scan public/.well-known/skills/kubetee --no-llm \
+  --fail-on-findings --fail-on-incomplete --min-coverage 100 \
+  --baseline .skillspector-baseline.yaml --format json --output scan.json
+python3 scripts/skill-scan-result.py scan.json
+```
+
+The skill itself reads that file: its first block, Step 0 and the update
+script install a file only when `skillspector.json` is a pass for the
+published version and lists the same SHA-256 (fields `version`,
+`result.gate` and `files`; keep them). The order is fixed: edit, bump and
+sync first, then scan, then publish the result. The result holds the hashes
+of the skill files, and no skill file holds a hash of the result, so nothing
+is circular; the workflow fails when the three (skill files, index, result)
+are not in step. They are deployed together.
+
+Fix a finding in the skill. `.skillspector-baseline.yaml` holds the few
+findings accepted after review, each scoped to one rule, file and text, with
+its reason: add a rule only for behaviour the skill states openly, never to
+make the gate pass, and never by weakening the hash check or a step that asks
+the user.
+
 ## Brand assets
 
 `public/brand/` contains the official logos and icons (SVG, PNG, PDF, high-res JPG) plus the brand guidelines PDF. Usage do's and don'ts: `public/brand/README.md`.

@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-10T18:01:12Z",
+ "gateway": "https://staging-llm.kubetee.ai",
+ "path": "/v1/videos",
+ "model": "minimaxai/minimax-h3-tee",
+ "nonce": "692ff9720bd8ee226801bfb36e1a8eb751f18183892d81e94a41228003f43ca2",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}

@@ -1,0 +1,430 @@
+// Content of /services. Every figure here was read from the linked public
+// page on the `checked` date; the pull request that changes a figure lists
+// its source. Do not add per-model limits, prices or internal test results.
+
+export const checked = '13 December 2026';
+
+export interface Result {
+  value: string;
+  label: string;
+  /** Who published the figure, when it is not the model's maker. */
+  by?: string;
+  src: string;
+}
+
+/** The four independent leaderboards used for the like-for-like rows. */
+export const boards = {
+  aa: {
+    name: 'Artificial Analysis Intelligence Index',
+    short: 'Intelligence Index',
+    what: 'one overall score from a set of independent tests; higher is better',
+    src: 'https://artificialanalysis.ai/leaderboards/models',
+  },
+  tb: {
+    name: 'Terminal-Bench 4.1',
+    short: 'Terminal-Bench 4.1',
+    what: 'share of real software tasks completed in a computer terminal',
+    src: 'https://www.tbench.ai/leaderboard',
+  },
+  vals: {
+    name: 'Vals Index',
+    short: 'Vals Index',
+    what: 'share of business tasks (finance, law, coding) done correctly',
+    src: 'https://www.vals.ai/benchmarks/vals_index',
+  },
+  lb: {
+    name: 'LiveBench',
+    short: 'LiveBench',
+    what: 'overall score on questions that are renewed regularly, out of 100',
+    src: 'https://livebench.ai/',
+  },
+} as const;
+
+type BoardKey = keyof typeof boards;
+type Scores = Partial<Record<BoardKey, string>>;
+
+/** Current models of the three vendors, as each leaderboard printed them. */
+const rivals = {
+  sonnet: { name: 'Claude Sonnet 5.5', aa: '55', tb: '63.9%', vals: '69.67%', lb: '76.8' },
+  haiku: { name: 'Claude Haiku 5.5', aa: '37', tb: '40.0%', vals: '57.18%', lb: '68.9' },
+  terra: { name: 'GPT-6.1 Terra', aa: '51', tb: '53.3%', vals: '59.84%', lb: '78.6' },
+  luna: { name: 'GPT-6 Luna', aa: '28', tb: '15.2%', lb: '60.4' },
+  grok: { name: 'Grok 4.7', aa: '35', tb: '38.8%', lb: '67.9' },
+} satisfies Record<string, Scores & { name: string }>;
+
+type Rival = (typeof rivals)[keyof typeof rivals];
+
+export interface Compare {
+  /** This model, then the models it is compared with. */
+  heads: string[];
+  rows: { board: { short: string }; values: (string | undefined)[] }[];
+}
+
+function compare(name: string, ours: Scores, picks: [Rival, Rival, Rival]): Compare {
+  const keys = (Object.keys(boards) as BoardKey[]).filter((k) => ours[k]);
+  return {
+    heads: [name, picks[0].name, picks[1].name, picks[2].name],
+    rows: keys.map((k) => ({
+      board: boards[k],
+      values: [ours[k], ...picks.map((p) => (p as Scores)[k])],
+    })),
+  };
+}
+
+export interface Model {
+  id: string;
+  name: string;
+  maker: string;
+  kind: 'Chat' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
+  /** What kind of model it is, when that needs saying. */
+  about?: string;
+  /** Where the model comes from. */
+  links?: { label: string; href: string }[];
+  goodFor: string;
+  results: Result[];
+  /** Shown under the results, or in their place when there are none. */
+  resultsNote?: string;
+  compare?: Compare;
+  /** Heading of the comparison, when it is not with Anthropic, OpenAI and xAI. */
+  compareHeading?: string;
+  /** Plain sentences on the closest products, with or without a table. */
+  versus: string;
+}
+
+const small: [Rival, Rival, Rival] = [rivals.haiku, rivals.luna, rivals.grok];
+
+export const models: Model[] = [
+  {
+    id: 'moonshotai/kimi-k3.1-pro-tee',
+    name: 'Kimi K3.1 Pro',
+    maker: 'Moonshot AI',
+    kind: 'Chat',
+    goodFor:
+      'the most demanding work: writing and fixing software, long research tasks, financial analysis, and reading images and charts. Our strongest model.',
+    results: [
+      { value: '65.7', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://huggingface.co/moonshotai/Kimi-K3.1-Pro' },
+      { value: '94.2', label: 'GPQA Diamond: graduate-level science questions', src: 'https://huggingface.co/moonshotai/Kimi-K3.1-Pro' },
+      { value: '79.6', label: 'OSWorld V2.1: operating a computer like a person would', src: 'https://huggingface.co/moonshotai/Kimi-K3.1-Pro' },
+      { value: '84.1', label: 'MMMU-Pro: understanding images and charts', src: 'https://huggingface.co/moonshotai/Kimi-K3.1-Pro' },
+    ],
+    compare: compare(
+      'Kimi K3.1 Pro',
+      { aa: '47', tb: '59.7%', vals: '61.15%', lb: '68.7' },
+      [rivals.sonnet, rivals.terra, rivals.grok],
+    ),
+    versus:
+      'Close to the mid-range models of Anthropic and OpenAI, a little below them on most of these boards, and above Grok 4.7 on every board that lists both. The top models, Claude Fable 5.2 and GPT-6.3 Astra, score higher: 65 and 64 on the Intelligence Index.',
+  },
+  {
+    id: 'moonshotai/kimi-k3-tee',
+    name: 'Kimi K3',
+    maker: 'Moonshot AI',
+    kind: 'Chat',
+    goodFor:
+      'long coding sessions, knowledge work and reasoning, with images as input. The earlier model in the Kimi K3 family; Kimi K3.1 Pro is its successor.',
+    results: [
+      { value: '93.5', label: 'GPQA Diamond: graduate-level science questions', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
+      { value: '88.3', label: 'Terminal-Bench 2.1: software tasks done in a computer terminal', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
+      { value: '84.8', label: 'OSWorld-Verified: operating a computer like a person would', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
+      { value: '81.6', label: 'MMMU-Pro: understanding images and charts', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
+    ],
+    compare: compare('Kimi K3', { tb: '23.0%', vals: '51.15%', lb: '65.0' }, small),
+    versus:
+      'Between GPT-6 Luna and Claude Haiku 5.5 on these boards. Artificial Analysis has not published an Intelligence Index score for it at its top setting, so that row is left out and the closest models were chosen from the other boards.',
+  },
+  {
+    id: 'z-ai/glm-5.3-tee',
+    name: 'GLM-5.3',
+    maker: 'Z.ai',
+    kind: 'Chat',
+    goodFor:
+      'complex software work and long tasks that take many steps. It works with text only.',
+    results: [
+      { value: '88.2', label: 'Terminal Bench 2.1: software tasks done in a computer terminal', src: 'https://z.ai/blog/glm-5.3' },
+      { value: '66.9', label: 'DeepSWE v1.1: fixing real software problems', src: 'https://z.ai/blog/glm-5.3' },
+      { value: '84.5', label: 'CyberGym: finding security flaws in software', src: 'https://z.ai/blog/glm-5.3' },
+      { value: '62.5', label: "Humanity's Last Exam, with tools: very hard expert questions", src: 'https://z.ai/blog/glm-5.3' },
+    ],
+    compare: compare('GLM-5.3', { aa: '32', tb: '41.2%' }, small),
+    versus:
+      'Level with the small, fast models of Anthropic and OpenAI and with Grok 4.7. The Vals Index and LiveBench do not list it.',
+  },
+  {
+    id: 'z-ai/glm-5.3-flash-tee',
+    name: 'GLM-5.3-Flash',
+    maker: 'Z.ai',
+    kind: 'Chat',
+    goodFor:
+      'everyday coding and agent work at a lower cost, with images as input. A lighter, faster companion to GLM-5.3.',
+    results: [
+      { value: '84.3', label: 'Terminal Bench 2.1: software tasks done in a computer terminal', src: 'https://z.ai/blog/glm-5.3-flash' },
+      { value: '63.4', label: 'DeepSWE v1.1: fixing real software problems', src: 'https://z.ai/blog/glm-5.3-flash' },
+      { value: '78.4', label: 'Toolathlon Verified: using many tools to finish a task', src: 'https://z.ai/blog/glm-5.3-flash' },
+      { value: '59.1', label: 'OSWorld 2.0: operating a computer like a person would', src: 'https://z.ai/blog/glm-5.3-flash' },
+    ],
+    compare: compare('GLM-5.3-Flash', { aa: '28', tb: '37.0%', vals: '49.57%', lb: '60.7' }, small),
+    versus: 'Level with GPT-6 Luna, and a little below Claude Haiku 5.5 and Grok 4.7.',
+  },
+  {
+    id: 'deepseek/deepseek-v4.1-flash-1214-tee',
+    name: 'DeepSeek V4.1 Flash 1214',
+    maker: 'DeepSeek',
+    kind: 'Chat',
+    goodFor:
+      'reasoning, coding and agent tasks at a low cost, with images as input. A good default for high-volume work.',
+    results: [
+      { value: '61.1', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+      { value: '83.3', label: 'OSWorld V2.1, offline subset of 82 tasks: operating a computer like a person would', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+      { value: '65.7', label: 'THU-ResearchMath: 65 research-level mathematics problems, a private benchmark from Tsinghua University', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
+    ],
+    resultsNote: 'DeepSeek ran the coding-agent tests with the Claude Code harness.',
+    compare: compare('DeepSeek V4.1 Flash 1214', { lb: '72.6' }, [rivals.haiku, rivals.terra, rivals.grok]),
+    versus:
+      'Ahead of Claude Haiku 5.5 and Grok 4.7 on LiveBench, and below GPT-6.1 Terra. The Intelligence Index, Terminal-Bench 4.1 and the Vals Index list only the earlier 1017 release, so those rows are left out and the closest models were chosen from LiveBench.',
+  },
+  {
+    id: 'amazon/ergo-1.0-tee',
+    name: 'Amazon Ergo 1.0',
+    maker: 'Amazon',
+    kind: 'Chat',
+    goodFor:
+      'software engineering by AI agents and long professional tasks. It works with text only.',
+    results: [
+      { value: '74.2', label: 'DeepSWE: fixing real software problems', src: 'https://www.aboutamazon.com/amazon-ergo' },
+      { value: '46.2', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://www.aboutamazon.com/amazon-ergo' },
+      { value: '86.2', label: 'GDPval-AA 1.0: everyday professional work', src: 'https://www.aboutamazon.com/amazon-ergo' },
+    ],
+    compare: compare('Amazon Ergo 1.0', { aa: '38', tb: '33.9%', vals: '56.59%', lb: '63.1' }, small),
+    versus:
+      'Level with Claude Haiku 5.5 and Grok 4.7 on the Intelligence Index, a little below them on the other boards, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
+  },
+  {
+    id: 'qwen/qwen4-35b-a3b-tee',
+    name: 'Qwen4 35B',
+    maker: 'Alibaba',
+    kind: 'Chat',
+    goodFor:
+      'agent tasks and office work at a very low cost. It reads text, images and video.',
+    results: [
+      { value: '76%', label: 'MMMU-Pro: understanding images and charts', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/qwen4-35b-a3b' },
+      { value: '21.2%', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/qwen4-35b-a3b' },
+    ],
+    resultsNote:
+      'Alibaba publishes its own results for this model only as a picture, so we quote independent measurements instead.',
+    compare: compare('Qwen4 35B', { aa: '25', lb: '61.1' }, small),
+    versus:
+      'Close to GPT-6 Luna, and below Claude Haiku 5.5 and Grok 4.7. Terminal-Bench and the Vals Index do not list it.',
+  },
+  {
+    id: 'thinkingmachines/inkling-2-mini-tee',
+    name: 'Inkling 2 Mini',
+    maker: 'Thinking Machines Lab',
+    kind: 'Chat',
+    goodFor:
+      'coding help and agents that use tools, at the lowest cost on our list. It reads text and images.',
+    results: [
+      { value: '79.2%', label: 'SWE-bench Verified, bash only: fixing real software problems', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
+      { value: '71.6%', label: 'Terminal-Bench 2.1: software tasks done in a computer terminal', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
+      { value: '86.6%', label: 'GPQA Diamond: graduate-level science questions', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
+      { value: '74.9%', label: 'MMMU Pro: understanding images and charts', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
+    ],
+    compare: compare('Inkling 2 Mini', { aa: '20', vals: '44.10%', lb: '54.9' }, small),
+    versus:
+      'A small model: below the small models of Anthropic, OpenAI and xAI on these boards. Terminal-Bench 4.1 does not list it.',
+  },
+  {
+    id: 'google/gemma-4-31b-turbo-tee',
+    name: 'Gemma 4 31B',
+    maker: 'Google',
+    kind: 'Chat',
+    goodFor:
+      'general questions, summaries and simple agent tasks, with images as input. A compact open model from Google, served in a faster "turbo" setup.',
+    results: [
+      { value: '85.2%', label: 'MMLU Pro: broad general knowledge', src: 'https://gemma.ai/models/gemma-4/model-card/' },
+      { value: '84.3%', label: 'GPQA Diamond: graduate-level science questions', src: 'https://gemma.ai/models/gemma-4/model-card/' },
+      { value: '89.2%', label: 'AIME 2026, no tools: competition mathematics', src: 'https://gemma.ai/models/gemma-4/model-card/' },
+      { value: '76.9%', label: 'MMMU Pro: understanding images and charts', src: 'https://gemma.ai/models/gemma-4/model-card/' },
+    ],
+    resultsNote:
+      "These are Google's results for Gemma 4 31B. No separate results are published for the faster setup we serve.",
+    compare: compare('Gemma 4 31B', { aa: '4', lb: '32.4' }, small),
+    versus:
+      'An older, compact model: well below the current small models of Anthropic, OpenAI and xAI on these boards. Choose it for simple tasks at a low cost.',
+  },
+  {
+    id: 'minimaxai/minimax-h3-tee',
+    name: 'MiniMax H3',
+    maker: 'MiniMax',
+    kind: 'Video',
+    goodFor:
+      'short video clips with sound, made from a written description or from your own reference images. Marketing drafts, product visuals, training material.',
+    results: [
+      { value: '#3 of 51', label: 'LMArena image-to-video: people compare clips without knowing the model. Score 1,495, named best open model', by: 'LMArena, 1 December 2026', src: 'https://arena.ai/leaderboard/video/image-to-video' },
+      { value: '#11 of 51', label: 'LMArena text-to-video. Score 1,456', by: 'LMArena, 1 December 2026', src: 'https://arena.ai/leaderboard/video/text-to-video' },
+    ],
+    resultsNote: 'MiniMax publishes no benchmark figures of its own for H3.',
+    versus:
+      'On the same LMArena boards, xAI Grok Imagine Video 1.5 is #5 for text-to-video (1,487) and #11 for image-to-video (1,453). OpenAI Sora 2 Pro is #14 for text-to-video (1,368); OpenAI closed its Sora service to developers in September 2026. Anthropic has no video model.',
+  },
+  {
+    id: 'minimaxai/minimax-h3-image-tee',
+    name: 'MiniMax H3 Image',
+    maker: 'MiniMax',
+    kind: 'Image',
+    goodFor:
+      'creating and editing images from a written description or from reference images. Marketing visuals, product pictures, illustrations.',
+    results: [
+      { value: '#25 of 89', label: 'LMArena text-to-image: people compare pictures without knowing the model', by: 'LMArena, 8 December 2026', src: 'https://arena.ai/leaderboard/image/text-to-image' },
+    ],
+    resultsNote: 'MiniMax publishes no benchmark figures of its own for H3 Image.',
+    versus:
+      'On the same LMArena board, OpenAI GPT-Image-2.5 Sunburst is #1 and xAI Grok Imagine Image 2.0 is #9, both ahead of H3 Image. Anthropic has no image-generation model.',
+  },
+  {
+    id: 'decisionmodels/reax-1.4-tee',
+    name: 'REAX 1.4',
+    maker: 'Decision Models',
+    kind: 'Decisions',
+    about:
+      'A decision model, not a chat model. You give it a text and a closed question, and it returns a probability for each possible answer instead of writing a reply. It comes from REAX, an open network on Bittensor subnet 92 where participants compete to train decision models.',
+    links: [
+      { label: 'REAX, Bittensor subnet 92', href: 'https://reax.co/' },
+      { label: 'Model card', href: 'https://huggingface.co/decisionmodels/REAX-1.4' },
+    ],
+    goodFor:
+      'many small, well-defined decisions about a text, each with a confidence figure: sending a request to the right team, approving or escalating a case, sorting documents into classes, scoring a text against a rule. It gives a decision, not a written reply.',
+    results: [
+      { value: '74.78', label: 'Decision Index 0.4.1, Full score: first of 383 entries, marked by the board as a tie. This score comes from tests the board keeps private', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
+      { value: '75.63', label: 'Decision Index 0.4.1, public tests (37 benchmarks): sixth of 383 entries', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
+    ],
+    resultsNote:
+      'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31.',
+    compareHeading: 'Next to decision models with no published weights, on the same board',
+    compare: {
+      heads: ['REAX 1.4', 'Jev 1.14', 'Perplexity Decider v1.3', 'Nace.AI Drex Max v1'],
+      rows: [
+        { board: { short: 'Decision Index, Full score' }, values: ['74.78', '60.24', '67.67', '66.60'] },
+        { board: { short: 'Decision Index, public tests' }, values: ['75.63', '60.70', '69.72', '67.52'] },
+      ],
+    },
+    versus:
+      "Jev 1.14 is TypeSafe's commercial decision model, the one the board was built around. Its weights are not published, and the board scored it through TypeSafe's API. Perplexity Decider v1.3 and Nace.AI Drex Max v1 have no published weights either; the board marks both \"Open weights coming soon\". There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.",
+  },
+  {
+    id: 'sentence-transformers/all-minilm-l6-v2-tee',
+    name: 'all-MiniLM-L6-v2',
+    maker: 'Sentence Transformers',
+    kind: 'Embeddings',
+    goodFor:
+      'search inside your own documents. It turns a sentence into numbers so that a computer can find texts with a similar meaning. Small and fast.',
+    results: [],
+    resultsNote: 'No public benchmark yet: we could not read a current public leaderboard figure for this model.',
+    versus:
+      'OpenAI sells its own embedding models (text-embedding-3). Anthropic does not offer one, and xAI lists none. We found no like-for-like public figure to compare.',
+  },
+];
+
+export const rivalNote =
+  'For each chat model we show the current model from Anthropic, OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to it. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
+
+export const mcpServices = [
+  {
+    name: 'Firecrawl',
+    by: 'run by KubeTEE',
+    tools: 5,
+    does: 'Searches the web and reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
+    useFor: 'market and competitor research, reading supplier or regulator pages, keeping an internal knowledge base up to date.',
+    inside: true,
+    confidentiality:
+      'We run Firecrawl ourselves, inside our confidential computing environment. To do its job it contacts the public websites and search engines you ask about, so they see the address or the search words, as they would from any browser.',
+    link: 'https://www.firecrawl.dev/',
+  },
+  {
+    name: 'Desearch',
+    by: 'outside service (Bittensor subnet 22)',
+    tools: 15,
+    does: 'Reads public posts, profiles and comments on X, Reddit, YouTube, TikTok, Instagram, Facebook and Threads.',
+    useFor: 'following what is said about your brand, your market or a public topic on social media.',
+    inside: false,
+    confidentiality:
+      'Desearch is an outside service. Your search is sent to it and is not a confidential path. Use it for public topics only, and keep confidential content out of the search.',
+    link: 'https://desearch.ai/',
+  },
+  {
+    name: 'Taostats',
+    by: 'outside service',
+    tools: 15,
+    does: 'Gives live figures from the Bittensor network: subnets, validators, wallets, staking and prices.',
+    useFor: 'reports and checks for teams that hold, stake or build on Bittensor.',
+    inside: false,
+    confidentiality:
+      'Taostats is an outside service. The question your agent asks, for example a wallet address or a subnet number, is sent to it.',
+    link: 'https://taostats.io/',
+  },
+  {
+    name: 'DeepWiki',
+    by: 'outside service',
+    tools: 3,
+    does: 'Explains public software projects on GitHub: it reads their documentation and answers questions about how they work.',
+    useFor: 'helping engineering teams evaluate or adopt open-source software faster.',
+    inside: false,
+    confidentiality:
+      'DeepWiki is an outside service that covers public projects only. The project name and the question are sent to it.',
+    link: 'https://deepwiki.com/',
+  },
+  {
+    name: 'Hugging Face',
+    by: 'outside service',
+    tools: 3,
+    does: 'Searches the Hugging Face Hub, the largest public library of AI models, datasets and demo apps, and reads their details.',
+    useFor: 'finding and comparing public AI models and datasets for a project.',
+    inside: false,
+    confidentiality:
+      'Hugging Face is an outside service. The search words are sent to it. Only public information is read.',
+    link: 'https://huggingface.co/',
+  },
+];
+
+export const scanner = {
+  name: 'NVIDIA SkillSpector',
+  link: 'https://github.com/NVIDIA/SkillSpector',
+  what: "NVIDIA's open-source security scanner for AI agent skills. It looks for hidden instructions, attempts to send data out, unsafe software parts and other known attack patterns.",
+};
+
+export const skills = [
+  {
+    name: 'kubetee-gateway-quickstart',
+    title: 'Quick start',
+    does: 'Checks that your agent can reach KubeTEE and runs one harmless test request.',
+  },
+  {
+    name: 'kubetee-model-discovery',
+    title: 'Model discovery',
+    does: 'Finds the models available to your key and helps pick the right one for a task.',
+  },
+  {
+    name: 'kubetee-request-troubleshooting',
+    title: 'Troubleshooting',
+    does: 'Works out why a request failed, without retrying blindly and without exposing your key.',
+  },
+  {
+    name: 'kubetee-attestation-verification',
+    title: 'Confidential computing check',
+    does: 'Audits the public evidence that the KubeTEE service runs in confidential computing, so you do not have to take our word for it.',
+  },
+  {
+    name: 'kubetee-decisions',
+    title: 'Decisions',
+    does: 'Asks yes or no, multiple-choice and scoring questions about a text, for checks and routing.',
+  },
+  {
+    name: 'kubetee-image-generation',
+    title: 'Image generation',
+    does: 'Creates or edits images and saves the files.',
+  },
+  {
+    name: 'kubetee-video-generation',
+    title: 'Video generation',
+    does: 'Creates video from a description or from reference images, and asks you to approve the cost first.',
+  },
+];

@@ -72,7 +72,11 @@
   },
   "role": "nim-terminator",
   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
-  "status": "active",
+  "status": "retired",
   "subject": "sglang-strict-mtls-backend",
-  "tee": "tdx"
+  "tee": "tdx",
+  "retired": {
+    "on": "2026-12-10",
+    "reason": "MiMo V2.6 Pro was retired on 2026-12-10; no backend runs it."
+  }
 }

@@ -382,18 +382,6 @@ def write_test_corim(out_dir, corim, signature=None, *, registry=None):
     )
 
 
-def write_pinned_test_corim(out_dir):
-    corim = (WELL_KNOWN / "tee-reference-values.cbor").read_bytes()
-    signature = (WELL_KNOWN / "tee-reference-values.cbor.sig").read_bytes()
-    publisher.write_corim_publication(
-        out_dir,
-        corim,
-        signature,
-        registry=valid_registry(),
-    )
-    return corim, signature
-
-
 def replace_test_signature(out_dir, signature):
     """Keep every non-cryptographic projection consistent with a bad signature."""
     corim = (out_dir / "tee-reference-values.cbor").read_bytes()
@@ -435,13 +423,24 @@ def test_corim_writer_replaces_stale_sidecars_and_binds_verified_registry(tmp_pa
     (tmp_path / "tee-reference-values.cbor.sha256").write_text(
         hashlib.sha256(old_corim).hexdigest() + "  tee-reference-values.cbor\n"
     )
-    human = json.loads((WELL_KNOWN / "tee-reference-values.json").read_text())
-    human["corim"]["sha256"] = hashlib.sha256(old_corim).hexdigest()
-    human["corim"]["bytes"] = len(old_corim)
-    human["corim"]["signature"]["sig"] = base64.b64encode(old_signature).decode()
-    human["publication"] = {
-        "registry_version": 1,
-        "registry_transition_hash": "00" * 32,
+    human = {
+        "schema": "kubetee.tee-reference-values/1",
+        "version": 1,
+        "status": "active",
+        "key_id": publisher.KEY_ID,
+        "corim": {
+            "sha256": hashlib.sha256(old_corim).hexdigest(),
+            "bytes": len(old_corim),
+            "signature": {
+                "alg": "ed25519",
+                "key_id": publisher.KEY_ID,
+                "sig": base64.b64encode(old_signature).decode(),
+            },
+        },
+        "publication": {
+            "registry_version": 1,
+            "registry_transition_hash": "00" * 32,
+        },
     }
     (tmp_path / "tee-reference-values.json").write_text(json.dumps(human) + "\n")
     registry = valid_registry()
@@ -546,13 +545,21 @@ def test_corim_reader_rejects_pointer_generation_mismatch_and_stale_sidecar(tmp_
 
 @pytest.mark.parametrize("tamper", ("garbage", "bit-flip"))
 def test_corim_reader_rejects_garbage_or_tampered_detached_signature(tmp_path, tamper):
-    _corim, signature = write_pinned_test_corim(tmp_path)
+    corim = b"tamper-test-generation"
+    signature = TEST_CORIM_PRIVATE_KEY.sign(corim)
+    write_test_corim(tmp_path, corim, signature)
     if tamper == "garbage":
         bad_signature = bytes([0xA5]) * 64
     else:
         bad_signature = bytes([signature[0] ^ 1]) + signature[1:]
     replace_test_signature(tmp_path, bad_signature)
 
+    with pytest.raises(SystemExit, match="Ed25519|signature"):
+        publisher.read_corim_publication(
+            tmp_path,
+            verification_key=TEST_CORIM_PUBLIC_KEY,
+        )
+    # The pinned production key must reject it too.
     with pytest.raises(SystemExit, match="Ed25519|signature"):
         publisher.read_corim_publication(tmp_path)
 

@@ -112,7 +112,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout publisher (kubetee-website)
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: KubeTEE-AI/kubetee-website
           ref: main
@@ -223,6 +223,9 @@ jobs:
           cd "${GITHUB_WORKSPACE}"
           git config user.name  "kubetee-attestation-bot"
           git config user.email "attestation@kubetee.ai"
+          # Only a TDX run writes tee-reference-values*; nullglob keeps an
+          # SNP run (no such file) from passing git an unmatched pathspec.
+          shopt -s nullglob
           git add public/.well-known/tee-measurements* public/.well-known/tee-reference-values*
           if git diff --cached --quiet; then
             echo "no measurement change"; exit 0

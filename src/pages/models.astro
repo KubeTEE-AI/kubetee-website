@@ -1,0 +1,191 @@
+---
+import ServiceLayout from '../layouts/ServiceLayout.astro';
+import { checked, models, boards, rivalNote } from '../data/services';
+import { prices, usd, saving, ourSource } from '../data/prices';
+
+const title = 'AI models in confidential computing (TEE) — KubeTEE';
+const description =
+  'The open AI models KubeTEE serves from confidential computing (TEE): what each is good for, its published results, and the closest models from Anthropic, OpenAI and xAI.';
+
+const kinds = [...new Set(models.map((m) => m.kind))];
+---
+
+<ServiceLayout title={title} description={description} path="/models" current="models">
+  <Fragment slot="heading">AI <span class="accent">models</span></Fragment>
+  <Fragment slot="intro">
+    Open models from leading AI labs, served through one address that works
+    with the tools your teams already use for OpenAI and Anthropic models.
+    Every model on this list runs in confidential computing (TEE); that is
+    what the <code>-tee</code> at the end of each model name stands for.
+  </Fragment>
+
+  <section id="models">
+    <div class="container">
+        <ul class="kind-list" aria-label="Kinds of model">
+          {
+            kinds.map((k) => (
+              <li>
+                <strong>{models.filter((m) => m.kind === k).length}</strong> {k}
+              </li>
+            ))
+          }
+        </ul>
+
+        <h3 class="sub">How we compare them</h3>
+        <p class="body-text">
+          Each model below shows two things. First, the results its maker
+          publishes. Second, how it scores next to the closest current models
+          from Anthropic, OpenAI and xAI on the same independent public
+          leaderboards, so the figures are like for like. {rivalNote}
+        </p>
+        <ul class="notes">
+          {
+            Object.values(boards).map((b) => (
+              <li>
+                <strong>{b.name}:</strong> {b.what}.{' '}
+                <a href={b.src} rel="noopener" target="_blank">Leaderboard</a>
+              </li>
+            ))
+          }
+          <li>
+            All figures were read on {checked}. They change as labs release
+            new models, and tests run by a maker are not directly comparable
+            with tests run by someone else.
+          </li>
+        </ul>
+
+        <h3 class="sub">The models, one by one</h3>
+        <div class="model-list">
+          {
+            models.map((m) => (
+              <article class="card model">
+                <div class="model-main">
+                  <header class="card-head">
+                    <span class="kind">{m.kind}</span>
+                    <h4>{m.name}</h4>
+                    <p class="maker">by {m.maker}</p>
+                  </header>
+                  {m.about && <p class="about">{m.about}</p>}
+                  <p class="good"><strong>Good for:</strong> {m.goodFor}</p>
+                  {m.links && (
+                    <p class="origin">
+                      {m.links.map((l, i) => (
+                        <>
+                          {i > 0 && ' · '}
+                          <a href={l.href} rel="noopener" target="_blank">{l.label}</a>
+                        </>
+                      ))}
+                    </p>
+                  )}
+                  <h5>Published results</h5>
+                  {m.results.length > 0 && (
+                    <ul class="results">
+                      {m.results.map((r) => (
+                        <li>
+                          <span class="r-value">{r.value}</span>
+                          <span class="r-label">
+                            {r.label}{r.by && <em> ({r.by})</em>}.{' '}
+                            <a href={r.src} rel="noopener" target="_blank">Source</a>
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {m.resultsNote && <p class="none">{m.resultsNote}</p>}
+                </div>
+                <div class="model-vs">
+                  <h5>{m.compareHeading ?? 'Closest from Anthropic, OpenAI and xAI'}</h5>
+                  {m.compare && (
+                    <div class="table-wrap" role="region" aria-label={`${m.name} compared`} tabindex="0">
+                      <table>
+                        <thead>
+                          <tr>
+                            <th scope="col">Leaderboard</th>
+                            {m.compare.heads.map((h, i) => (
+                              <th scope="col" class={i === 0 ? 'ours' : ''}>{h}</th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {m.compare.rows.map((r) => (
+                            <tr>
+                              <th scope="row">{r.board.short}</th>
+                              {r.values.map((v, i) => (
+                                <td class={i === 0 ? 'num ours' : 'num'}>
+                                  {v ?? <span aria-label="not listed">–</span>}
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                  <p class="vs">{m.versus}</p>
+                </div>
+                <p class="model-id">Name to use: <code>{m.id}</code></p>
+              </article>
+            ))
+          }
+        </div>
+        <h3 class="sub" id="prices">Prices, next to each maker's own price</h3>
+        <p class="body-text">
+          Our prices are the
+          <a href={ourSource} rel="noopener" target="_blank">public KubeTEE price list</a>.
+          A maker's price is that maker's own public price for its own
+          service, read on {checked}; each figure links to its source. "Lower
+          by" is worked out from the two prices shown and rounded down.
+          Prices are in US dollars.
+        </p>
+        <div class="table-wrap" role="region" aria-label="Price list" tabindex="0">
+          <table class="prices">
+            <thead>
+              <tr>
+                <th scope="col">Model</th>
+                <th scope="col">Our price</th>
+                <th scope="col">Maker's price</th>
+                <th scope="col">Lower by</th>
+              </tr>
+            </thead>
+            <tbody>
+              {
+                prices.map((p) => (
+                  <tr>
+                    <th scope="row">
+                      {p.name}
+                      <span class="cell-note">{p.unit}</span>
+                    </th>
+                    <td class="num">{p.ours.map(usd).join(' / ')}</td>
+                    <td>
+                      {p.theirs ? (
+                        <a href={p.src} rel="noopener" target="_blank">
+                          {p.theirs.map(usd).join(' / ')}
+                        </a>
+                      ) : (
+                        'No public reference'
+                      )}
+                      {p.note && <span class="cell-note">{p.note}</span>}
+                    </td>
+                    <td class="num">
+                      {p.theirs
+                        ? p.theirs.every((t, i) => saving(p.ours[i], t) === 0)
+                          ? 'same price'
+                          : p.theirs.map((t, i) => `${saving(p.ours[i], t)}%`).join(' / ')
+                        : '–'}
+                    </td>
+                  </tr>
+                ))
+              }
+            </tbody>
+          </table>
+        </div>
+
+        <p class="body-text after">
+          The current list, read live:
+          <a href="https://llm.kubetee.ai/ui/model_hub_table" rel="noopener" target="_blank">
+            KubeTEE model list
+          </a>.
+        </p>
+    </div>
+  </section>
+</ServiceLayout>

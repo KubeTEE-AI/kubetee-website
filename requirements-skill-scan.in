@@ -1,0 +1,8 @@
+# NVIDIA SkillSpector, the scanner of the onboarding skill gate
+# (.github/workflows/skill-scan.yml). Pinned to the newest stable release on
+# PyPI (checked 2026-12-14). A new scanner release is a reviewed change: bump
+# it here, regenerate the locked file, run the gate and read what changed.
+# Python 3.13: the scanner's native dependencies publish no wheels for 3.15 yet.
+#   uv pip compile requirements-skill-scan.in --generate-hashes --python-version 3.13 \
+#     --python-platform x86_64-unknown-linux-gnu -o requirements-skill-scan.txt
+skillspector==2.13.8

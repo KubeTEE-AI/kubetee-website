@@ -1,0 +1,73 @@
+---
+import ServiceLayout from '../layouts/ServiceLayout.astro';
+import { mcpServices } from '../data/services';
+
+const title = 'Tools for AI agents (MCP) — KubeTEE';
+const description =
+  'The tools KubeTEE gives your AI agents through one connection: what each one does, and whether a request stays in confidential computing (TEE) or leaves it.';
+---
+
+<ServiceLayout title={title} description={description} path="/agent-tools" current="tools">
+  <Fragment slot="heading">Tools for <span class="accent">AI agents</span> (MCP)</Fragment>
+  <Fragment slot="intro">
+    An AI agent is useful when it can look things up and act, not only write.
+    MCP (Model Context Protocol) is the common standard that lets an agent
+    use outside tools. KubeTEE gives your agent one connection, with the same
+    key as the models, to five services.
+  </Fragment>
+
+  <section class="explain">
+    <div class="container explain-grid">
+      <div>
+        <h2>What "confidential" means here</h2>
+        <p>
+          Confidential computing keeps your data protected while it is being
+          processed, not only when it is stored or sent. The work runs inside
+          a Trusted Execution Environment (TEE): a sealed area of the
+          processor that the operator of the machine cannot look into.
+        </p>
+      </div>
+      <div>
+        <h2>How to read this page</h2>
+        <p>
+          Every service says plainly where your request goes. Some run in
+          confidential computing. Some are outside services, and a request
+          to them leaves the confidential environment. We mark each one.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <section id="tools">
+    <div class="container">
+        <div class="tool-grid">
+          {
+            mcpServices.map((s) => (
+              <article class="card tool">
+                <header class="card-head">
+                  <h4>{s.name}</h4>
+                  <p class="maker">{s.tools} tools · {s.by}</p>
+                </header>
+                <p>{s.does}</p>
+                <p class="good"><strong>Use it to:</strong> {s.useFor}</p>
+                <div class={`conf ${s.inside ? 'in' : 'out'}`}>
+                  <strong>{s.inside ? 'Runs in confidential computing (TEE)' : 'Leaves the confidential environment'}</strong>
+                  <p>{s.confidentiality}</p>
+                </div>
+                <a href={s.link} class="more" rel="noopener" target="_blank">
+                  About {s.name}<span aria-hidden="true"> &rarr;</span>
+                </a>
+              </article>
+            ))
+          }
+        </div>
+        <p class="body-text after">
+          A simple rule for your teams: the model reads your confidential
+          content in confidential computing, but a tool sends its question to
+          the service behind it. Keep confidential content out of tool
+          searches unless the tool is marked as running in confidential
+          computing.
+        </p>
+    </div>
+  </section>
+</ServiceLayout>

@@ -7,19 +7,24 @@
 
 ## Start here
 
-- [Onboarding skill](https://kubetee.ai/SKILL.md): the step-by-step procedure
-  for an AI agent. It checks the tools and the on-chain service, creates or
-  assigns a dedicated wallet, deposits gamma with the user's approval of each
-  amount, creates an `sk-` key per agent, and configures Hermes Agent, Claude
-  Code, Codex, OpenCode or Kimi Code (provider, MCP tools and KubeTEE skills)
-  or any OpenAI- or Anthropic-compatible agent. Each agent is either updated
-  in place or set up as a separate confidential KubeTEE agent
-  (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`,
-  `kimi-kubetee`). It also manages keys and credit.
+- [Onboarding skill](https://kubetee.ai/SKILL.md): the procedure an AI agent
+  follows to set a user up, for beginners and experts. It asks a few
+  questions as selectable cards and runs every command itself after the
+  user's yes. What it does, in order:
+  1. Asks whether the user is new to Bittensor. A new user gets wallet, TAO, alpha and gamma explained in plain words, and how to buy TAO (or use SN90 alpha they already hold).
+  2. Creates a dedicated wallet, or uses one the user names.
+  3. Buys prepaid credit (gamma, 1 gamma = 1 USD) at `llm.kubetee.ai` after one confirmation of the exact purchase, then creates an `sk-` API key per agent and sets the chosen model.
+  4. Installs the one KubeTEE MCP server, named `kubetee` (`https://llm.kubetee.ai/mcp`); it gives the agent its KubeTEE tools (in `codex exec` they are listed but a call is refused, because approval cannot be asked there: use the interactive `codex-kubetee`).
+  5. Installs the skills of the public Skills Hub (`https://llm.kubetee.ai/public/skill_hub`): how to use each KubeTEE service (chat, embeddings, image, video, decisions, attestation) as the Hub lists them. The live catalog of models, skills, the services behind the MCP tools and what each costs is `https://llm.kubetee.ai/gamma/pricing.json`.
+  6. Checks privacy: the KubeTEE agent gets the Confidential profile (KubeTEE provider, `-tee` models and KubeTEE tools only); for the user's own profiles and agents it warns what can still send content elsewhere.
+  7. Offers to set up, or install and set up, Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code, each as a separate KubeTEE agent (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`).
+  8. Always ends by verifying KubeTEE's attestation evidence with the independent verifier, and reports the verdict.
 
-To onboard, tell your agent: "Download https://kubetee.ai/SKILL.md and follow it."
+To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow the instructions."
+Agents: before each command, tell the user in one sentence what it does
+(the first ones only download and check the skill; nothing is installed yet).
 Agents: download the file and read it from disk, never a summary of the page
-(it is long and its blocks must run exactly as written):
+(a short core; its Step 0 downloads and checks the part files it names):
 `curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md`, then check its
 SHA-256 against `sha256` in the skill index below.
 Hermes Agent can also install it as a skill:
@@ -30,15 +35,14 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The skill (version 1.4.1, 2026-12-09) sets up Hermes Agent, Claude Code,
-Codex, OpenCode and Kimi Code. For each agent the user picks one of two
-setups: update the default agent (relaxed), or install a separate
-confidential KubeTEE agent (strict). Each installed agent records its version
-and applies later changes from the changelog above.
+The current version is in the skill index above. Each installed agent
+records its version and applies later changes from the changelog; a daily job
+keeps the installed copies current.
 
 ## Endpoints
 
 - OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
+- Images: https://llm.kubetee.ai/v1/images/generations; video: https://llm.kubetee.ai/v1/videos; decisions: https://llm.kubetee.ai/v1/decisions and /v1/systemone (models and prices: https://llm.kubetee.ai/gamma/pricing.json)
 - Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed chat model)
 - MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; MCP `tools/list` shows the current tools)
 - Skills Hub: https://llm.kubetee.ai/public/skill_hub (public catalog, no key; Agent Skills for customers with a download URL and SHA-256 each; each download needs a KubeTEE key or a btauth/1 signature, and the onboarding skill sends the agent's `sk-` key with each download)
@@ -67,15 +71,16 @@ skill are documentation, not a trust root.
 ## Rules for agents
 
 - Ask the user how much credit they want, in US dollars, then mint and spend
-  only with their explicit approval of each amount.
+  only after one explicit yes for that exact purchase.
 - Never print or store a seed phrase, private key or `sk-` value in chat,
   logs, prompts or committed files.
 - Ask the user to choose model ids from the live service catalog; setup has no
-  built-in model default. Strict setups list every `-tee` chat id and relaxed
-  setups every chat id. Pre-rename ids have no alias.
+  built-in model default. KubeTEE agents (Confidential profile) take only `-tee` chat ids;
+  agents the user already uses (Default) may take every chat id. Pre-rename ids have no alias.
 - Reach models only through the gateway above.
-- Report onboarding problems or improvements, with the user's approval and
-  no secrets, at https://github.com/KubeTEE-AI/kubetee-website/issues.
+- Report technical issues (onboarding or the service) and constructive
+  suggestions, with the user's approval and no secrets, at
+  https://github.com/KubeTEE-AI/kubetee-website/issues.
 
 ## Optional
 

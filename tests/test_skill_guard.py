@@ -131,7 +131,9 @@ INVISIBLE = "\u200b\u200c\u200d\u2060\u2062\u2063\u2064\ufeff\u202a\u202b\u202c\
 
 
 def _text():
-    return SKILL_MD.read_text(encoding="utf-8")
+    """The core and every part file as published (the part files' own headers included)."""
+    parts = sorted((SKILL_MD.parent / ".well-known" / "skills" / "kubetee" / "parts").glob("*.md"))
+    return "\n".join([SKILL_MD.read_text(encoding="utf-8")] + [p.read_text(encoding="utf-8") for p in parts])
 
 
 def _line(text, pos):

@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://kubetee.ai/.well-known/tee-gateway-configs.schema.json",
+  "title": "KubeTEE gateway attested configuration index, schema 1",
+  "description": "Signed, append-only index of the published InitData and config.yaml of each signed gateway release entry. SNP report HOST_DATA = sha384(initdata.toml)[:32]; the agent policy in initdata.toml pins the litellm container env KUBETEE_CONFIG_SHA256 = sha256(config.yaml). Signed with the tee-measurements key over RFC 8785 without the signature member.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "version", "subject", "chain", "key_id", "key_url", "configs", "signature"],
+  "properties": {
+    "schema": {"const": "kubetee.tee-gateway-configs/1"},
+    "version": {"type": "integer", "minimum": 1},
+    "subject": {"const": "litellm-database"},
+    "chain": {"const": "SNP report HOST_DATA = sha384(initdata.toml)[:32]; the agent policy in initdata.toml pins the litellm container env KUBETEE_CONFIG_SHA256 = sha256(config.yaml)"},
+    "key_id": {"type": "string", "minLength": 1},
+    "key_url": {"type": "string", "pattern": "^https://kubetee\\.ai/\\.well-known/"},
+    "configs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["environment", "role", "host_data", "image_ref", "initdata", "config", "fleet_commit", "pin_substituted", "website_run_id", "published_at"],
+        "properties": {
+          "environment": {"enum": ["staging", "production"]},
+          "role": {"enum": ["staging-litellm", "litellm"]},
+          "host_data": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+          "image_ref": {"type": "string", "pattern": "^ghcr\\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$"},
+          "initdata": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha384", "bytes"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^/\\.well-known/tee-gateway-configs/[0-9a-f]{64}/initdata\\.toml$"},
+              "sha384": {"type": "string", "pattern": "^[0-9a-f]{96}$"},
+              "bytes": {"type": "integer", "minimum": 1}
+            }
+          },
+          "config": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["path", "sha256", "bytes"],
+            "properties": {
+              "path": {"type": "string", "pattern": "^/\\.well-known/tee-gateway-configs/[0-9a-f]{64}/config\\.yaml$"},
+              "sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
+              "bytes": {"type": "integer", "minimum": 1}
+            }
+          },
+          "fleet_commit": {"type": "string", "pattern": "^[0-9a-f]{40}$"},
+          "pin_substituted": {"type": "boolean"},
+          "website_run_id": {"type": "integer", "minimum": 1},
+          "published_at": {"type": "string", "format": "date-time", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}
+        }
+      }
+    },
+    "signature": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["alg", "key_id", "canonicalization", "sig"],
+      "properties": {
+        "alg": {"const": "ed25519"},
+        "key_id": {"type": "string"},
+        "canonicalization": {"const": "RFC8785-without-signature-member"},
+        "sig": {"type": "string", "pattern": "^[A-Za-z0-9_-]+$"}
+      }
+    }
+  }
+}

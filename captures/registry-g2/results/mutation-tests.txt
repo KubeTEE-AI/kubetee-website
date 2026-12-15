@@ -1,0 +1,22 @@
+PASS baseline: writes the 2 committed entries byte for byte
+PASS InitData text altered: refused -> SHA-384(kimi-k3-1-pro.initdata.toml) != manifest MRCONFIGID
+PASS InitData file missing: refused -> <tmp>/initdata/mimo-v2-6-pro-dallas.initdata.toml not found
+PASS new MRCONFIGID equals the old one: refused -> new MRCONFIGID malformed or equal to the old value | new MRCONFIGID already in an existing entry | SHA-384(kimi-k3-1-pro.initdata.toml) != manifest MRCONFIGID
+PASS two records share one MRCONFIGID: refused -> two manifest records share one MRCONFIGID | SHA-384(mimo-v2-6-pro-dallas.initdata.toml) != manifest MRCONFIGID
+PASS new MRCONFIGID upper case: refused -> new MRCONFIGID malformed or equal to the old value | SHA-384(kimi-k3-1-pro.initdata.toml) != manifest MRCONFIGID
+PASS Kimi record fed the MiMo capture: refused -> source capture registers differ from the base record: ['rtmr0']
+PASS base record unknown: refused -> base record nope missing or not active
+PASS base record is the other model: refused -> source capture registers differ from the base record: ['rtmr0']
+PASS new id already exists: refused -> base record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d missing or not active
+PASS base record retired: refused -> base record kimi-k3.1-pro-kimi-k31-granian-mtls-45497390909-b8f8015d missing or not active
+PASS padding count changed: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: trailing zero padding 307 != manifest 306
+PASS non-zero byte in the padding: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: sha256(quote) != verification.json quote_sha256 | <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: quote shorter than its declared length, or non-zero bytes after it
+PASS RTMR0 byte flipped in the quote: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: sha256(quote) != verification.json quote_sha256 | <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: sha256(canonical quote) != verification.json canonical_quote_sha256 | <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: rtmr0 in the quote != verification.json | source capture registers differ from the base record: ['rtmr0']
+PASS MRTD byte flipped in the quote: refused -> <tmp>/g2/source-captures/mimo-v2-6-pro-20261208T170855Z: sha256(quote) != verification.json quote_sha256 | <tmp>/g2/source-captures/mimo-v2-6-pro-20261208T170855Z: sha256(canonical quote) != verification.json canonical_quote_sha256 | <tmp>/g2/source-captures/mimo-v2-6-pro-20261208T170855Z: mrtd in the quote != verification.json | source capture registers differ from the base record: ['mrtd']
+PASS MRCONFIGID byte flipped in the quote: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: sha256(quote) != verification.json quote_sha256 | <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: sha256(canonical quote) != verification.json canonical_quote_sha256 | <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: mrconfigid in the quote != verification.json | source capture registers differ from the base record: ['mrconfigid']
+PASS verdict FAIL: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: verdict FAIL
+PASS TDX TCB OutOfDate: refused -> <tmp>/g2/source-captures/mimo-v2-6-pro-20261208T170855Z: tcb_status is OutOfDate, required UpToDate
+PASS TDX module status OutOfDate: refused -> <tmp>/g2/source-captures/kimi-k3-1-pro-20261208T170016Z: tdx_module_status is OutOfDate, required UpToDate
+PASS envelope tee snp: refused -> <tmp>/g2/source-captures/mimo-v2-6-pro-20261208T170855Z: envelope tee is not tdx
+PASS base record RTMR1 differs: refused -> source capture registers differ from the base record: ['rtmr1']
+21/21 as expected
