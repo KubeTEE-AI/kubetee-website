@@ -1,9 +1,9 @@
 {
   "schema": "kubetee.tee-measurements-registry/1",
-  "version": 5,
+  "version": 6,
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
-  "issued_at": "2026-12-10T19:34:09Z",
+  "issued_at": "2026-12-15T07:26:01Z",
   "policy": {
     "match": "any-active-record",
     "match_note": "Observed TEE evidence is legitimate iff its registers match ANY record with status=active and now < valid_until (when set), for the same `tee`. No per-model / per-image pin on the verifier.",
@@ -16,6 +16,52 @@
     "hard_expiry": "valid_until is OPTIONAL and manual-only (e.g. throwaway canaries); absent = no expiry. A record past valid_until, or with status in {deprecated, revoked, retired}, never matches."
   },
   "records": [
+    {
+      "id": "deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887",
+      "model": "deepseek/deepseek-v4.1-flash-1214",
+      "role": "nim-terminator",
+      "subject": "sglang-backend",
+      "tee": "tdx",
+      "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+      "status": "active",
+      "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+      "captured_at": "2026-12-15T06:38:45Z",
+      "initdata": {
+        "algorithm": "sha384",
+        "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
+        "role": "image-gen",
+        "kbs_url": "https://kbs.kubetee.ai",
+        "sha384": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+        "text": "not published; MRCONFIGID is its SHA-384"
+      },
+      "measurements": {
+        "_capture": "Observed. All six registers are read from the verified quote named in provenance; MRCONFIGID equals the SHA-384 of the backend's InitData.",
+        "mrconfigid": "hex:27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+        "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+        "rtmr0": "hex:f80ad995e64bd161cdab34190426f63c31fe2ccc52f1cea6cb5c4dfdf654799ec9f526eb7e46a3c4bdfa640e0c06ffb4",
+        "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
+        "rtmr2": "hex:77903a48ffcc66809d3f01a9853186ac08bc0081d06e4d05a0e0307450188e08d9f21b9c77e6747df0a90e65d7e3bff9",
+        "rtmr3": "hex:000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+      },
+      "provenance": {
+        "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+        "gateway_model": "deepseek/deepseek-v4.1-flash-1214-tee",
+        "checkpoint": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+        "mrconfigid_observed": true,
+        "registers_observed": [
+          {
+            "captured_at": "2026-12-15T06:38:45Z",
+            "node": "tx-b200-16",
+            "quote_sha256": "sha256:1807d195949b42463fb511e7cd3754d409a3e515f5f41f1c692b9311d69b32a9",
+            "canonical_quote_sha256": "sha256:f7910c1a17d55a0919e4e5786f4a0f37bf405a316f15d3563655147f7573a5b8",
+            "tdx_tcb_status": "UpToDate",
+            "qe_tcb_status": "UpToDate",
+            "tdx_module_status": "UpToDate",
+            "evidence": "KubeTEE-AI/kubetee-website captures/registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/"
+          }
+        ]
+      }
+    },
     {
       "captured_at": "2026-11-25T01:28:17Z",
       "guest": {
@@ -519,15 +565,15 @@
   ],
   "chain": {
     "algorithm": "sha256",
-    "content_hash": "28adca11c885f2409fad13deed1f0b1b26a5dd94ad559b44d1372505029a5d11",
-    "previous_transition_hash": "45aec84e41a25a873867cf1b7a7b8f01c5365969d9cc57c1f084de104d4181c5",
-    "transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2",
-    "previous_version": 4
+    "content_hash": "1a3aa1b16afde86a420d0a7aabfd65667d26af07116ce540edf46f59085312c9",
+    "previous_transition_hash": "5cebce18a0f7d0c2bcf60263dedfee650a01fa747fb1653b90fb8b5a96ebfdf2",
+    "transition_hash": "abc34e6541a3a594e45df0a94752266cf1a0fc9cfb7387163d311f2dc9810b81",
+    "previous_version": 5
   },
   "signature": {
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "vt07y7bK-8dW4DjFK78ZuDiisQsCmQKBtiC7pEkyhK1cwt2uagDWprXkuT4DgfN6BN6CbXAX8MkP2OJ2sKecCw"
+    "sig": "cDm7sYstBLWCqweA1nNnm0ie5z_nvm0VBfBXCRr4g_UwL9AgAW3LVgJfRalEm7o9UG9yrrmDyTz9Sf6yySRdAw"
   }
 }
