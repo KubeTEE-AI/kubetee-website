@@ -7,6 +7,11 @@
 # signed and published identically and clients can validate `GET /v1/attestation`
 # the moment the image serves traffic.
 #
+# TDX IS REFUSED (see the first `preflight` step). The single-record TDX document
+# `tee-measurements-sglang.tdx.json` is withdrawn; backend measurements are
+# published only in the signed registry `tee-measurements-registry.json`. The TDX
+# branches of the steps below are kept but cannot be reached.
+#
 # The register set (MRTD/RTMR0-3/MRCONFIGID) is a function of the Kata launch
 # config, NOT the image or the node -- so it is shared across nodes and lineages.
 # A new image adds provenance + a live verification that a guest running THAT image
@@ -84,6 +89,24 @@ jobs:
     outputs:
       ready: ${{ steps.check.outputs.ready }}
     steps:
+      # The single-record TDX document `tee-measurements-sglang.tdx.json` is
+      # withdrawn. Backend (TDX) measurements are published only in the signed
+      # registry `tee-measurements-registry.json`
+      # (scripts/build-tee-measurements-registry.py). A TDX run here would write
+      # the withdrawn document again, so it is refused before the signing
+      # environment is asked for the key. `json_name` still defaults to the
+      # withdrawn name: an SNP caller must name its own document.
+      - name: Refuse the withdrawn single-record TDX publication
+        env:
+          TEE: ${{ inputs.tee }}
+          JSON_NAME: ${{ inputs.json_name }}
+        run: |
+          set -euo pipefail
+          if [ "$TEE" != "snp" ] || [ "$JSON_NAME" = "tee-measurements-sglang.tdx.json" ]; then
+            echo "::error::Refused: the single-record TDX document tee-measurements-sglang.tdx.json is withdrawn. Backend measurements are published in the signed registry tee-measurements-registry.json. Pass tee=snp and the SNP document's own json_name. Nothing was signed or published."
+            exit 1
+          fi
+
       - id: check
         name: Check attestation secrets are configured
         env:
