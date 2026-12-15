@@ -33,7 +33,7 @@ export const prices: PriceRow[] = [
   { name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
   { name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
   {
-    name: 'DeepSeek V4.1 Flash',
+    name: 'DeepSeek V4.1 Flash 1214',
     maker: 'DeepSeek',
     use: 'High-volume reasoning and coding',
     unit: tokens,
