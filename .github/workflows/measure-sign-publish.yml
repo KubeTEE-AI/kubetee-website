@@ -223,6 +223,9 @@ jobs:
           cd "${GITHUB_WORKSPACE}"
           git config user.name  "kubetee-attestation-bot"
           git config user.email "attestation@kubetee.ai"
+          # Only a TDX run writes tee-reference-values*; nullglob keeps an
+          # SNP run (no such file) from passing git an unmatched pathspec.
+          shopt -s nullglob
           git add public/.well-known/tee-measurements* public/.well-known/tee-reference-values*
           if git diff --cached --quiet; then
             echo "no measurement change"; exit 0
