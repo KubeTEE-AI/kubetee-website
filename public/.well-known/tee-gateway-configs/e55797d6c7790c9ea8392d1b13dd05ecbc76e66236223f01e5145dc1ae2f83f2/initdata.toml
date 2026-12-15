@@ -1,0 +1,545 @@
+algorithm = "sha384"
+version = "0.1.0"
+
+[data]
+role = "staging-litellm"
+"aa.toml" = '''
+[token_configs]
+[token_configs.kbs]
+url = "https://kbs.kubetee.ai"
+'''
+"cdh.toml" = '''
+[kbc]
+name = "cc_kbc"
+url = "https://kbs.kubetee.ai"
+'''
+"policy.rego" = '''
+package agent_policy
+
+# Staging LiteLLM gateway on AMD SEV-SNP: the pause container and the gateway.
+# Exec and WriteStream are denied, so the host cannot read the KBS-released
+# values; ReadStream stays on for logs.
+#
+# CreateContainerRequest admits the gateway only when the request matches its
+# policy entry exactly: container name, sandbox namespace, image (tag@digest),
+# uid, gid, no-new-privileges, cwd, the full argv (the startup script and the
+# LiteLLM arguments), the full environment and the mount list. The
+# environment is every pinned variable and nothing else, except exactly one
+# HOSTNAME and one POD_NAME (both the pod name, which must agree) and one
+# KUBETEE_INITDATA_B64 (the InitData annotation, which cannot name its own
+# digest; consumers check it against the attested HOST_DATA). Every KBS value
+# is a pinned sealed pointer, so the host cannot swap one or replace it with a
+# plaintext value. Mounts: no destination outside the pinned list, none twice,
+# every gateway volume present, and every source pinned: the writable volumes
+# to Kata's guest-memory ephemeral storage, the kernel filesystems to their
+# fixed names, /dev/shm to the sandbox shm, and each file or directory the
+# host copies in (/etc/hosts, /etc/hostname, /etc/resolv.conf,
+# /dev/termination-log, the config file, the ServiceAccount token) to the
+# name runtime-rs 4.4.0 gives its copy for this container in the shared
+# directory: <container id>-<16 hex>-<basename of the destination>. The
+# container id must be 64 lowercase hex characters, as containerd makes it.
+# The sandbox (pause) container gets the same pinned default mounts and no
+# other mount.
+#
+# CopyFileRequest admits only that shared-directory layout, no ".."
+# component, and symlinks only inside a copied directory, relative and
+# without "..": a bind mount follows a symlink in its source (rustjail
+# mount_from canonicalizes it), so the names mounts are taken from must be
+# files or directories. This is the upstream genpolicy CopyFile rule.
+#
+# Generated: encode-initdata.py renders the chart from the values files and
+# writes policy-litellm.rego as these rules plus the policy-data object. Edit
+# this file or the values, never the output. The Trustee AS extracts the
+# policy-data object to EOF as JSON, so it stays last and pure JSON, and its
+# declaration literal appears in no comment above it.
+#
+# On a denial the agent returns the print() lines below in the
+# CreateContainerRequest error (kubectl describe pod). They name variables,
+# argv indexes and mount paths only, never an environment value.
+
+import future.keywords.every
+import future.keywords.if
+import future.keywords.in
+
+default CopyFileRequest := false
+default CreateContainerRequest := false
+default CreateSandboxRequest := true
+default DestroySandboxRequest := true
+default ExecProcessRequest := false
+default GetOOMEventRequest := true
+default GuestDetailsRequest := true
+default OnlineCPUMemRequest := true
+default PullImageRequest := true
+default ReadStreamRequest := true
+default RemoveContainerRequest := true
+default RemoveStaleVirtiofsShareMountsRequest := true
+default SignalProcessRequest := true
+default StartContainerRequest := true
+default StatsContainerRequest := true
+default TtyWinResizeRequest := true
+default UpdateEphemeralMountsRequest := true
+default UpdateInterfaceRequest := true
+default UpdateRoutesRequest := true
+default WaitProcessRequest := true
+default WriteStreamRequest := false
+
+CreateContainerRequest if {
+	i_oci := input.OCI
+	i_oci.Annotations["io.kubernetes.cri.container-type"] == "sandbox"
+	container_id_ok
+	some p in policy_data.containers
+	p.OCI.Annotations["io.kubernetes.cri.container-type"] == "sandbox"
+	mounts_match(p.mounts, i_oci.Mounts)
+}
+
+CreateContainerRequest if {
+	i_oci := input.OCI
+	i_oci.Annotations["io.kubernetes.cri.container-type"] == "container"
+	i_oci.Annotations["io.kubernetes.cri.sandbox-namespace"] == policy_data.sandbox_namespace
+	container_id_ok
+	some p in policy_data.containers
+	p_oci := p.OCI
+	p_oci.Annotations["io.kubernetes.cri.container-name"] == i_oci.Annotations["io.kubernetes.cri.container-name"]
+	p_oci.Annotations["io.kubernetes.cri.image-name"] == i_oci.Annotations["io.kubernetes.cri.image-name"]
+	p_oci.Process.User.UID == i_oci.Process.User.UID
+	p_oci.Process.User.GID == i_oci.Process.User.GID
+	p_oci.Process.NoNewPrivileges == i_oci.Process.NoNewPrivileges
+	p_oci.Process.Cwd == i_oci.Process.Cwd
+	p_oci.Process.Args == i_oci.Process.Args
+	input.sandbox_pidns == p.sandbox_pidns
+	env_matches(p_oci.Process.Env, i_oci.Process.Env)
+	mounts_match(p.mounts, i_oci.Mounts)
+}
+
+# Exact environment: every variable pinned or one of the three per-pod
+# variables, every pinned variable present, each per-pod variable once.
+env_matches(pinned, env) if {
+	every variable in env {
+		env_allowed(pinned, variable)
+	}
+	every variable in pinned {
+		variable in env
+	}
+	count([v | some v in env; startswith(v, "HOSTNAME=")]) == 1
+	count([v | some v in env; startswith(v, "POD_NAME=")]) == 1
+	count([v | some v in env; startswith(v, "KUBETEE_INITDATA_B64=")]) == 1
+	some hostname in env
+	startswith(hostname, "HOSTNAME=")
+	some pod_name in env
+	startswith(pod_name, "POD_NAME=")
+	trim_prefix(hostname, "HOSTNAME=") == trim_prefix(pod_name, "POD_NAME=")
+}
+
+env_allowed(pinned, variable) if {
+	variable in pinned
+}
+
+env_allowed(_, variable) if {
+	regex.match(policy_data.hostname_regex, variable)
+}
+
+env_allowed(_, variable) if {
+	regex.match(policy_data.pod_name_regex, variable)
+}
+
+env_allowed(_, variable) if {
+	regex.match(policy_data.initdata_env_regex, variable)
+}
+
+mounts_match(rules, mounts) if {
+	every m in mounts {
+		mount_allowed(rules, m)
+	}
+	every destination in rules.required {
+		count([m | some m in mounts; m.destination == destination]) == 1
+	}
+	count({m.destination | some m in mounts}) == count(mounts)
+}
+
+mount_allowed(rules, m) if {
+	some rule in rules.allowed
+	rule.destination == m.destination
+	mount_type_ok(rule.type, m.type_)
+	mount_source_ok(rule.source, m.source)
+}
+
+mount_type_ok(want, _) if {
+	want == ""
+}
+
+mount_type_ok(want, got) if {
+	want == got
+}
+
+# Every source is an anchored pattern. $(cid) stands for this request's
+# container id, which is checked to be 64 hex characters first, so the
+# substitution adds no regex syntax.
+mount_source_ok(pattern, got) if {
+	container_id_ok
+	startswith(pattern, "^")
+	endswith(pattern, "$")
+	regex.match(replace(pattern, "$(cid)", input.container_id), got)
+}
+
+container_id_ok if {
+	regex.match("^[0-9a-f]{64}$", input.container_id)
+}
+
+# The agent passes CopyFileRequest pre-processed (src/agent/policy/src/policy.rs
+# PolicyCopyFileRequest): path, file_type and, for a symlink, symlink_target.
+CopyFileRequest if {
+	input.file_type in ["Regular", "Directory"]
+	copy_path_ok(input.path)
+}
+
+CopyFileRequest if {
+	input.file_type == "Symlink"
+	copy_path_ok(input.path)
+	regex.match("^/run/kata-containers/shared/containers/[0-9a-f]{64}-[0-9a-f]{16}-[^/]+/.+$", input.path)
+	is_string(input.symlink_target)
+	not startswith(input.symlink_target, "/")
+	not regex.match("(^|/)\\.\\.($|/)", input.symlink_target)
+}
+
+copy_path_ok(path) if {
+	regex.match("^/run/kata-containers/shared/containers/[0-9a-f]{64}-[0-9a-f]{16}-[^/]+(/[^/]+)*$", path)
+	not regex.match("(^|/)\\.\\.($|/)", path)
+}
+
+env_name(variable) := split(variable, "=")[0]
+
+# Diagnostics only: this body always fails. Its prints reach the denial
+# message; on an admitted request they are discarded.
+CreateContainerRequest if {
+	i_oci := input.OCI
+	i_oci.Annotations["io.kubernetes.cri.container-type"] == "container"
+	some p in policy_data.containers
+	p_oci := p.OCI
+	p_oci.Annotations["io.kubernetes.cri.container-name"] == i_oci.Annotations["io.kubernetes.cri.container-name"]
+	print("policy: container", i_oci.Annotations["io.kubernetes.cri.container-name"], "namespace ok", i_oci.Annotations["io.kubernetes.cri.sandbox-namespace"] == policy_data.sandbox_namespace, "image ok", p_oci.Annotations["io.kubernetes.cri.image-name"] == i_oci.Annotations["io.kubernetes.cri.image-name"])
+	print("policy: uid", i_oci.Process.User.UID, "gid", i_oci.Process.User.GID, "no_new_privileges", i_oci.Process.NoNewPrivileges, "cwd", i_oci.Process.Cwd, "sandbox_pidns", input.sandbox_pidns)
+	print("policy: argv length pinned", count(p_oci.Process.Args), "requested", count(i_oci.Process.Args), "differing indexes", [i | some i, a in i_oci.Process.Args; not arg_matches(p_oci.Process.Args, i, a)])
+	print("policy: environment names not admitted", [env_name(v) | some v in i_oci.Process.Env; not env_allowed(p_oci.Process.Env, v)])
+	print("policy: pinned environment names missing or different", [env_name(v) | some v in p_oci.Process.Env; not v in i_oci.Process.Env])
+	print("policy: mounts", [[m.destination, m.type_, m.source] | some m in i_oci.Mounts])
+	print("policy: container id ok", regex.match("^[0-9a-f]{64}$", sprintf("%v", [object.get(input, "container_id", "")])))
+	print("policy: mounts not admitted", [m.destination | some m in i_oci.Mounts; not mount_allowed(p.mounts, m)])
+	false
+}
+
+# Diagnostics for the sandbox (pause) container; this body always fails too.
+CreateContainerRequest if {
+	i_oci := input.OCI
+	i_oci.Annotations["io.kubernetes.cri.container-type"] == "sandbox"
+	some p in policy_data.containers
+	p.OCI.Annotations["io.kubernetes.cri.container-type"] == "sandbox"
+	print("policy: sandbox container id ok", regex.match("^[0-9a-f]{64}$", sprintf("%v", [object.get(input, "container_id", "")])))
+	print("policy: sandbox mounts", [[m.destination, m.type_, m.source] | some m in i_oci.Mounts])
+	print("policy: sandbox mounts not admitted", [m.destination | some m in i_oci.Mounts; not mount_allowed(p.mounts, m)])
+	false
+}
+
+arg_matches(pinned, i, a) if {
+	pinned[i] == a
+}
+
+policy_data := {
+	"sandbox_namespace": "staging-litellm",
+	"hostname_regex": "^HOSTNAME=litellm-[bcdfghjklmnpqrstvwxz2456789]{1,10}-[bcdfghjklmnpqrstvwxz2456789]{5}$",
+	"pod_name_regex": "^POD_NAME=litellm-[bcdfghjklmnpqrstvwxz2456789]{1,10}-[bcdfghjklmnpqrstvwxz2456789]{5}$",
+	"initdata_env_regex": "^KUBETEE_INITDATA_B64=[A-Za-z0-9+/]+={0,2}$",
+	"containers": [
+		{
+			"OCI": {
+				"Annotations": {
+					"io.kubernetes.cri.container-type": "sandbox"
+				},
+				"Process": {
+					"User": {
+						"UID": 65535,
+						"GID": 65535
+					}
+				}
+			},
+			"sandbox_pidns": false,
+			"mounts": {
+				"required": [],
+				"allowed": [
+					{
+						"destination": "/proc",
+						"type": "proc",
+						"source": "^proc$"
+					},
+					{
+						"destination": "/dev",
+						"type": "tmpfs",
+						"source": "^tmpfs$"
+					},
+					{
+						"destination": "/dev/pts",
+						"type": "devpts",
+						"source": "^devpts$"
+					},
+					{
+						"destination": "/dev/mqueue",
+						"type": "mqueue",
+						"source": "^mqueue$"
+					},
+					{
+						"destination": "/sys",
+						"type": "sysfs",
+						"source": "^sysfs$"
+					},
+					{
+						"destination": "/sys/fs/cgroup",
+						"type": "cgroup",
+						"source": "^cgroup$"
+					},
+					{
+						"destination": "/dev/shm",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/shm$"
+					},
+					{
+						"destination": "/etc/hosts",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-hosts$"
+					},
+					{
+						"destination": "/dev/termination-log",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-termination-log$"
+					},
+					{
+						"destination": "/etc/hostname",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-hostname$"
+					},
+					{
+						"destination": "/etc/resolv.conf",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-resolv\\.conf$"
+					}
+				]
+			}
+		},
+		{
+			"OCI": {
+				"Annotations": {
+					"io.kubernetes.cri.container-name": "litellm",
+					"io.kubernetes.cri.image-name": "ghcr.io/kubetee-ai/litellm-database:1.112.2-kubetee.29@sha256:27a9ca18bf519a120f8d31c53d1b0945408270f3507b8cfeaef085deab5f64a1"
+				},
+				"Process": {
+					"User": {
+						"UID": 0,
+						"GID": 0
+					},
+					"NoNewPrivileges": true,
+					"Cwd": "/app",
+					"Args": [
+						"/app/.venv/bin/python",
+						"-I",
+						"-S",
+						"-c",
+						"# KubeTEE staging gateway startup (python -I -S: no site module, so the\n# image's sitecustomize and LiteLLM never load into the process that holds\n# the unsealed values; standard library only). The measured agent policy\n# pins this whole argv, the complete environment and the mounts. Every KBS\n# value arrives as a CoCo sealed secret: before this process starts, the\n# Kata agent has CDH attest the guest, verify the pointer's signature and\n# fetch the resource, then puts the value in place of the pointer. When\n# the KBS refuses or CDH fails, the agent only logs a warning and leaves\n# the \"sealed.\" pointer, so any variable that still holds one means a\n# refused release and the gateway must not start. No value is printed.\nimport base64\nimport hashlib\nimport os\nimport subprocess\nimport sys\nfrom urllib.parse import quote\n\nenv = os.environ\nrefused = sorted(name for name, value in env.items() if value.startswith(\"sealed.\"))\nif refused:\n    raise SystemExit(\"startup: the KBS did not release \" + \", \".join(refused))\n\n# The bundle holds exactly these KBS leaves, one \"<leaf>=<base64>\" per line;\n# a name with a slash is a leaf outside staging-litellm-confidential. It\n# carries no serving TLS pair: that key is generated in the guest. The\n# Skills Hub scan key is the scanner's own KBS leaf; the last is the\n# Chutes API key of the Chutes rows.\nLEAVES = (\"master-key\", \"redis-password\", \"database-username\", \"database-password\",\n          \"redpill-api-key\", \"taostats-api-key\", \"desearch-api-key\", \"gts-acme-account.key\",\n          \"gamma-bridge-secret\", \"gamma-mtls-client.crt\", \"gamma-mtls-client.key\", \"gamma-mtls-ca.pem\",\n          \"eastwest-ca/ca.pem\", \"eastwest-litellm/tls.crt\", \"eastwest-litellm/tls.key\",\n          \"staging-skill-scanner/api-key\", \"chutes-api-key\")\nvalues = {}\nfor line in env.pop(\"KUBETEE_SEALED_BUNDLE\", \"\").splitlines():\n    leaf, separator, encoded = line.partition(\"=\")\n    if not separator or leaf not in LEAVES or leaf in values:\n        raise SystemExit(\"startup: the sealed bundle is malformed\")\n    try:\n        values[leaf] = base64.b64decode(encoded, validate=True)\n    except ValueError:\n        raise SystemExit(f\"startup: {leaf} in the sealed bundle is not base64\") from None\nmissing = [leaf for leaf in LEAVES if leaf not in values]\nif missing:\n    raise SystemExit(\"startup: the sealed bundle lacks \" + \", \".join(missing))\n\n\ndef write(path, data, mode):\n    os.makedirs(os.path.dirname(path), mode=0o700, exist_ok=True)\n    staged = path + \".partial\"\n    if os.path.lexists(staged):\n        os.unlink(staged)\n    descriptor = os.open(staged, os.O_WRONLY | os.O_CREAT | os.O_EXCL, mode)\n    with os.fdopen(descriptor, \"wb\") as handle:\n        handle.write(data)\n    os.replace(staged, path)\n\n\ndef material(leaf, kind):\n    # PEM and bridge material only goes to the guest-memory file system;\n    # LiteLLM never sees it as a variable.\n    value = values.pop(leaf)\n    first = value.split(b\"\\n\", 1)[0]\n    if kind == \"certificate\":\n        ok = first == b\"-----BEGIN CERTIFICATE-----\"\n    elif kind == \"key\":\n        ok = first.startswith(b\"-----BEGIN \") and first.endswith(b\"PRIVATE KEY-----\")\n    else:\n        ok = bool(value.strip())\n    if not ok:\n        raise SystemExit(f\"startup: {leaf} is not a {kind}\")\n    return value\n\n\n# The config file comes from a ConfigMap the host can rewrite at any time.\n# Its digest is pinned in the environment, and LiteLLM reads only the\n# verified copy on the guest-memory file system.\nconfig = open(\"/etc/litellm/config.yaml\", \"rb\").read()\nif hashlib.sha256(config).hexdigest() != env[\"KUBETEE_CONFIG_SHA256\"]:\n    raise SystemExit(\"startup: /etc/litellm/config.yaml does not match its measured digest\")\nwrite(\"/run/kubetee-confidential/config.yaml\", config, 0o444)\n# The ACME account key (issuance authority, not a TLS key). kubetee_acme\n# reads it, deletes it, and writes the guest-generated pair to /etc/tls.\nwrite(env[\"KUBETEE_ACME_ACCOUNT_KEY\"], material(\"gts-acme-account.key\", \"key\"), 0o400)\ngamma = \"/run/kubetee-confidential/gamma/\"\nwrite(gamma + \"bridge-secret\", material(\"gamma-bridge-secret\", \"secret\"), 0o400)\nwrite(gamma + \"mtls-client.crt\", material(\"gamma-mtls-client.crt\", \"certificate\"), 0o400)\nwrite(gamma + \"mtls-client.key\", material(\"gamma-mtls-client.key\", \"key\"), 0o400)\nwrite(gamma + \"mtls-ca.pem\", material(\"gamma-mtls-ca.pem\", \"certificate\"), 0o400)\n# The east-west CA and client pair for the backends. KUBETEE_EASTWEST_SOURCE\n# is \"files\", so kubetee_eastwest takes them from here and the gateway\n# fetches nothing through the CDH REST API, which the kernel command line\n# limits to attestation. /run/kubetee-eastwest is guest memory.\neastwest = \"/run/kubetee-eastwest/\"\nwrite(eastwest + \"ca.pem\", material(\"eastwest-ca/ca.pem\", \"certificate\"), 0o444)\nwrite(eastwest + \"tls.crt\", material(\"eastwest-litellm/tls.crt\", \"certificate\"), 0o444)\nwrite(eastwest + \"tls.key\", material(\"eastwest-litellm/tls.key\", \"key\"), 0o400)\n# Single-line values go to the environment, trailing newlines dropped as\n# the fetch script did.\nfor name, leaf in ((\"PROXY_MASTER_KEY\", \"master-key\"), (\"REDIS_PASSWORD\", \"redis-password\"),\n                   (\"DATABASE_USERNAME\", \"database-username\"), (\"DATABASE_PASSWORD\", \"database-password\"),\n                   (\"REDPILL_API_KEY\", \"redpill-api-key\"), (\"TAOSTATS_API_KEY\", \"taostats-api-key\"),\n                   (\"DESEARCH_API_KEY\", \"desearch-api-key\"),\n                   # general_settings.skill_scanner.api_key_env: the bearer\n                   # key the scanner checks after the east-west handshake.\n                   (\"SKILL_SCANNER_API_KEY\", \"staging-skill-scanner/api-key\"),\n                   # The os.environ/CHUTES_API_KEY pointer of the Chutes\n                   # rows (overlay redpill_tee, public upstreams).\n                   (\"CHUTES_API_KEY\", \"chutes-api-key\")):\n    try:\n        env[name] = values.pop(leaf).decode().rstrip(\"\\n\")\n    except UnicodeDecodeError:\n        raise SystemExit(f\"startup: {leaf} is not UTF-8\") from None\n    if not env[name].strip():\n        raise SystemExit(f\"startup: {name} is empty\")\nwrite(gamma + \"redis-password\", env[\"REDIS_PASSWORD\"].encode(), 0o400)\nenv[\"LITELLM_MASTER_KEY\"] = env[\"PROXY_MASTER_KEY\"]\nenv[\"DATABASE_URL\"] = \"postgresql://%s:%s@litellm-pg-rw.staging-litellm.svc.cluster.local:5432/litellm\" % (\n    quote(env[\"DATABASE_USERNAME\"], safe=\"\"), quote(env[\"DATABASE_PASSWORD\"], safe=\"\"))\n# The default projected identity can mint only litellm-metrics tokens and\n# patch only the litellm-metrics-token Secret (see Role). The refresher\n# gets no LiteLLM or KBS value, and no token is logged. It asks for the\n# metrics audience, so the token opens /metrics and the API server\n# refuses it.\nREFRESH = \"\"\"\nimport base64, json, os, ssl, time, urllib.request\naccount_path = \"/var/run/secrets/kubernetes.io/serviceaccount/\"\nnamespace = open(account_path + \"namespace\").read().strip()\n# Python 3.13 removed urlopen(cafile=); pin the cluster CA in a context\n# and require TLS 1.3.\ncontext = ssl.create_default_context(cafile=account_path + \"ca.crt\")\ncontext.minimum_version = ssl.TLSVersion.TLSv1_3\ntoken_path = account_path + \"token\"\nbase = \"https://%s:%s\" % (os.environ[\"KUBERNETES_SERVICE_HOST\"], os.environ[\"KUBERNETES_SERVICE_PORT\"])\naudience = os.environ[\"KUBETEE_METRICS_AUDIENCE\"]\nwhile True:\n    try:\n        identity = open(token_path).read().strip()\n        request = urllib.request.Request(\n            base + \"/api/v1/namespaces/%s/serviceaccounts/litellm-metrics/token\" % namespace,\n            data=json.dumps({\"spec\": {\"audiences\": [audience], \"expirationSeconds\": 21600}}).encode(),\n            headers={\"Authorization\": \"Bearer \" + identity, \"Content-Type\": \"application/json\"},\n            method=\"POST\")\n        with urllib.request.urlopen(request, context=context, timeout=30) as response:\n            token = json.load(response)[\"status\"][\"token\"]\n        payload = {\"data\": {\"token\": base64.b64encode(token.encode()).decode()}}\n        request = urllib.request.Request(\n            base + \"/api/v1/namespaces/%s/secrets/litellm-metrics-token\" % namespace,\n            data=json.dumps(payload).encode(),\n            headers={\"Authorization\": \"Bearer \" + identity, \"Content-Type\": \"application/merge-patch+json\"},\n            method=\"PATCH\")\n        with urllib.request.urlopen(request, context=context, timeout=30):\n            pass\n        print(\"Metrics credential refreshed: six-hour guest-minted identity\", flush=True)\n        time.sleep(14400)\n    except Exception as error:\n        print(\"Metrics credential refresh will retry: \" + type(error).__name__, flush=True)\n        time.sleep(60)\n\"\"\"\nsubprocess.Popen([sys.executable, \"-I\", \"-S\", \"-c\", REFRESH],\n                 env={name: env[name] for name in (\"KUBERNETES_SERVICE_HOST\", \"KUBERNETES_SERVICE_PORT\",\n                                                   \"KUBETEE_METRICS_AUDIENCE\")})\nprint(\"startup: KBS values unsealed in the guest; config digest verified\", flush=True)\nentry = \"/app/docker/kubetee-entrypoint.sh\"\nos.execve(entry, [entry] + sys.argv[1:], dict(env))\n",
+						"--config",
+						"/run/kubetee-confidential/config.yaml",
+						"--port",
+						"4000",
+						"--run_granian",
+						"--ssl_certfile_path",
+						"/etc/tls/tls.crt",
+						"--ssl_keyfile_path",
+						"/etc/tls/tls.key"
+					],
+					"Env": [
+						"AIOHTTP_KEEPALIVE_TIMEOUT=45",
+						"AIOHTTP_SO_KEEPALIVE=true",
+						"AIOHTTP_TCP_KEEPCNT=6",
+						"AIOHTTP_TCP_KEEPIDLE=30",
+						"AIOHTTP_TCP_KEEPINTVL=10",
+						"BACKEND_API_KEY=dummy",
+						"CHECKPOINT_DISABLE=1",
+						"DATABASE_HOST=litellm-pg-rw.staging-litellm.svc.cluster.local",
+						"DATABASE_NAME=litellm",
+						"DATABASE_URL=",
+						"DISABLE_SCHEMA_UPDATE=true",
+						"ENABLE_A2A_COST_TRACKING=true",
+						"HOME=/app",
+						"HOST=0.0.0.0",
+						"KUBERNETES_PORT=tcp://10.43.0.1:443",
+						"KUBERNETES_PORT_443_TCP=tcp://10.43.0.1:443",
+						"KUBERNETES_PORT_443_TCP_ADDR=10.43.0.1",
+						"KUBERNETES_PORT_443_TCP_PORT=443",
+						"KUBERNETES_PORT_443_TCP_PROTO=tcp",
+						"KUBERNETES_SERVICE_HOST=10.43.0.1",
+						"KUBERNETES_SERVICE_PORT=443",
+						"KUBERNETES_SERVICE_PORT_HTTPS=443",
+						"KUBETEE_ACME_ACCOUNT_KEY=/run/kubetee-confidential/acme/account.key",
+						"KUBETEE_ACME_ACCOUNT_URI=https://dv.acme-v02.api.pki.goog/account/tcKpr4LmWXyBJ9detwlLAw",
+						"KUBETEE_ACME_DIRECTORY=https://dv.acme-v02.api.pki.goog/directory",
+						"KUBETEE_BACKEND_ACCEPTED_MRCONFIGIDS={\"kimi-k3-1-pro.eu-lu-luxembourg-133.inference.kubetee.ai\":[\"ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399\"],\"kimi-k3-1-pro39.eu-lu-luxembourg-133.inference.kubetee.ai\":[\"ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399\"],\"reax-1-4.na-us-dallas-132.inference.kubetee.ai\":[\"9d3de4f4db7b0da53e15959f850712582f284504dcb5c3f6be81b1505a36ab5aa84d98614d4ae475892238478799965b\"],\"minimax-h3-image.na-us-dallas-132.inference.kubetee.ai\":[\"0ea758e8a14e4be5b192fea02f1d29629863e58e92dffee22566a3994a8821cb78bface1dda3e07ebc097024b105f972\"],\"minimax-h3.na-us-dallas-132.inference.kubetee.ai\":[\"46cd305957baf63e8718ff9041701add46cc96054278137b3a262a805761fb7daa37b4fc53a983ba74f9b8ba0135816a\"],\"dsv41-flash.na-us-dallas-132.inference.kubetee.ai\":[\"27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad\"]}",
+						"KUBETEE_CONFIG_SHA256=6986af9279298624fc094801d4d6e249a2f18c65436a5ff8f40366e62dbc6fa6",
+						"KUBETEE_EASTWEST_SOURCE=files",
+						"KUBETEE_GAMMA_AUTH_FACTORY=kubetee_gamma_gateway:build",
+						"KUBETEE_GAMMA_BRIDGE_SECRET_FILE=/run/kubetee-confidential/gamma/bridge-secret",
+						"KUBETEE_GAMMA_MTLS_CA_FILE=/run/kubetee-confidential/gamma/mtls-ca.pem",
+						"KUBETEE_GAMMA_MTLS_CERT_FILE=/run/kubetee-confidential/gamma/mtls-client.crt",
+						"KUBETEE_GAMMA_MTLS_KEY_FILE=/run/kubetee-confidential/gamma/mtls-client.key",
+						"KUBETEE_GAMMA_NETUID=90",
+						"KUBETEE_GAMMA_NONCE_NAMESPACE=kubetee-gamma-staging",
+						"KUBETEE_GAMMA_PUBLIC_BASE_URL=https://staging-llm.kubetee.ai",
+						"KUBETEE_GAMMA_RECEIVER_HOTKEY=5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE",
+						"KUBETEE_GAMMA_RECONCILER_URL=https://gamma-reconciler.staging-gamma.svc:8443",
+						"KUBETEE_GAMMA_REDIS_PASSWORD_FILE=/run/kubetee-confidential/gamma/redis-password",
+						"KUBETEE_GAMMA_REDIS_SENTINELS=redis-litellm-sentinel.staging-litellm.svc.cluster.local:26379",
+						"KUBETEE_GAMMA_REDIS_SENTINEL_MASTER=mymaster",
+						"KUBETEE_GAMMA_REDIS_SENTINEL_PASSWORD_FILE=/run/kubetee-confidential/gamma/redis-password",
+						"KUBETEE_GAMMA_SERVICE_NAMESPACE=kubetee-gamma-staging",
+						"KUBETEE_MCP_EASTWEST_HOSTS=staging-firecrawl-mcp.staging-firecrawl.svc.cluster.local",
+						"KUBETEE_MCP_VERIFY=certifi",
+						"KUBETEE_METRICS_AUDIENCE=kubetee-litellm-metrics",
+						"KUBETEE_METRICS_ISSUER=https://kubernetes.default.svc.cluster.local",
+						"KUBETEE_METRICS_SUBJECT=system:serviceaccount:staging-litellm:litellm-metrics",
+						"KUBETEE_REGISTRY_MIN_REVISION=2",
+						"KUBETEE_REGISTRY_PUBLIC_KEY=FekS2fBdTq91Xe6IIUoGWot_ig7uybpX9vhO5WN_1Wc",
+						"KUBETEE_RUNTIME_CLASS=kata-qemu-snp-runtime-rs",
+						"KUBETEE_SEALED_BUNDLE=sealed.eyJiNjQiOnRydWUsImFsZyI6IkVTMjU2Iiwia2lkIjoia2JzOi8vL2RlZmF1bHQvc3RhZ2luZy1saXRlbGxtLWNvbmZpZGVudGlhbC9zZWFsZWQtc2lnbmluZy0yMDI2MTIxMGEuandrIn0.eyJ2ZXJzaW9uIjoiMC4xLjAiLCJ0eXBlIjoidmF1bHQiLCJuYW1lIjoia2JzOi8vL2RlZmF1bHQvc3RhZ2luZy1saXRlbGxtLWNvbmZpZGVudGlhbC9zZWFsZWQtYnVuZGxlLXY1IiwicHJvdmlkZXIiOiJrYnMiLCJwcm92aWRlcl9zZXR0aW5ncyI6e30sImFubm90YXRpb25zIjp7fX0.M5bdUl5sJ-iUHGtInxOuQKq-rIFen-9dJQkbUP7_K9rKuadr5M27LI7fi-WNnn-jkc98Ux3QQJF1YzTOyEVKrw",
+						"KUBETEE_SKILL_SCANNER_EASTWEST_HOSTS=skill-scanner.staging-skill-scanner.svc.cluster.local",
+						"KUBETEE_TEE=sev-snp",
+						"KUBETEE_TLS_DOMAIN=staging-llm.kubetee.ai",
+						"LITELLM_LOG=INFO",
+						"LITELLM_MODE=PRODUCTION",
+						"LITELLM_NON_LLM_HEALTH_CHECK_PARAMS_JSON={}",
+						"LITELLM_NON_ROOT=true",
+						"LITELLM_RELEASE_TAG=v1.112.2",
+						"PATH=/app/.venv/bin:/usr/local/sbin:/usr/local/bin:/usr/bin:/usr/sbin:/sbin:/bin",
+						"PORT=4000",
+						"PRISMA_BINARY_CACHE_DIR=/opt/prisma/binaries",
+						"PRISMA_CLI_PATH=/opt/prisma/binaries/node_modules/.bin/prisma",
+						"PRISMA_CLI_QUERY_ENGINE_TYPE=binary",
+						"PRISMA_ENGINES_CHECKSUM_IGNORE_MISSING=1",
+						"PRISMA_HIDE_UPDATE_MESSAGE=1",
+						"PRISMA_OFFLINE_MODE=true",
+						"PRISMA_SKIP_POSTINSTALL_GENERATE=1",
+						"PYTHONDONTWRITEBYTECODE=1",
+						"PYTHONPATH=/app",
+						"PYTHONUNBUFFERED=1",
+						"SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt",
+						"STORE_MODEL_IN_DB=True"
+					]
+				}
+			},
+			"sandbox_pidns": false,
+			"mounts": {
+				"required": [
+					"/.cache",
+					"/.npm",
+					"/etc/litellm/config.yaml",
+					"/etc/tls",
+					"/run/kubetee-confidential",
+					"/run/kubetee-eastwest",
+					"/tmp"
+				],
+				"allowed": [
+					{
+						"destination": "/proc",
+						"type": "proc",
+						"source": "^proc$"
+					},
+					{
+						"destination": "/dev",
+						"type": "tmpfs",
+						"source": "^tmpfs$"
+					},
+					{
+						"destination": "/dev/pts",
+						"type": "devpts",
+						"source": "^devpts$"
+					},
+					{
+						"destination": "/dev/mqueue",
+						"type": "mqueue",
+						"source": "^mqueue$"
+					},
+					{
+						"destination": "/sys",
+						"type": "sysfs",
+						"source": "^sysfs$"
+					},
+					{
+						"destination": "/sys/fs/cgroup",
+						"type": "cgroup",
+						"source": "^cgroup$"
+					},
+					{
+						"destination": "/dev/shm",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/shm$"
+					},
+					{
+						"destination": "/etc/hosts",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-hosts$"
+					},
+					{
+						"destination": "/dev/termination-log",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-termination-log$"
+					},
+					{
+						"destination": "/etc/hostname",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-hostname$"
+					},
+					{
+						"destination": "/etc/resolv.conf",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-resolv\\.conf$"
+					},
+					{
+						"destination": "/var/run/secrets/kubernetes.io/serviceaccount",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-serviceaccount$"
+					},
+					{
+						"destination": "/etc/litellm/config.yaml",
+						"type": "bind",
+						"source": "^/run/kata-containers/shared/containers/$(cid)-[0-9a-f]{16}-config\\.yaml$"
+					},
+					{
+						"destination": "/run/kubetee-confidential",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/confidential-runtime$"
+					},
+					{
+						"destination": "/run/kubetee-eastwest",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/eastwest$"
+					},
+					{
+						"destination": "/etc/tls",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/tls$"
+					},
+					{
+						"destination": "/tmp",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/tmp$"
+					},
+					{
+						"destination": "/.cache",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/cache$"
+					},
+					{
+						"destination": "/.npm",
+						"type": "bind",
+						"source": "^/run/kata-containers/sandbox/ephemeral/npm$"
+					}
+				]
+			}
+		}
+	]
+}
+'''
