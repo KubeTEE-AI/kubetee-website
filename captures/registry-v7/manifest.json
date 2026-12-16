@@ -76,7 +76,13 @@
           }
         }
       },
-      "captures": []
+      "captures": [
+        {
+          "dir": "source-captures/reax-1-5-20261216T111410Z",
+          "node": "tx-b200-16",
+          "accept_zero_padding": 307
+        }
+      ]
     }
   ]
 }

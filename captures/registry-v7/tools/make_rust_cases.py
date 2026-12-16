@@ -52,13 +52,24 @@ def main() -> int:
         assert len(found) == 1, prefix
         return found[0]
 
+    def launch(rec: dict) -> dict:  # the five launch registers, without MRCONFIGID
+        return {k: v for k, v in rec["measurements"].items() if k in ("mrtd", "rtmr0", "rtmr1", "rtmr2", "rtmr3")}
+
+    def crossed(rec: dict) -> str:
+        # A quote with these launch registers and the other record's InitData is
+        # that record's own quote when the two backends boot the same guest stack
+        # (REAX-1.4 and REAX-1.5: same engine image family, one GPU): MRCONFIGID
+        # alone separates them, so the expected result is a match of that record.
+        return rec["id"] if launch(rec) == launch(new) else "no-match"
+
     cases = [case(f"{label} (real quote)", capture, new["id"])]
     cases += [case(f"{name} (real quote)", d, kept(prefix)["id"]) for name, d, prefix in KEPT]
-    cases += [case(f"{label} registers + {name} InitData", capture, "no-match", kept(prefix)["initdata"]["sha384"])
+    cases += [case(f"{label} registers + {name} InitData", capture, crossed(kept(prefix)), kept(prefix)["initdata"]["sha384"])
               for name, _, prefix in (KEPT[1], KEPT[2], KEPT[5])]
     cases += [case(f"{label} registers + canary InitData", capture, "no-match", CANARY),
               case(f"{label} registers + the retired InitData 0484a58e", capture, "no-match", RETIRED)]
-    cases += [case(f"{name} registers + {label} InitData", d, "no-match", cfg_new) for name, d, _ in KEPT[1:]]
+    cases += [case(f"{name} registers + {label} InitData", d, new["id"] if crossed(kept(prefix)) != "no-match" else "no-match",
+                   cfg_new) for name, d, prefix in KEPT[1:]]
     cases += [case("kimi before the restart (2026-12-08 quote, retired record)",
                    G2 + "kimi-k3-1-pro-20261208T170016Z", "no-match"),
               case("mimo before the restart (2026-12-08 quote, retired record)",
