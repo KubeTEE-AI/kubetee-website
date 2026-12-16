@@ -1,0 +1,46 @@
+{
+  "id": "reax-1.5-reax15-1d32244f3d7e-r49347764497-1-initdata-89e45709",
+  "model": "decisionmodels/reax-1.5",
+  "role": "nim-terminator",
+  "subject": "reax-engine-backend",
+  "tee": "tdx",
+  "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "status": "active",
+  "image_ref": "ghcr.io/kubetee-ai/reax-engine:reax15-1d32244f3d7e-r49347764497-1@sha256:c01576438fa25e237aa6e51440477d7bf4214a5be0b90a375c4947010a2a1a7c",
+  "captured_at": "2026-12-16T11:14:10Z",
+  "initdata": {
+    "algorithm": "sha384",
+    "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
+    "role": "image-gen",
+    "kbs_url": "https://kbs.kubetee.ai",
+    "sha384": "89e4570912b769dfdb9a8e11109cdf5412bf31dd6ad57199097800965bd15883e1b5ef27f7c18bd59bfdbe102e54fa0d",
+    "text": "not published; MRCONFIGID is its SHA-384"
+  },
+  "measurements": {
+    "_capture": "Observed. All six registers are read from the verified quote named in provenance; MRCONFIGID equals the SHA-384 of the backend's InitData.",
+    "mrconfigid": "hex:89e4570912b769dfdb9a8e11109cdf5412bf31dd6ad57199097800965bd15883e1b5ef27f7c18bd59bfdbe102e54fa0d",
+    "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+    "rtmr0": "hex:d1954605ebe87863936274dd101dce1c8fa33a24b7cc55c4fc81e1ed79315be1b14d7df8dbe9ca165b98bd176e8644bb",
+    "rtmr1": "hex:97fa8ac275f656b876de7c68709608bfe6ace60b58a3b8fb6e990c15bd8711ce8807ed86956f39b62afb9a9daee80227",
+    "rtmr2": "hex:77903a48ffcc66809d3f01a9853186ac08bc0081d06e4d05a0e0307450188e08d9f21b9c77e6747df0a90e65d7e3bff9",
+    "rtmr3": "hex:000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "provenance": {
+    "image_ref": "ghcr.io/kubetee-ai/reax-engine:reax15-1d32244f3d7e-r49347764497-1@sha256:c01576438fa25e237aa6e51440477d7bf4214a5be0b90a375c4947010a2a1a7c",
+    "gateway_model": "decisionmodels/reax-1.5-tee",
+    "checkpoint": "decisionmodels/REAX-1.5",
+    "mrconfigid_observed": true,
+    "registers_observed": [
+      {
+        "captured_at": "2026-12-16T11:14:10Z",
+        "node": "tx-b200-16",
+        "quote_sha256": "sha256:479cccc4c962272da2fe0923272441864c0febc6abdc55c7f031c0339c7c5772",
+        "canonical_quote_sha256": "sha256:201777c6c47d466903c1014bac8b7af6d23a7b86465d6d3c21a9e91eea0769ae",
+        "tdx_tcb_status": "UpToDate",
+        "qe_tcb_status": "UpToDate",
+        "tdx_module_status": "UpToDate",
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v7/source-captures/reax-1-5-20261216T111410Z/"
+      }
+    ]
+  }
+}

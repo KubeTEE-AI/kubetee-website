@@ -1,0 +1,10 @@
+{
+ "captured_at": "2026-12-16T11:14:10Z",
+ "gateway": "https://staging-llm.kubetee.ai",
+ "path": "/v1/systemone",
+ "model": "decisionmodels/reax-1.5-tee",
+ "nonce": "7cee58b0f75f2522727cdcf600b6d9488baafbcb9a7fa78ffae478064814b63f",
+ "status": 200,
+ "evidence_source": "fresh-nonce",
+ "evidence_schema": "kubetee.tdx-evidence/1"
+}
