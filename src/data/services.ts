@@ -9,7 +9,8 @@ export interface Result {
   label: string;
   /** Who published the figure, when it is not the model's maker. */
   by?: string;
-  src: string;
+  /** Where the figure is published; absent for a figure we measured ourselves. */
+  src?: string;
 }
 
 /** The four independent leaderboards used for the like-for-like rows. */
@@ -281,34 +282,27 @@ export const models: Model[] = [
       'On the same LMArena board, OpenAI GPT-Image-2.5 Sunburst is #1 and xAI Grok Imagine Image 2.0 is #9, both ahead of H3 Image. Anthropic has no image-generation model.',
   },
   {
-    id: 'decisionmodels/reax-1.4-tee',
-    name: 'REAX 1.4',
+    id: 'decisionmodels/reax-1.5-tee',
+    name: 'REAX 1.5',
     maker: 'Decision Models',
     kind: 'Decisions',
     about:
       'A decision model, not a chat model. You give it a text and a closed question, and it returns a probability for each possible answer instead of writing a reply. It comes from REAX, an open network on Bittensor subnet 92 where participants compete to train decision models.',
     links: [
       { label: 'REAX, Bittensor subnet 92', href: 'https://reax.co/' },
-      { label: 'Model card', href: 'https://huggingface.co/decisionmodels/REAX-1.4' },
+      { label: 'Model card', href: 'https://huggingface.co/decisionmodels/REAX-1.5' },
     ],
     goodFor:
       'many small, well-defined decisions about a text, each with a confidence figure: sending a request to the right team, approving or escalating a case, sorting documents into classes, scoring a text against a rule. It gives a decision, not a written reply.',
     results: [
-      { value: '74.78', label: 'Decision Index 0.4.1, Full score: first of 383 entries, marked by the board as a tie. This score comes from tests the board keeps private', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
-      { value: '75.63', label: 'Decision Index 0.4.1, public tests (37 benchmarks): sixth of 383 entries', by: 'Decision Index, 12 December 2026', src: 'https://huggingface.co/spaces/multimodalart/jev-decision-index' },
+      { value: '75.30', label: 'Decision Index, public test suite 0.3, all 140,178 scored requests, run on the weights and hardware named below', by: 'measured by KubeTEE, 16 December 2026' },
+      { value: '75.48', label: "Decision Index, public test suite 0.3, the maker's own run of the same 140,178 requests", src: 'https://huggingface.co/decisionmodels/REAX-1.5' },
     ],
     resultsNote:
-      'The Decision Index is a community leaderboard for decision models on Hugging Face. It is not run by the maker of REAX, and it is not a standards body. Scores run from 0 (random guessing) to 100 (perfect). On the same board the next entry scores 74.31.',
-    compareHeading: 'Next to decision models with no published weights, on the same board',
-    compare: {
-      heads: ['REAX 1.4', 'Jev 1.14', 'Perplexity Decider v1.3', 'Nace.AI Drex Max v1'],
-      rows: [
-        { board: { short: 'Decision Index, Full score' }, values: ['74.78', '60.24', '67.67', '66.60'] },
-        { board: { short: 'Decision Index, public tests' }, values: ['75.63', '60.70', '69.72', '67.52'] },
-      ],
-    },
+      "What runs here: decisionmodels/REAX-1.5 at weight revision 300387ea0b8ce52bbe45ca17996c1cf6034c58f3, on one NVIDIA B200 GPU, in a TEE (Intel TDX). The maker's own run used other hardware. Both scores come from the public tests only. They are not a Decision Index board score: the board ranks models by its Full score, which includes tests it keeps private. Scores run from 0 (random guessing) to 100 (perfect).",
+    compareHeading: 'Next to other decision models',
     versus:
-      "Jev 1.14 is TypeSafe's commercial decision model, the one the board was built around. Its weights are not published, and the board scored it through TypeSafe's API. Perplexity Decider v1.3 and Nace.AI Drex Max v1 have no published weights either; the board marks both \"Open weights coming soon\". There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model, and none of them is ranked on the Decision Index.",
+      "We show no table: the Decision Index board publishes scores from a newer version of its tests, including private ones, so they are not like-for-like with the scores above. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI either: they are a different kind of model, and none of them is ranked on the Decision Index.",
   },
   {
     id: 'sentence-transformers/all-minilm-l6-v2-tee',
