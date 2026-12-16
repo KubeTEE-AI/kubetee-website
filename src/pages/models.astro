@@ -34,7 +34,8 @@ const kinds = [...new Set(models.map((m) => m.kind))];
         <h3 class="sub">How we compare them</h3>
         <p class="body-text">
           Each model below shows two things. First, the results its maker
-          publishes. Second, how it scores next to the closest current models
+          publishes, and for some models a result we measured ourselves,
+          marked as ours. Second, how it scores next to the closest current models
           from Anthropic, OpenAI and xAI on the same independent public
           leaderboards, so the figures are like for like. {rivalNote}
         </p>
@@ -85,7 +86,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                           <span class="r-value">{r.value}</span>
                           <span class="r-label">
                             {r.label}{r.by && <em> ({r.by})</em>}.{' '}
-                            <a href={r.src} rel="noopener" target="_blank">Source</a>
+                            {r.src && <a href={r.src} rel="noopener" target="_blank">Source</a>}
                           </span>
                         </li>
                       ))}

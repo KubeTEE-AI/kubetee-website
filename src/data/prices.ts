@@ -67,12 +67,14 @@ export const prices: PriceRow[] = [
     note: 'MiniMax charges by tokens, not per image, so there is no like-for-like price.',
   },
   {
-    name: 'REAX 1.4, decisions',
+    name: 'REAX 1.5, decisions',
     maker: 'Decision Models',
     use: 'Decisions about a text, with a confidence figure',
     unit: 'per 1M input tokens',
     ours: [0.041],
-    note: 'The maker lists no price for REAX 1.4: its free preview ends on 16 December 2026. Our price equals its list price for REAX 1.5, read on 16 December 2026.',
+    theirs: [0.041],
+    src: 'https://decisionmodels.io/pricing',
+    note: "The maker's price for its EU tier, read on 16 December 2026. Output is free, at the maker and here.",
   },
   { name: 'all-MiniLM-L6-v2, embeddings', maker: 'Sentence Transformers', use: 'Search inside your own documents', unit: 'per 1M input tokens', ours: [0.005], note: 'The maker sells no service for this model.' },
 ];
