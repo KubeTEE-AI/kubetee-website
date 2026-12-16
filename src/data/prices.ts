@@ -71,8 +71,8 @@ export const prices: PriceRow[] = [
     maker: 'Decision Models',
     use: 'Decisions about a text, with a confidence figure',
     unit: 'per 1M input tokens',
-    ours: [0.1],
-    note: 'The maker offers only a preview that is free for now, with no availability commitment.',
+    ours: [0.041],
+    note: 'The maker lists no price for REAX 1.4: its free preview ends on 16 December 2026. Our price equals its list price for REAX 1.5, read on 16 December 2026.',
   },
   { name: 'all-MiniLM-L6-v2, embeddings', maker: 'Sentence Transformers', use: 'Search inside your own documents', unit: 'per 1M input tokens', ours: [0.005], note: 'The maker sells no service for this model.' },
 ];
