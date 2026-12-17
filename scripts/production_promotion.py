@@ -36,10 +36,11 @@ import json
 import re
 from typing import Any
 
+import gateway_configs
 import release_measurements
 
 DOCUMENT_URL = "https://kubetee.ai/.well-known/tee-measurements.json"
-FLEET_BLOB = "https://github.com/pamanseau/fleet-kubetee/blob"
+SITE = "https://kubetee.ai"
 SOURCE_REPOSITORY = "https://github.com/KubeTEE-AI/litellm"
 IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
 BASE_REPOSITORY = "ghcr.io/berriai/litellm-database"
@@ -318,10 +319,10 @@ def promote(
     snp["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = host_data
     snp["host_data"]["compressed_blob_sha256"] = "sha256:" + compressed_blob_sha256
     snp["images"] = {"litellm": image_ref, "fetch-secrets": image_ref}
-    snp["guest"]["agent_policy_ref"] = (
-        f"{FLEET_BLOB}/{fleet_commit}/"
-        f"{release_measurements.PRODUCTION_INITDATA_PATH}"
-    )
+    # The public copy of the exact InitData behind host_data (publish-gateway-config
+    # writes it before a production pin exists). The Fleet repository is private,
+    # so a link into it is one a reader cannot open.
+    snp["guest"]["agent_policy_ref"] = f"{SITE}{gateway_configs.ARTIFACT_ROOT}/{host_data}/initdata.toml"
     if guest_update is not None:
         snp["launch_measurement"]["sha384"] = guest_update["launch_measurement"]
         snp["guest"]["kernel_cmdline_sha256"] = "sha256:" + guest_update["kernel_cmdline_sha256"]

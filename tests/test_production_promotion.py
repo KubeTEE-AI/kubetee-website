@@ -128,9 +128,9 @@ def test_promotion_moves_current_to_previous_and_keeps_the_allowlist():
     assert updated["snp"]["host_data"]["sha384_uncompressed_initdata_toml"] == "sha384:" + HOST_DATA_SHA384
     assert updated["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] == HOST_DATA
     assert updated["snp"]["host_data"]["compressed_blob_sha256"] == "sha256:" + BLOB
+    # A public link a reader can open, not one into the private Fleet repository.
     assert updated["snp"]["guest"]["agent_policy_ref"] == (
-        "https://github.com/pamanseau/fleet-kubetee/blob/" + FLEET_COMMIT
-        + "/infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml"
+        "https://kubetee.ai/.well-known/tee-gateway-configs/" + HOST_DATA + "/initdata.toml"
     )
     # Guest launch inputs and the launch measurement are untouched.
     assert updated["snp"]["launch_measurement"] == before["snp"]["launch_measurement"]
