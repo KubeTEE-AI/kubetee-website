@@ -4,10 +4,12 @@ from __future__ import annotations
 from copy import deepcopy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 
 import pytest
 
@@ -97,13 +99,16 @@ def test_the_tool_runs_with_exact_arguments_and_its_output_is_parsed_strictly(mo
         return subprocess.CompletedProcess(argv, 0, stdout=MEASUREMENT + "\n", stderr="")
 
     monkeypatch.setattr(recompute.subprocess, "run", fake_run)
-    got = recompute.measure(Path("/t/sev-snp-measure"), Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0",
+    got = recompute.measure(Path("/t/sev_snp_measure-0.0.13"), Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0",
                             vcpus=9, vcpu_type="EPYC-v4")
     assert got == MEASUREMENT
     argv, kwargs = calls[0]
-    assert argv == ["/t/sev-snp-measure", "--mode", "snp", "--vcpus", "9", "--vcpu-type", "EPYC-v4",
-                    "--ovmf", "/fw.fd", "--kernel", "/vmlinuz", "--append", "console=hvc0",
-                    "--output-format", "hex"]
+    # The interpreter that runs this script, isolated from the environment, the
+    # user site and the current directory, on the unpacked source alone.
+    assert argv[:4] == [sys.executable, "-I", "-c", recompute._RUN_TOOL]
+    assert argv[4:] == ["/t/sev_snp_measure-0.0.13", "--mode", "snp", "--vcpus", "9", "--vcpu-type", "EPYC-v4",
+                        "--ovmf", "/fw.fd", "--kernel", "/vmlinuz", "--append", "console=hvc0",
+                        "--output-format", "hex"]
     assert kwargs.get("shell") in (None, False)
     for output in ("16" * 47 + "\n", "", "XX" * 48 + "\n", (MEASUREMENT + "\n") * 2, "measurement: " + MEASUREMENT):
         monkeypatch.setattr(recompute.subprocess, "run", _completed(output))
@@ -122,22 +127,77 @@ def test_an_artifact_with_another_digest_is_refused(tmp_path):
     recompute.require_sha256(artifact, hashlib.sha256(b"not the release").hexdigest(), "Kata release")
 
 
-def test_the_tool_installs_without_unpinned_dependencies(monkeypatch, tmp_path):
-    # The SNP path of sev-snp-measure needs only the standard library; its
-    # declared cryptography dependency would be an input no digest pins.
-    calls = []
+def _source_archive(path, members):
+    """A gzip tar like the tool's source archive; members are (name, content or TarInfo)."""
+    with tarfile.open(path, "w:gz") as archive:
+        for name, content in members:
+            if isinstance(content, tarfile.TarInfo):
+                archive.addfile(content)
+                continue
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+    return path
 
-    def fake_run(argv, **kwargs):
-        calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.setattr(recompute.subprocess, "run", fake_run)
-    tool = recompute.install_tool(tmp_path / "sev_snp_measure-0.0.13.tar.gz", tmp_path / "venv")
-    installs = [argv for argv in calls if "install" in argv]
-    assert len(installs) == 1
-    assert "--no-deps" in installs[0]
-    assert installs[0][-1] == str(tmp_path / "sev_snp_measure-0.0.13.tar.gz")
-    assert tool == tmp_path / "venv" / "bin" / "sev-snp-measure"
+TOOL_SOURCE = [
+    ("sev_snp_measure-0.0.13/pyproject.toml", b'[build-system]\nrequires = ["setuptools>=42"]\n'),
+    ("sev_snp_measure-0.0.13/sevsnpmeasure/__init__.py", b""),
+    ("sev_snp_measure-0.0.13/sevsnpmeasure/cli.py",
+     b"import sys\n\n\ndef main():\n    print('16' * 48)\n    print(' '.join(sys.argv[1:]), file=sys.stderr)\n    return 0\n"),
+]
+
+
+def test_the_tool_runs_from_its_hash_checked_source_and_nothing_is_built(monkeypatch, tmp_path):
+    # The archive the document names is the code that runs. No virtual
+    # environment, no pip, no build backend: nothing a digest does not pin.
+    archive = _source_archive(tmp_path / "sev_snp_measure-0.0.13.tar.gz", TOOL_SOURCE)
+    real_run = subprocess.run
+    monkeypatch.setattr(recompute.subprocess, "run", lambda *args, **kwargs: pytest.fail("nothing may run to unpack"))
+    tool = recompute.unpack_tool(archive, tmp_path / "tool")
+    assert tool == (tmp_path / "tool").resolve() / "sev_snp_measure-0.0.13"
+    assert (tool / "sevsnpmeasure" / "cli.py").is_file()
+    source = SCRIPT.read_text()
+    assert '"pip"' not in source and '"venv"' not in source and "setuptools" not in source
+
+    # The unpacked source really runs, with exactly the tool's arguments.
+    monkeypatch.setattr(recompute.subprocess, "run", real_run)
+    assert recompute.measure(tool, Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0 quiet",
+                             vcpus=9, vcpu_type="EPYC-v4") == MEASUREMENT
+
+    # Unpacking again replaces what was there.
+    (tool / "sevsnpmeasure" / "extra.py").write_text("raise SystemExit(1)\n")
+    recompute.unpack_tool(archive, tmp_path / "tool")
+    assert not (tool / "sevsnpmeasure" / "extra.py").exists()
+
+
+def _link(name, target, kind):
+    info = tarfile.TarInfo(name)
+    info.type = kind
+    info.linkname = target
+    return info
+
+
+@pytest.mark.parametrize("extra, message", [
+    ([("../escape.py", b"x = 1\n")], "outside its tree"),
+    ([("/absolute.py", b"x = 1\n")], "outside its tree"),
+    ([("sev_snp_measure-0.0.13/link", _link("sev_snp_measure-0.0.13/link", "/etc/passwd", tarfile.SYMTYPE))],
+     "not a plain file"),
+    ([("sev_snp_measure-0.0.13/hard", _link("sev_snp_measure-0.0.13/hard", "sev_snp_measure-0.0.13/pyproject.toml",
+                                            tarfile.LNKTYPE))], "not a plain file"),
+    ([("other-1.0/sevsnpmeasure/cli.py", b"")], "one sevsnpmeasure package"),
+])
+def test_an_archive_that_is_not_a_plain_source_tree_is_refused(tmp_path, extra, message):
+    archive = _source_archive(tmp_path / "tool.tar.gz", TOOL_SOURCE + extra)
+    with pytest.raises(ValueError, match=message):
+        recompute.unpack_tool(archive, tmp_path / "tool")
+    assert not (tmp_path / "escape.py").exists()
+
+
+def test_an_archive_without_the_tool_package_is_refused(tmp_path):
+    archive = _source_archive(tmp_path / "tool.tar.gz", TOOL_SOURCE[:1])
+    with pytest.raises(ValueError, match="one sevsnpmeasure package"):
+        recompute.unpack_tool(archive, tmp_path / "tool")
 
 
 def _with_cmdline(cmdline, *, published=True, measurement=MEASUREMENT):
@@ -176,7 +236,7 @@ def _run_main(monkeypatch, tmp_path, document, *arguments, measured=MEASUREMENT)
     monkeypatch.setattr(recompute, "tool_artifact_url", lambda document: "https://example.invalid/tool.tar.gz")
     monkeypatch.setattr(recompute, "require_sha256", lambda *args, **kwargs: None)
     monkeypatch.setattr(recompute, "extract", lambda *args, **kwargs: [tmp_path / "firmware", tmp_path / "kernel"])
-    monkeypatch.setattr(recompute, "install_tool", lambda artifact, venv: tmp_path / "sev-snp-measure")
+    monkeypatch.setattr(recompute, "unpack_tool", lambda artifact, destination: tmp_path / "tool-source")
 
     def fake_measure(tool, firmware, kernel, cmdline, **kwargs):
         seen.append((cmdline, kwargs))

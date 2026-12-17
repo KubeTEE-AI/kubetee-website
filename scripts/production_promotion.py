@@ -89,7 +89,10 @@ def kernel_cmdline_sha256(cmdline: Any) -> str:
 def check_publishable_kernel_cmdline(cmdline: str) -> None:
     """Refuse a command line that looks like it carries a credential.
 
-    The message names the parameter, never its value.
+    This keeps such a value out of the signed, published document. It does not
+    keep it private: the command line is a workflow dispatch input, and the
+    public run log shows it before this check runs. The message names the
+    parameter, never its value.
     """
     if _URL_USERINFO.search(cmdline) is not None:
         raise ValueError(

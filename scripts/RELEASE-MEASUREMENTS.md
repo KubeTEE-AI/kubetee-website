@@ -206,14 +206,21 @@ It holds nothing secret: Kata builds it from its configuration, the
 dm-verity parameters of the guest image and the pod's kernel parameters, and
 the host that starts the guest reads it.
 
+The `kernel_cmdline` dispatch input is public from the moment it is entered.
+This repository's run log shows the inputs of a dispatch, and the `guest` job
+passes the command line on to the `promote` job as a job output, which is how
+it reaches the signer. So nothing secret may ever be typed there. The
+promotion refuses a command line with URL user information or a parameter
+named like a credential; that keeps such a value out of the signed document,
+and it does not take it back out of the run log.
+
 ## Recompute the launch measurement
 
 Anyone can recompute `snp.launch_measurement.sha384` from public inputs: the
 Kata release the document names, and the command line it publishes. You need
-`python3`, `curl`, `zstd` and `tar`.
+Python 3.11 or later, `curl`, `zstd`, `tar` and `jq`.
 
-With the script from this repository, which checks every download against
-the hashes in the document:
+With the script from this repository, which needs only the standard library:
 
 ```bash
 git clone https://github.com/KubeTEE-AI/kubetee-website.git && cd kubetee-website
@@ -225,11 +232,32 @@ It ends with `MATCH: the published command line reproduces
 snp.launch_measurement.sha384 <96 hex>` and exit status 0, or with
 `RECOMPUTATION REFUSED` and exit status 1.
 
+What each download is checked against:
+
+| Download | Checked against |
+|---|---|
+| Firmware and kernel, taken from the Kata release tarball | `snp.guest.firmware_sha256` and `snp.guest.kernel_sha256` in the signed document |
+| `sev-snp-measure` source archive, from PyPI | `snp.launch_measurement.tool_artifact_sha256` in the signed document |
+| Kata release tarball, from GitHub | the SHA-256 pinned in the script (`KATA_RELEASES`), per Kata version |
+
+The document names the Kata version, not the tarball, so the tarball's hash
+and the names of the two files inside it are the script's own pin. The result
+does not rest on that pin: the firmware and the kernel that are measured must
+have the hashes the document names, whatever tarball they came from.
+
+The tool is not built or installed. The script unpacks the source archive the
+document names and runs that source with the Python that runs the script, so
+no build tool or dependency that no hash pins takes part.
+
 Check the document's signature as well, and that the command line is the one
-its signed hash names (this needs the `cryptography` package):
+its signed hash names. This needs the `cryptography` package. Install the
+locked set this repository tests with into a virtual environment (many
+systems refuse `pip install` outside one):
 
 ```bash
-python3 scripts/check-release-publication.py --document /tmp/tee-measurements.json \
+python3 -m venv /tmp/kubetee-check
+/tmp/kubetee-check/bin/pip install --require-hashes --no-deps -r requirements-test.txt
+/tmp/kubetee-check/bin/python scripts/check-release-publication.py --document /tmp/tee-measurements.json \
   --image-ref "$(jq -r .provenance.image_ref /tmp/tee-measurements.json)" \
   --host-data "$(jq -r .snp.host_data.sha384_uncompressed_initdata_toml_prefix32 /tmp/tee-measurements.json)" \
   --require-current --require-kernel-cmdline
@@ -252,10 +280,16 @@ zstd -dc "kata-static-${KATA}-amd64.tar.zst" | tar -xf - \
 sha256sum opt/kata/share/ovmf/AMDSEV.fd opt/kata/share/kata-containers/vmlinuz-6.18.62-211
 jq -r '.snp.guest.firmware_sha256, .snp.guest.kernel_sha256' "$D"
 
-# The tool the document names; its SNP mode needs only the standard library.
-python3 -m venv /tmp/snp-measure
-/tmp/snp-measure/bin/pip install --no-deps sev-snp-measure==0.0.13
-/tmp/snp-measure/bin/sev-snp-measure --mode snp \
+# The tool the document names: its source archive from PyPI, checked against
+# the document, unpacked and run as it is. Nothing is built or installed; its
+# SNP mode needs only the standard library.
+TOOL_SHA="$(jq -r '.snp.launch_measurement.tool_artifact_sha256 | sub("^sha256:"; "")' "$D")"
+TOOL_API="$(jq -r '.snp.launch_measurement.tool_source | sub("^https://pypi.org/project/"; "https://pypi.org/pypi/") + "json"' "$D")"
+curl -fsSL -o sev-snp-measure.tar.gz \
+  "$(curl -fsS "$TOOL_API" | jq -r --arg h "$TOOL_SHA" '.urls[] | select(.digests.sha256 == $h) | .url')"
+echo "${TOOL_SHA}  sev-snp-measure.tar.gz" | sha256sum -c -
+mkdir tool && tar -xzf sev-snp-measure.tar.gz -C tool --strip-components=1
+PYTHONPATH="$PWD/tool" python3 -m sevsnpmeasure.cli --mode snp \
   --vcpus "$(jq -r .snp.guest.effective_vcpus "$D")" \
   --vcpu-type "$(jq -r .snp.guest.cpu_family "$D")" \
   --ovmf opt/kata/share/ovmf/AMDSEV.fd \
@@ -267,8 +301,9 @@ jq -r .snp.launch_measurement.sha384 "$D"
 
 The last two lines are equal. The kernel file name belongs to the Kata
 release; `recompute-snp-launch.py` pins it, with the tarball's SHA-256, per
-Kata version (`KATA_RELEASES`). The tool version is the one in
-`snp.launch_measurement.tool_source`.
+Kata version (`KATA_RELEASES`). By hand, the firmware, the kernel and the
+tool archive are each compared with a hash in the document; the tarball is
+not, and does not need to be.
 
 The command line also names the guest root image. Its `dm-mod.create`
 parameter is a dm-verity table; the two hex values after `sha256` are the

@@ -17,10 +17,11 @@ document (RELEASE-MEASUREMENTS.md, "Recompute the launch measurement").
    require the SHA-256 pinned below (the digest GitHub publishes for the asset).
 2. Extract the SNP firmware and the guest kernel and require the SHA-256 values
    the document names.
-3. Download the measurement tool's artifact from PyPI, require the SHA-256 the
-   document names, install it into a fresh virtual environment, and run it over
-   the firmware and kernel with the command line, at the document's vCPU count
-   and model.
+3. Download the measurement tool's source archive from PyPI, require the
+   SHA-256 the document names, unpack it, and run that source over the
+   firmware and kernel with the command line, at the document's vCPU count and
+   model. Nothing is built or installed: the code that runs is the archive the
+   document names, on the standard library alone.
 4. Write the recomputation that production_promotion.promote checks. It
    carries the command line, which the promotion publishes next to its hash.
 
@@ -30,6 +31,12 @@ when every live production report carries that measurement and every other
 input equals what the signed document names, so only the command line can have
 changed. The SNP command line is measured as SHA-256 over its bytes and one
 terminating NUL (``kernel_cmdline_terminator: nul`` in the document).
+
+What each download is checked against: the firmware, the kernel and the tool
+archive against SHA-256 values in the signed document; the Kata release
+tarball and the names of the firmware and kernel inside it against the pin in
+this script (``KATA_RELEASES``), because the document names the Kata version,
+not the tarball. Needs Python 3.11 or later, ``zstd`` and ``tar``.
 """
 from __future__ import annotations
 
@@ -42,6 +49,7 @@ import shutil
 import ssl
 import subprocess
 import sys
+import tarfile
 import urllib.request
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -174,23 +182,59 @@ def extract(tarball: Path, members: list[str], destination: Path) -> list[Path]:
     return [destination / member for member in members]
 
 
-def install_tool(artifact: Path, venv: Path) -> Path:
-    if venv.exists():
-        shutil.rmtree(venv)
-    subprocess.run([sys.executable, "-m", "venv", str(venv)], check=True)
-    # --no-deps: the SNP path needs only the standard library, and the declared
-    # cryptography dependency would be an input no digest pins.
-    subprocess.run(
-        [str(venv / "bin" / "python"), "-m", "pip", "install", "--disable-pip-version-check",
-         "--no-input", "--quiet", "--no-deps", str(artifact)],
-        check=True,
-    )
-    return venv / "bin" / "sev-snp-measure"
+TOOL_PACKAGE = "sevsnpmeasure"
+MAX_TOOL_SOURCE = 16 * 1024 * 1024
+# Runs the tool's command line entry point from the unpacked source. With -I
+# the interpreter ignores the environment, the user site and the current
+# directory, so the only code beside the standard library is that source.
+_RUN_TOOL = (
+    "import sys; sys.path.insert(0, sys.argv.pop(1)); "
+    "from sevsnpmeasure.cli import main; sys.exit(main())"
+)
+
+
+def unpack_tool(artifact: Path, destination: Path) -> Path:
+    """Unpack the hash-checked source archive and return its source directory.
+
+    Nothing is built or installed, so no build tool or dependency that no
+    digest pins takes part: the tool's SNP path needs only the standard
+    library. Only regular files and directories inside the archive's own tree
+    are written.
+    """
+    if destination.exists():
+        shutil.rmtree(destination)
+    destination.mkdir(parents=True)
+    root = destination.resolve()
+    written = 0
+    with tarfile.open(artifact, "r:gz") as archive:
+        for member in archive:
+            target = (root / member.name).resolve()
+            if target != root and root not in target.parents:
+                raise ValueError(f"the sev-snp-measure artifact has a member outside its tree: {member.name}")
+            if member.isdir():
+                target.mkdir(parents=True, exist_ok=True)
+                continue
+            if not member.isfile():
+                raise ValueError(f"the sev-snp-measure artifact has a member that is not a plain file: {member.name}")
+            written += member.size
+            if written > MAX_TOOL_SOURCE:
+                raise ValueError(f"the sev-snp-measure artifact unpacks to more than {MAX_TOOL_SOURCE} bytes")
+            source = archive.extractfile(member)
+            if source is None:
+                raise ValueError(f"the sev-snp-measure artifact member cannot be read: {member.name}")
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_bytes(source.read())
+    sources = [path for path in sorted(root.iterdir()) if (path / TOOL_PACKAGE / "cli.py").is_file()]
+    if len(sources) != 1:
+        raise ValueError(f"the sev-snp-measure artifact is not a source archive with one {TOOL_PACKAGE} package")
+    return sources[0]
 
 
 def measure(tool: Path, firmware: Path, kernel: Path, cmdline: str, *, vcpus: int, vcpu_type: str) -> str:
+    """Run the unpacked tool source ``tool`` and return the measurement."""
     argv = [
-        str(tool), "--mode", "snp", "--vcpus", str(vcpus), "--vcpu-type", vcpu_type,
+        sys.executable, "-I", "-c", _RUN_TOOL, str(tool),
+        "--mode", "snp", "--vcpus", str(vcpus), "--vcpu-type", vcpu_type,
         "--ovmf", str(firmware), "--kernel", str(kernel), "--append", cmdline,
         "--output-format", "hex",
     ]
@@ -234,7 +278,7 @@ def main() -> int:
         launch = document["snp"]["launch_measurement"]
         require_sha256(artifact, _digest(launch.get("tool_artifact_sha256"), "tool_artifact_sha256"),
                        "the sev-snp-measure artifact")
-        tool = install_tool(artifact, work / "venv")
+        tool = unpack_tool(artifact, work / "tool")
         measurement = measure(tool, firmware, kernel, cmdline,
                               vcpus=guest.get("effective_vcpus"), vcpu_type=guest.get("cpu_family"))
         update = build_update(document, measurement=measurement, cmdline=cmdline)

@@ -43,7 +43,8 @@ on:
           The guest job recomputes the measurement from the published Kata release;
           the promotion accepts it only if it is the measurement the live reports
           or the signed document carry. The command line is published as
-          snp.guest.kernel_cmdline, so it must hold nothing secret.
+          snp.guest.kernel_cmdline, and this input is visible in the public run
+          log as soon as it is entered, so it must hold nothing secret.
         required: false
         default: ""
 
@@ -175,7 +176,9 @@ jobs:
   guest:
     # Only when a kernel command line is given. Public inputs only: no
     # environment, no secret. Recomputes the launch measurement from the
-    # published Kata release with the tool the signed document names.
+    # published Kata release with the tool the signed document names. Its
+    # output, which carries the command line, goes to the promote job; like
+    # the dispatch input it is public in the run log.
     if: inputs.kernel_cmdline != ''
     runs-on: ubuntu-latest
     permissions:
