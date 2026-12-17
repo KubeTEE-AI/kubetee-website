@@ -157,3 +157,36 @@ def test_require_current_distinguishes_an_allowlisted_from_the_current_release(t
         "--require-current",
     )
     assert refused.returncode == 1
+
+
+def test_require_kernel_cmdline_reads_back_the_published_command_line(tmp_path):
+    import production_promotion
+
+    cmdline = "console=hvc0 root=/dev/vda1"
+    key_pem = KEY.private_bytes(
+        serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption(),
+    )
+
+    def document(**guest_changes):
+        unsigned = signed_document()
+        unsigned.pop("signature")
+        guest = unsigned["snp"]["guest"]
+        guest["kernel_cmdline_sha256"] = "sha256:" + production_promotion.kernel_cmdline_sha256(cmdline)
+        guest["kernel_cmdline_terminator"] = "nul"
+        guest.pop("kernel_cmdline", None)
+        guest.update(guest_changes)
+        return publisher.sign_record(unsigned, key_pem)
+
+    arguments = ("--image-ref", IMAGE, "--host-data", HOST_DATA, "--require-kernel-cmdline")
+    published = invoke(tmp_path, document(kernel_cmdline=cmdline), *arguments)
+    assert published.returncode == 0, published.stdout + published.stderr
+    assert "KERNEL COMMAND LINE: published" in published.stdout
+    # Only the hash: admitted, but the read-back does not pass yet.
+    hash_only = invoke(tmp_path, document(), *arguments)
+    assert hash_only.returncode == 4, hash_only.stdout + hash_only.stderr
+    assert "NO KERNEL COMMAND LINE" in hash_only.stdout
+    assert invoke(tmp_path, document(), "--image-ref", IMAGE, "--host-data", HOST_DATA).returncode == 0
+    # A signed command line that is not the one the hash names is refused.
+    wrong = invoke(tmp_path, document(kernel_cmdline=cmdline + " init=/bin/sh"), *arguments)
+    assert wrong.returncode == 1
+    assert "does not hash" in wrong.stdout

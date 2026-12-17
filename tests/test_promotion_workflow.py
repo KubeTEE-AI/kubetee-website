@@ -130,3 +130,45 @@ def test_publication_reads_back_the_current_record_after_pages():
     assert text.count("--require-current") == 2
     assert "continue-on-error" not in text
     assert "derive-production-release.py" not in text and "measure-release.py" not in text
+
+
+def test_the_command_line_of_the_current_release_is_published_like_a_promotion():
+    document = load()
+    text = WORKFLOW.read_text()
+    steps = {step["name"]: step for step in document["jobs"]["promote"]["steps"]}
+    sign = steps["Authenticate every production replica, promote and sign"]
+    # The signer step accepts exactly these outcomes of the promotion script.
+    assert "promote|publish-kernel-cmdline|already-current)" in sign["run"]
+    # Every revision that was signed is validated, checked, committed and deployed.
+    for name in (
+        "Validate the complete signed document",
+        "Independently admit the new current record from the signed file",
+        "Require a published command line to match its signed hash",
+        "Commit and publish only the signed record",
+        "Deploy the signed record through GitHub Pages",
+    ):
+        assert steps[name]["if"] == "steps.promote.outputs.action != 'already-current'", name
+    assert "steps.promote.outputs.action == 'promote'" not in text
+    order = list(steps)
+    assert order.index("Require a published command line to match its signed hash") < order.index(
+        "Commit and publish only the signed record"
+    )
+    assert "production_promotion.check_kernel_cmdline(document)" in steps[
+        "Require a published command line to match its signed hash"
+    ]["run"]
+    commit = steps["Commit and publish only the signed record"]
+    assert commit["env"] == {"ACTION": "${{ steps.promote.outputs.action }}"}
+    assert 'git commit -m "attestation: promote production current record to $CANDIDATE_IMAGE_REF"' in commit["run"]
+    assert 'git commit -m "attestation: publish the kernel command line of $CANDIDATE_IMAGE_REF"' in commit["run"]
+    assert commit["run"].count("git add ") == 1
+    assert "git add public/.well-known/tee-measurements.json" in commit["run"]
+    # The release was current before, so the read-back looks for the new field.
+    readback = steps["Read back public publication before declaring success"]
+    assert readback["env"] == {"ACTION": "${{ steps.promote.outputs.action }}"}
+    assert 'if [ "$ACTION" = "publish-kernel-cmdline" ]; then' in readback["run"]
+    assert "EXTRA=(--require-kernel-cmdline)" in readback["run"]
+    assert '--require-current "${EXTRA[@]}"' in readback["run"]
+    # The command line still reaches only the job without environment or secret.
+    for name, job in document["jobs"].items():
+        if name != "guest":
+            assert "KERNEL_CMDLINE" not in yaml.safe_dump(job.get("env", {})), name

@@ -1,11 +1,17 @@
 #!/usr/bin/env python3
-"""Recompute an SNP launch measurement for a new kernel command line.
+"""Recompute an SNP launch measurement from a kernel command line.
 
 Runs in promote-production-release.yml's ``guest`` job, which holds no
-environment and no secret. Every input is public: the kernel command line the
-production guests boot with, and the repository copy of tee-measurements.json,
-which names the Kata version, the SNP firmware and guest kernel hashes, the vCPU
-count and model, and the measurement tool with its artifact hash.
+environment and no secret, and on any reader's machine. Every input is public:
+the kernel command line the production guests boot with, and
+tee-measurements.json, which names the Kata version, the SNP firmware and
+guest kernel hashes, the vCPU count and model, and the measurement tool with
+its artifact hash.
+
+Without ``--kernel-cmdline`` it takes the command line the document publishes
+(``snp.guest.kernel_cmdline``) and requires the recomputed measurement to equal
+``snp.launch_measurement.sha384``: the check a reader runs against the signed
+document (RELEASE-MEASUREMENTS.md, "Recompute the launch measurement").
 
 1. Download the Kata release tarball for the named version from GitHub and
    require the SHA-256 pinned below (the digest GitHub publishes for the asset).
@@ -15,7 +21,8 @@ count and model, and the measurement tool with its artifact hash.
    document names, install it into a fresh virtual environment, and run it over
    the firmware and kernel with the command line, at the document's vCPU count
    and model.
-4. Write the recomputation that production_promotion.promote checks.
+4. Write the recomputation that production_promotion.promote checks. It
+   carries the command line, which the promotion publishes next to its hash.
 
 A recomputation proves only that this command line, with the named firmware,
 kernel, vCPUs and tool, yields this measurement. The promotion accepts it only
@@ -53,8 +60,7 @@ KATA_RELEASES = {
         "kernel": "./opt/kata/share/kata-containers/vmlinuz-6.18.62-211",
     },
 }
-# x86 COMMAND_LINE_SIZE is 2048 bytes including the terminating NUL.
-MAX_CMDLINE = 2047
+MAX_CMDLINE = production_promotion.MAX_KERNEL_CMDLINE
 MAX_DOWNLOAD = 2 * 1024 * 1024 * 1024
 _HEX64 = re.compile(r"[0-9a-f]{64}")
 _HEX96 = re.compile(r"[0-9a-f]{96}")
@@ -63,11 +69,16 @@ _TOOL_SOURCE = re.compile(r"https://pypi\.org/project/sev-snp-measure/([0-9]+(?:
 
 def cmdline_sha256(cmdline: str) -> str:
     """SHA-256 of the command line and its NUL, as SNP measures it."""
-    if not isinstance(cmdline, str) or not 1 <= len(cmdline) <= MAX_CMDLINE:
-        raise ValueError(f"the kernel command line must be 1 to {MAX_CMDLINE} characters")
-    if any(not 0x20 <= ord(character) <= 0x7E for character in cmdline):
-        raise ValueError("the kernel command line must be printable ASCII on one line")
-    return hashlib.sha256(cmdline.encode("ascii") + b"\0").hexdigest()
+    return production_promotion.kernel_cmdline_sha256(cmdline)
+
+
+def published_cmdline(document: dict) -> str:
+    """The command line the document publishes, checked against its hash."""
+    guest = document["snp"]["guest"]
+    if "kernel_cmdline" not in guest:
+        raise ValueError("the document publishes no snp.guest.kernel_cmdline: pass --kernel-cmdline")
+    production_promotion.check_kernel_cmdline(document)
+    return guest["kernel_cmdline"]
 
 
 def _digest(value: object, name: str) -> str:
@@ -100,6 +111,7 @@ def build_update(document: dict, *, measurement: str, cmdline: str) -> dict:
         raise ValueError("the recomputed measurement is not 96 lowercase hex characters")
     return production_promotion._validated_guest_update({
         "launch_measurement": measurement,
+        "kernel_cmdline": cmdline,
         "kernel_cmdline_sha256": cmdline_sha256(cmdline),
         "firmware_sha256": _digest(guest.get("firmware_sha256"), "firmware_sha256"),
         "kernel_sha256": _digest(guest.get("kernel_sha256"), "kernel_sha256"),
@@ -194,15 +206,17 @@ def measure(tool: Path, firmware: Path, kernel: Path, cmdline: str, *, vcpus: in
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--document", type=Path, required=True)
-    parser.add_argument("--kernel-cmdline", required=True)
+    parser.add_argument("--kernel-cmdline", help="default: the command line the document publishes")
     parser.add_argument("--work-dir", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--output", type=Path, help="write the recomputation for the promotion here")
     parser.add_argument("--kata-tarball", type=Path, help="a local copy of the release tarball (still hash-checked)")
     parser.add_argument("--tool-artifact", type=Path, help="a local copy of the tool artifact (still hash-checked)")
     args = parser.parse_args()
     try:
         document = json.loads(args.document.read_text())
-        cmdline_sha256(args.kernel_cmdline)
+        # An empty value is a mistake of the caller, never a request for the default.
+        cmdline = published_cmdline(document) if args.kernel_cmdline is None else args.kernel_cmdline
+        cmdline_sha256(cmdline)
         guest = document["snp"]["guest"]
         release = release_for(document)
         work = args.work_dir
@@ -221,14 +235,22 @@ def main() -> int:
         require_sha256(artifact, _digest(launch.get("tool_artifact_sha256"), "tool_artifact_sha256"),
                        "the sev-snp-measure artifact")
         tool = install_tool(artifact, work / "venv")
-        measurement = measure(tool, firmware, kernel, args.kernel_cmdline,
+        measurement = measure(tool, firmware, kernel, cmdline,
                               vcpus=guest.get("effective_vcpus"), vcpu_type=guest.get("cpu_family"))
-        update = build_update(document, measurement=measurement, cmdline=args.kernel_cmdline)
+        update = build_update(document, measurement=measurement, cmdline=cmdline)
+        if args.kernel_cmdline is None and measurement != launch.get("sha384"):
+            raise ValueError(
+                f"the published command line gives launch measurement {measurement}, "
+                f"not the document's {launch.get('sha384')}"
+            )
     except (Exception, SystemExit) as exc:
         print(f"RECOMPUTATION REFUSED: {exc}", file=sys.stderr)
         return 1
-    args.output.write_text(json.dumps(update, sort_keys=True) + "\n")
+    if args.output is not None:
+        args.output.write_text(json.dumps(update, sort_keys=True) + "\n")
     print("RECOMPUTED: " + json.dumps(update, sort_keys=True))
+    if args.kernel_cmdline is None:
+        print(f"MATCH: the published command line reproduces snp.launch_measurement.sha384 {measurement}")
     return 0
 
 

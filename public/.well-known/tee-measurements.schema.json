@@ -217,9 +217,18 @@
             "cpu_family": {"const": "EPYC-v4"},
             "kernel_cmdline_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
             "kernel_cmdline_terminator": {"type": "string", "enum": ["none", "nul"]},
+            "kernel_cmdline": {
+              "description": "The exact kernel command line the guest boots with (QEMU -append). kernel_cmdline_sha256 is the SHA-256 of these bytes followed by one NUL byte.",
+              "type": "string", "minLength": 1, "maxLength": 2047, "pattern": "^[ -~]+$"
+            },
             "composition_ref": {"type": "string", "format": "uri"},
             "agent_policy_ref": {"type": "string", "format": "uri"},
             "exec_process_allowed": {"const": false}
+          },
+          "if": {"required": ["kernel_cmdline"]},
+          "then": {
+            "required": ["kernel_cmdline_terminator"],
+            "properties": {"kernel_cmdline_terminator": {"const": "nul"}}
           }
         },
         "images": {

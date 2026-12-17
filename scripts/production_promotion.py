@@ -20,7 +20,11 @@ A promotion is allowed only when:
   the document names, over the published firmware and kernel it names, at its
   vCPU count and CPU model, for a new kernel command line. It must equal the
   measurement every pod reported, so only the command line can have changed.
-  Any other change of launch inputs is still refused here;
+  Any other change of launch inputs is still refused here. The recomputation
+  carries the command line itself, and the promotion publishes it as
+  ``snp.guest.kernel_cmdline`` next to its hash, so a reader can repeat the
+  recomputation. A recomputation for an unchanged measurement is accepted
+  when it restates the command line the document already commits to;
 * no observed CHIP_ID is listed as revoked;
 * the provenance comes from the image's verified SLSA attestation.
 
@@ -32,6 +36,7 @@ from __future__ import annotations
 
 import base64
 from copy import deepcopy
+import hashlib
 import json
 import re
 from typing import Any
@@ -57,9 +62,47 @@ _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 _VCPU_TYPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,31}")
 
 GUEST_UPDATE_FIELDS = frozenset({
-    "launch_measurement", "kernel_cmdline_sha256", "firmware_sha256",
+    "launch_measurement", "kernel_cmdline", "kernel_cmdline_sha256", "firmware_sha256",
     "kernel_sha256", "vcpus", "vcpu_type", "tool_artifact_sha256",
 })
+
+# x86 COMMAND_LINE_SIZE is 2048 bytes including the terminating NUL.
+MAX_KERNEL_CMDLINE = 2047
+# The command line is published in a signed public document. Kata builds it
+# from its own configuration, the guest image's dm-verity parameters and the
+# pod's kernel_params annotation, none of which is secret, and the host that
+# starts the guest reads it anyway. These two shapes would mean a credential
+# was put there by mistake; publishing it would make the mistake permanent.
+_URL_USERINFO = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^/\s@]*@")
+_CREDENTIAL_NAME = re.compile(r"passw|secret|token|credential|api[_-]?key|private[_-]?key", re.IGNORECASE)
+
+
+def kernel_cmdline_sha256(cmdline: Any) -> str:
+    """SHA-256 of the command line and its terminating NUL, as SNP measures it."""
+    if not isinstance(cmdline, str) or not 1 <= len(cmdline) <= MAX_KERNEL_CMDLINE:
+        raise ValueError(f"the kernel command line must be 1 to {MAX_KERNEL_CMDLINE} characters")
+    if any(not 0x20 <= ord(character) <= 0x7E for character in cmdline):
+        raise ValueError("the kernel command line must be printable ASCII on one line")
+    return hashlib.sha256(cmdline.encode("ascii") + b"\0").hexdigest()
+
+
+def check_publishable_kernel_cmdline(cmdline: str) -> None:
+    """Refuse a command line that looks like it carries a credential.
+
+    The message names the parameter, never its value.
+    """
+    if _URL_USERINFO.search(cmdline) is not None:
+        raise ValueError(
+            "the kernel command line has a URL with user information: it is published, "
+            "so it must not carry a credential"
+        )
+    for parameter in cmdline.split(" "):
+        name = parameter.split("=", 1)[0]
+        if _CREDENTIAL_NAME.search(name) is not None:
+            raise ValueError(
+                f"the kernel command line parameter {name!r} is named like a credential: "
+                "the command line is published, so it must not carry one"
+            )
 
 
 def _validated_guest_update(update: Any) -> dict[str, Any]:
@@ -69,6 +112,13 @@ def _validated_guest_update(update: Any) -> dict[str, Any]:
     for name in ("kernel_cmdline_sha256", "firmware_sha256", "kernel_sha256", "tool_artifact_sha256"):
         if not isinstance(update[name], str) or _HEX64.fullmatch(update[name]) is None:
             raise ValueError(f"guest update {name} must be 64 lowercase hex characters")
+    try:
+        digest = kernel_cmdline_sha256(update["kernel_cmdline"])
+        check_publishable_kernel_cmdline(update["kernel_cmdline"])
+    except ValueError as exc:
+        raise ValueError(f"guest update kernel_cmdline is refused: {exc}") from exc
+    if digest != update["kernel_cmdline_sha256"]:
+        raise ValueError("guest update kernel_cmdline does not hash to its kernel_cmdline_sha256")
     if not isinstance(update["launch_measurement"], str) or _HEX96.fullmatch(update["launch_measurement"]) is None:
         raise ValueError("guest update launch_measurement must be 96 lowercase hex characters")
     vcpus = update["vcpus"]
@@ -103,6 +153,64 @@ def _check_guest_update(document: dict[str, Any], update: dict[str, Any], measur
             "the recomputation used another vCPU count or model than the document names: "
             "only the kernel command line may change through a guest update"
         )
+
+
+def _check_same_cmdline(document: dict[str, Any], update: dict[str, Any]) -> None:
+    """Accept a recomputation for an unchanged measurement only as a restatement."""
+    if document["snp"]["guest"].get("kernel_cmdline_sha256") != "sha256:" + update["kernel_cmdline_sha256"]:
+        raise ValueError(
+            "the launch measurement is unchanged, but the recomputation used another "
+            "kernel command line than the one the document commits to"
+        )
+
+
+def check_kernel_cmdline(document: dict[str, Any]) -> None:
+    """Require a published command line to be the one its hash commits to."""
+    guest = document["snp"]["guest"]
+    if "kernel_cmdline" not in guest:
+        return
+    if guest.get("kernel_cmdline_terminator") != "nul":
+        raise ValueError("a published kernel command line is hashed with its terminating NUL")
+    if guest.get("kernel_cmdline_sha256") != "sha256:" + kernel_cmdline_sha256(guest["kernel_cmdline"]):
+        raise ValueError("snp.guest.kernel_cmdline does not hash to snp.guest.kernel_cmdline_sha256")
+
+
+def _publish_cmdline(snp: dict[str, Any], update: dict[str, Any]) -> None:
+    snp["guest"]["kernel_cmdline_sha256"] = "sha256:" + update["kernel_cmdline_sha256"]
+    snp["guest"]["kernel_cmdline"] = update["kernel_cmdline"]
+    snp["guest"]["kernel_cmdline_terminator"] = "nul"
+
+
+def publish_kernel_cmdline(document: dict[str, Any], *, guest_update: Any) -> dict[str, Any] | None:
+    """Return the unsigned next revision that publishes the current command line.
+
+    For the release that is already current. ``document`` must already be
+    signature-verified by the caller. The recomputation must reproduce the
+    launch measurement the document names, over the firmware, kernel, vCPUs,
+    CPU model and tool it names, and its command line must hash to the
+    ``kernel_cmdline_sha256`` the document already carries: the revision adds
+    the preimage of a hash that is already signed, and changes nothing else.
+    Returns ``None`` when the document already publishes that command line.
+    """
+    update = _validated_guest_update(guest_update)
+    version = document.get("version")
+    if not isinstance(version, int) or isinstance(version, bool) or version < 1:
+        raise ValueError("document has no positive version")
+    _, current_measurement, _ = _current_identity(document)
+    _check_guest_update(document, update, current_measurement)
+    _check_same_cmdline(document, update)
+    guest = document["snp"]["guest"]
+    if guest.get("kernel_cmdline") == update["kernel_cmdline"] and guest.get("kernel_cmdline_terminator") == "nul":
+        return None
+    entries = release_measurements.accepted_release_entries(document)
+    updated = deepcopy(document)
+    updated.pop("signature", None)
+    _publish_cmdline(updated["snp"], update)
+    updated["version"] = version + 1
+    check_kernel_cmdline(updated)
+    if release_measurements.accepted_release_entries(updated) != entries:
+        raise ValueError("publishing the command line must not change release_measurements")
+    return updated
 
 
 def _require(pattern: re.Pattern[str], value: Any, name: str) -> str:
@@ -284,9 +392,8 @@ def promote(
             )
         _check_guest_update(document, guest_update, measurement)
     elif guest_update is not None:
-        raise ValueError(
-            "the launch measurement is unchanged: a guest update applies only to a changed measurement"
-        )
+        _check_guest_update(document, guest_update, measurement)
+        _check_same_cmdline(document, guest_update)
     if not release_measurements.release_is_admitted(
         document, image_ref=image_ref, measurement=measurement, host_data=host_data,
     ):
@@ -325,7 +432,8 @@ def promote(
     snp["guest"]["agent_policy_ref"] = f"{SITE}{gateway_configs.ARTIFACT_ROOT}/{host_data}/initdata.toml"
     if guest_update is not None:
         snp["launch_measurement"]["sha384"] = guest_update["launch_measurement"]
-        snp["guest"]["kernel_cmdline_sha256"] = "sha256:" + guest_update["kernel_cmdline_sha256"]
+        _publish_cmdline(snp, guest_update)
+    check_kernel_cmdline(updated)
 
     chips = sorted({pod["chip_id"] for pod in pods})
     latest = max(pods, key=lambda pod: (release_measurements._parse_rfc3339(pod["verified_at"]), pod["pod"]))

@@ -10,6 +10,11 @@ applies ``production_promotion.promote`` and re-signs the whole document with
 the existing signer. ``release_measurements`` is never changed. Every refusal
 exits non-zero before the signing key is read and leaves the document
 untouched.
+
+For a release that is already current, a recomputation (``--guest-update``)
+that restates the command line the document already commits to adds
+``snp.guest.kernel_cmdline`` in one signed revision
+(``production_promotion.publish_kernel_cmdline``); nothing else changes.
 """
 from __future__ import annotations
 
@@ -104,6 +109,16 @@ def collect(*, host: str, host_data: str, expected_pods: int, deadline_seconds: 
     return list(observations.values())
 
 
+def _signing_key(args: argparse.Namespace) -> bytes:
+    """Read the signing key; called only after every check has passed."""
+    key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
+    if args.signing_key_file is not None:
+        key_pem = args.signing_key_file.read_bytes()
+    if not key_pem:
+        raise ValueError("TEE_MEASUREMENTS_SIGNING_KEY or --signing-key-file is required")
+    return key_pem
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-ref", required=True)
@@ -124,7 +139,8 @@ def main() -> int:
     parser.add_argument("--result-file", type=Path, required=True)
     parser.add_argument(
         "--guest-update", type=Path,
-        help="JSON recomputation from recompute-snp-launch.py, for a changed launch measurement",
+        help="JSON recomputation from recompute-snp-launch.py: for a changed launch "
+             "measurement, or to publish the command line of the current release",
     )
     args = parser.parse_args()
     try:
@@ -137,11 +153,32 @@ def main() -> int:
         checker.verify_document_signature(repository_document, key_document)
         if repository_document["version"] < public_document["version"]:
             raise ValueError("the repository document is older than the public document")
+        guest_update = None if args.guest_update is None else json.loads(args.guest_update.read_text())
         if production_promotion.is_current(
             repository_document, image_ref=args.image_ref, host_data=args.host_data,
         ):
-            args.result_file.write_text(json.dumps({"action": "already-current"}) + "\n")
-            print(f"ALREADY CURRENT: {args.image_ref} host_data={args.host_data}")
+            # The release is current. The only revision left to make is to
+            # publish the command line its signed hash already commits to.
+            updated = None
+            if guest_update is not None:
+                updated = production_promotion.publish_kernel_cmdline(
+                    repository_document, guest_update=guest_update,
+                )
+            if updated is None:
+                args.result_file.write_text(json.dumps({"action": "already-current"}) + "\n")
+                print(f"ALREADY CURRENT: {args.image_ref} host_data={args.host_data}")
+                return 0
+            signed = measure_release.publisher.sign_record(updated, _signing_key(args))
+            args.document.write_text(json.dumps(signed, indent=2) + "\n")
+            args.result_file.write_text(
+                json.dumps({"action": "publish-kernel-cmdline", "version": signed["version"]}) + "\n"
+            )
+            print(json.dumps({
+                "version": signed["version"],
+                "current": signed["provenance"]["image_ref"],
+                "kernel_cmdline_sha256": signed["snp"]["guest"]["kernel_cmdline_sha256"],
+                "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+            }, indent=2))
             return 0
         observations = collect(
             host=production_promotion.EVIDENCE_HOST,
@@ -164,14 +201,9 @@ def main() -> int:
             },
             observations=observations,
             expected_pods=args.expected_pods,
-            guest_update=None if args.guest_update is None else json.loads(args.guest_update.read_text()),
+            guest_update=guest_update,
         )
-        key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
-        if args.signing_key_file is not None:
-            key_pem = args.signing_key_file.read_bytes()
-        if not key_pem:
-            raise ValueError("TEE_MEASUREMENTS_SIGNING_KEY or --signing-key-file is required")
-        signed = measure_release.publisher.sign_record(updated, key_pem)
+        signed = measure_release.publisher.sign_record(updated, _signing_key(args))
         args.document.write_text(json.dumps(signed, indent=2) + "\n")
         args.result_file.write_text(json.dumps({"action": "promote", "version": signed["version"]}) + "\n")
         print(json.dumps({
