@@ -2388,8 +2388,9 @@ class SkillSplitTest(unittest.TestCase):
             self.assertEqual(scan["files"][name], digest)
 
     def test_the_core_is_short(self):
-        # One read for an agent: under 60 kB and 1,200 lines (a quarter of the skill before the split).
-        self.assertLess(len(self.core.encode("utf-8")), 60_000)
+        # One read for an agent: under 61 kB and 1,200 lines (a quarter of the skill before the split,
+        # plus the licence's Required Notice at the end).
+        self.assertLess(len(self.core.encode("utf-8")), 61_000)
         self.assertLess(len(self.core.splitlines()), 1200)
 
     def test_every_part_is_named_once_and_the_split_loses_nothing(self):
@@ -2634,7 +2635,9 @@ class HermesVersionsTest(unittest.TestCase):
             self.assertNotRegex(self.doc, other)
         allowed = ("tested_with:", "Hermes Agent 0.23.6 and 1.0.0 were tested", "Hermes 0.23.6 and 1.0.0 read",
                    "starts with `Hermes 1.0.0 and later:` or `Before Hermes 1.0.0:`",
-                   "follow the lines marked", "Hermes Agent 1.0.0 support")
+                   "follow the lines marked", "Hermes Agent 1.0.0 support",
+                   # The licence, not a Hermes version.
+                   "PolyForm-Shield-1.0.0", "PolyForm Shield License 1.0.0", "licenses/shield/1.0.0")
         bad = []
         for n, line in enumerate(self.doc.splitlines(), 1):
             if "1.0.0" not in line or any(a in line for a in allowed):
@@ -3846,9 +3849,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.14 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.14 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.14 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.15 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.15 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.15 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3877,7 +3880,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.14 codex")
+        launcher = self.block("kubetee-launcher 2.2.15 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3912,7 +3915,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.14 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.15 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4189,7 +4192,7 @@ elif "exec" in args:
         self.assertIn("an update does not rename it", step5)
         self.assertNotIn("If one key has that alias, that is the agent's key", step5)
         self.assertIn("never pick a key to block or delete by its alias alone", step5)
-        self.assertLess(len((ROOT / "SKILL.md").read_bytes()), 60000)
+        self.assertLess(len((ROOT / "SKILL.md").read_bytes()), 61000)  # with the licence's Required Notice
         # The stored key is matched to the listing by its SHA-256, never printed; no match: the user chooses.
         find = heredoc(self.doc, 'python3 - "$KEY_FILE" 3< <(B list-keys -w "$WALLET" -H "$HOTKEY" --json) <<\'EOF\'')
         home, env = self.home()
@@ -4222,7 +4225,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.14 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.15 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
