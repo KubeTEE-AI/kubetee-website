@@ -81,13 +81,23 @@ def commit_on_main(fleet_dir: Path, fleet_commit: str, main_ref: str) -> bool:
 
 
 def commit_is_pull_request_head(
-    fleet_dir: Path, fleet_commit: str, head_ref: str, main_ref: str
+    fleet_dir: Path, fleet_commit: str, head_ref: str, main_ref: str,
+    branch_namespace: str = "refs/remotes/origin/",
 ) -> None:
-    """Raise unless fleet_commit is head_ref, up to date with main_ref, and
-    changes only the production directory against it."""
+    """Raise unless fleet_commit is head_ref, is on a branch of the Fleet
+    repository itself (a fork's pull request head is on none), is up to date
+    with main_ref, and changes only the production directory against it."""
     resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
     if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
         raise ValueError(f"fleet commit {fleet_commit} is not the head of the pull request ({head_ref})")
+    branches = _git(fleet_dir, "for-each-ref", "--format=%(refname)", "--contains", fleet_commit, branch_namespace)
+    if branches.returncode != 0 or not [
+        ref for ref in branches.stdout.decode().splitlines() if ref and not ref.endswith("/HEAD")
+    ]:
+        raise ValueError(
+            f"the pull request head {fleet_commit} is on no branch of the Fleet repository "
+            "(a fork's pull request is never signed before merge)"
+        )
     ancestor = _git(fleet_dir, "merge-base", "--is-ancestor", main_ref, fleet_commit)
     if ancestor.returncode != 0:
         raise ValueError(f"the pull request head {fleet_commit} is not up to date with {main_ref}")
@@ -231,6 +241,7 @@ def deployed(
     main_ref: str,
     python: str = sys.executable,
     head_ref: str | None = None,
+    branch_namespace: str = "refs/remotes/origin/",
 ) -> dict:
     """Return the identity production pins at a Fleet main commit, or raise.
 
@@ -249,7 +260,7 @@ def deployed(
     if not isinstance(fleet_commit, str) or _COMMIT.fullmatch(fleet_commit) is None:
         raise ValueError("fleet_commit must be a full 40-hex commit id")
     if head_ref is not None:
-        commit_is_pull_request_head(fleet_dir, fleet_commit, head_ref, main_ref)
+        commit_is_pull_request_head(fleet_dir, fleet_commit, head_ref, main_ref, branch_namespace)
     elif not commit_on_main(fleet_dir, fleet_commit, main_ref):
         raise ValueError(f"fleet commit {fleet_commit} is not on {main_ref}")
 
@@ -318,6 +329,8 @@ def main() -> int:
         help="Fleet pull request number: sign its up-to-date head before merge (needs --head-ref)",
     )
     parser.add_argument("--head-ref", default="", help="ref that names the pull request head")
+    parser.add_argument("--branch-namespace", default="refs/remotes/origin/",
+                        help="refs that hold the Fleet repository's own branches")
     args = parser.parse_args()
     try:
         if args.pull_request or args.head_ref:
@@ -332,6 +345,7 @@ def main() -> int:
                 requested_host_data=args.host_data,
                 main_ref=args.main_ref,
                 head_ref=args.head_ref,
+                branch_namespace=args.branch_namespace,
             )
             result["pull_request"] = int(args.pull_request)
         else:

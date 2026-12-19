@@ -343,7 +343,7 @@ def test_an_up_to_date_pull_request_head_that_changes_only_production_is_read(fl
     head, host_data = pull_request_fleet(fleet)
     result = recompute.deployed(
         fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
-        main_ref="main", head_ref="topic",
+        main_ref="main", head_ref="topic", branch_namespace="refs/heads/",
     )
     assert result["host_data"] == host_data
     assert result["on_main"] is False
@@ -353,7 +353,7 @@ def test_a_pull_request_that_also_changes_scripts_is_refused(fleet):
     head, host_data = pull_request_fleet(fleet, extra={"scripts/release-inputs.py": INPUTS_STUB + "\n# x\n"})
     with pytest.raises(ValueError, match="changes nothing outside"):
         recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
-                           main_ref="main", head_ref="topic")
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
 def test_a_pull_request_behind_main_is_refused(fleet):
@@ -364,7 +364,7 @@ def test_a_pull_request_behind_main_is_refused(fleet):
     git(fleet, "commit", "-q", "-m", "main moved")
     with pytest.raises(ValueError, match="not up to date"):
         recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
-                           main_ref="main", head_ref="topic")
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
 def test_a_commit_that_is_not_the_pull_request_head_is_refused(fleet):
@@ -374,7 +374,7 @@ def test_a_commit_that_is_not_the_pull_request_head_is_refused(fleet):
     git(fleet, "commit", "-q", "-m", "later push")
     with pytest.raises(ValueError, match="not the head of the pull request"):
         recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
-                           main_ref="main", head_ref="topic")
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
 def test_a_pull_request_that_changes_the_image_is_refused(fleet):
@@ -382,7 +382,7 @@ def test_a_pull_request_that_changes_the_image_is_refused(fleet):
     other = IMAGE.replace("test.7", "test.8")
     with pytest.raises(ValueError, match="pins"):
         recompute.deployed(fleet, fleet_commit=head, image_ref=other, requested_host_data=host_data,
-                           main_ref="main", head_ref="topic")
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
 def test_pull_request_cli_reports_off_main_and_the_number(fleet, tmp_path):
@@ -391,7 +391,8 @@ def test_pull_request_cli_reports_off_main_and_the_number(fleet, tmp_path):
     result = subprocess.run(
         [sys.executable, str(SCRIPT), "--fleet-dir", str(fleet), "--fleet-commit", head,
          "--image-ref", IMAGE, "--host-data", host_data, "--main-ref", "main",
-         "--pull-request", "17", "--head-ref", "topic", "--github-output", str(output)],
+         "--pull-request", "17", "--head-ref", "topic", "--branch-namespace", "refs/heads/",
+         "--github-output", str(output)],
         capture_output=True, text=True,
     )
     assert result.returncode == 0, result.stderr
@@ -413,3 +414,14 @@ def test_pull_request_cli_refuses_incomplete_arguments(fleet, tmp_path, extra):
     )
     assert result.returncode == 1
     assert not output.exists()
+
+
+def test_a_head_on_no_fleet_branch_is_refused(fleet):
+    """A fork's pull request head exists only under refs/pull/<n>/head."""
+    head, host_data = pull_request_fleet(fleet)
+    git(fleet, "update-ref", "refs/pull/17/head", head)
+    git(fleet, "checkout", "-q", "main")
+    git(fleet, "branch", "-q", "-D", "topic")
+    with pytest.raises(ValueError, match="on no branch of the Fleet repository"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="refs/pull/17/head", branch_namespace="refs/heads/")

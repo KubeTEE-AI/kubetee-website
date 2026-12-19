@@ -121,6 +121,8 @@ unless:
 
 - the checked-out head is exactly `fleet_commit` (a later push makes the
   request stale);
+- the commit is on a branch of the Fleet repository itself (a fork's pull
+  request head exists only under `refs/pull/<n>/head` and is refused);
 - `main` is an ancestor of the head (the branch is up to date, so the merge
   deploys this tree);
 - every path the head changes against `main` is under `litellm/production`,
@@ -131,9 +133,12 @@ unless:
 It reports `on_main=false` and the number; `production_derivation.plan`
 accepts `on_main=false` only together with that same pull request number.
 The entry is the same derived entry: `derivation.fleet_commit` names the pull
-request head. The website does not see whether the pull request is still open:
-Fleet checks that before it dispatches, and a signed head that is never merged
-can be withdrawn (below).
+request head. The website does not see whether the pull request is still open or who
+approved it (its deploy key cannot read the GitHub API): Fleet checks that the
+dispatcher is the repository owner and that the pull request is open, into
+main and from the repository before it dispatches, so this mode trusts the
+holder of Fleet's dispatch token as the main-commit mode does. A signed head
+that is never merged can be withdrawn (below).
 
 ## Withdrawal of a dropped entry
 
