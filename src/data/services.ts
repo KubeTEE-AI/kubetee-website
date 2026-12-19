@@ -25,7 +25,7 @@ export const boards = {
     name: 'Terminal-Bench 4.1',
     short: 'Terminal-Bench 4.1',
     what: 'share of real software tasks completed in a computer terminal',
-    src: 'https://www.tbench.ai/leaderboard',
+    src: 'https://www.tbench.ai/?version=4.1',
   },
   vals: {
     name: 'Vals Index',
