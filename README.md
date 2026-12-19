@@ -101,3 +101,7 @@ the user.
 ## Brand assets
 
 `public/brand/` contains the official logos and icons (SVG, PNG, PDF, high-res JPG) plus the brand guidelines PDF. Usage do's and don'ts: `public/brand/README.md`.
+
+## Licence
+
+Copyright (c) 2026 KubeTEE AI LTD. This repository is source-available under the [PolyForm Shield License 1.0.0](LICENSE) from 2026-12-19: any purpose is permitted except providing a product that competes with it, as the licence defines. It is not an open-source licence. The KubeTEE name and logo are not licensed.
