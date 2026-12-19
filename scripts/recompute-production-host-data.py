@@ -47,6 +47,8 @@ import tarfile
 import tempfile
 
 FLEET_PRODUCTION_DIR = "infrastructure/kubetee/infrastructure/litellm/production"
+# Files a recompute could execute; a pull request that changes one is refused.
+PULL_REQUEST_CODE_SUFFIXES = (".py", ".pyc", ".so", ".sh", ".pth")
 IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
 _IMAGE_REF = re.compile(
     r"ghcr\.io/kubetee-ai/litellm-database:([A-Za-z0-9._+-]+@sha256:[0-9a-f]{64})"
@@ -86,7 +88,8 @@ def commit_is_pull_request_head(
 ) -> None:
     """Raise unless fleet_commit is head_ref, is on a branch of the Fleet
     repository itself (a fork's pull request head is on none), is up to date
-    with main_ref, and changes only the production directory against it."""
+    with main_ref, and changes only the production directory against it, and
+    no code (``PULL_REQUEST_CODE_SUFFIXES``) inside it."""
     resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
     if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
         raise ValueError(f"fleet commit {fleet_commit} is not the head of the pull request ({head_ref})")
@@ -112,6 +115,14 @@ def commit_is_pull_request_head(
         raise ValueError(
             "a pull request may be signed before merge only when it changes nothing "
             f"outside {FLEET_PRODUCTION_DIR}: {', '.join(sorted(outside)[:5])}"
+        )
+    # The recompute imports the production directory's encode-initdata.py:
+    # a pull request that changes code there would run its own checker.
+    code = [path for path in paths if path.endswith(PULL_REQUEST_CODE_SUFFIXES)]
+    if code:
+        raise ValueError(
+            "a pull request that changes code in the production directory is never "
+            f"signed before merge: {', '.join(sorted(code)[:5])}"
         )
 
 

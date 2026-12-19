@@ -127,6 +127,9 @@ unless:
   deploys this tree);
 - every path the head changes against `main` is under `litellm/production`,
   so Fleet's `scripts/` are `main`'s;
+- none of those paths is code (`.py`, `.pyc`, `.so`, `.sh`, `.pth`): the
+  recompute imports the production directory's `encode-initdata.py`, so a
+  pull request that changes it would run its own checker;
 - the commit already pins the requested image (nothing is substituted), with
   the deployed checks (`cc_init_data` decompresses to the InitData).
 

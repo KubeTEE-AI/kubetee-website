@@ -356,6 +356,15 @@ def test_a_pull_request_that_also_changes_scripts_is_refused(fleet):
                            main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
+@pytest.mark.parametrize("name", ["encode-initdata.py", "tools/compose-bundle.sh", "helper.so"])
+def test_a_pull_request_that_changes_production_code_is_refused(fleet, name):
+    (fleet / PRODUCTION / "tools").mkdir(exist_ok=True)
+    head, host_data = pull_request_fleet(fleet, extra={f"{PRODUCTION}/{name}": "# changed\n"})
+    with pytest.raises(ValueError, match="changes code in the production directory"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
+
+
 def test_a_pull_request_behind_main_is_refused(fleet):
     head, host_data = pull_request_fleet(fleet)
     git(fleet, "checkout", "-q", "main")
