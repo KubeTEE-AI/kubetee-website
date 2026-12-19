@@ -1,0 +1,10 @@
+PASS backend-evidence-format schema kubetee.tdx-evidence/1 tee tdx
+PASS registry-signature ed25519
+PASS registry-anti-rollback chain-links revision 8 transition 4c670429ae54c07945a56c2366cae9c4f2d0435a5a7c315addeee0ba5f8519d8 floor None
+PASS tdx-quote intel-dcap pinned-root+crls+pck-chain+qe-report+quote-signature+tcb-info+qe-identity tcb_status=UpToDate advisories=- fmspc=00a06d080000 td_attributes=0000001000000000 (no DEBUG) trailing_zero_bytes=307
+PASS tdx-evidence-binding report_data = SHA-256(statement)||nonce for the caller's nonce; statement purpose; keyset_digest; event log digests replay to RTMR0-3; the digest, report_data and epoch members equal the quote and its statement; statement issued_at=2026-12-10T17:57:12Z
+FAIL registry-match: registry rejected: registry-no-match: live registers match no active record (6 active checked)
+SKIP tdx-machine-identity registry-match-failed
+UNPROVEN backend-deployment-config the evidence carries no vm_config.initdata_toml: MRCONFIGID of the verified quote is 9d3de4f4db7b0da53e15959f850712582f284504dcb5c3f6be81b1505a36ab5aa84d98614d4ae475892238478799965b (no record was matched), but the InitData document it is the SHA-384 of was not presented, so its content was not checked
+UNVERIFIED gpu-evidence present and not verified: count=1 arch=BLACKWELL evidence_digest=sha256:4d762a30c8464a3a8617aff7ddd6aa2b9ec62886396a583c49c347c4ea4cc878; the per-GPU reports are not in the evidence and the TDX quote does not cover this block
+VERDICT FAIL backend-evidence

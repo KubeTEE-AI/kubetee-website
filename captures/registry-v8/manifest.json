@@ -1,0 +1,121 @@
+{
+  "previous": {
+    "version": 7,
+    "transition_hash": "f5ef9e61f43b42c9fffcdfbeb7a09e0470678162d3d65bc94e43359186745840"
+  },
+  "never_sign": [],
+  "keep": [
+    {
+      "id": "deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887",
+      "initdata_policy": "dsv41-flash-dallas",
+      "serving_manifests": [
+        "deepseek-v4-1-flash-1214-sglang-b200-cc.yaml"
+      ]
+    },
+    {
+      "id": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2",
+      "initdata_policy": "kimi-k3-1-pro",
+      "serving_manifests": [
+        "kimi-k3-1-pro-sglang-b300-cc.yaml"
+      ]
+    },
+    {
+      "id": "minimax-h3-image-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-0ea758e8",
+      "initdata_policy": "minimax-h3-image-dallas",
+      "serving_manifests": [
+        "minimax-h3-image-vllm-omni-b200-dallas-cc.yaml"
+      ]
+    },
+    {
+      "id": "minimax-h3-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-46cd3059",
+      "initdata_policy": "minimax-h3-dallas",
+      "serving_manifests": [
+        "minimax-h3-vllm-omni-b200-dallas-cc.yaml"
+      ]
+    },
+    {
+      "id": "reax-1.5-reax15-1d32244f3d7e-r49347764497-1-initdata-89e45709",
+      "initdata_policy": "reax-1-5-dallas",
+      "serving_manifests": [
+        "reax-1-5-b200-dallas-cc.yaml"
+      ]
+    }
+  ],
+  "retire": [
+    {
+      "id": "reax-1.4-reax14-e032d409053a-r48508093542-1-initdata-9d3de4f4",
+      "reason": "REAX-1.4 was replaced by REAX-1.5 (record reax-1.5-reax15-1d32244f3d7e-r49347764497-1-initdata-89e45709); no gateway routes to it."
+    }
+  ],
+  "retired_on": "2026-12-20",
+  "add": [
+    {
+      "id_prefix": "kimi-k3.1-pro-kata450",
+      "label": "kimi-k3-1-pro39-kata450",
+      "model": "moonshotai/kimi-k3.1-pro",
+      "gateway_model": "moonshotai/kimi-k3.1-pro-tee",
+      "checkpoint": "moonshotai/Kimi-K3.1-Pro",
+      "checkpoint_loader": "snapshot_download",
+      "checkpoint_revision": "6d0a0202956796543364d666ab19c6ad1a494ee1",
+      "checkpoint_downloads": [
+        [
+          "moonshotai/Kimi-K3.1-Pro",
+          "6d0a0202956796543364d666ab19c6ad1a494ee1"
+        ],
+        [
+          "RadixArk/Kimi-K3.1-Dflash2-Preview",
+          "d0d8bc2e3c6d0a195d2e00a49017e71ca8d881f1"
+        ]
+      ],
+      "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+      "serving_runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs-k450",
+      "serving_manifest": "kimi-k3-1-pro39-sglang-b300-cc.yaml",
+      "initdata_policy": "kimi-k3-1-pro",
+      "gpu_count": 8,
+      "kbs_url": "https://kbs.kubetee.ai",
+      "node": "lu-b300-39",
+      "accept_zero_padding": 307,
+      "require_litellm_model_id_prefix": "6624da36",
+      "capture_request": {
+        "method": "POST",
+        "path": "/v1/chat/completions",
+        "json": {
+          "model": "moonshotai/kimi-k3.1-pro-tee",
+          "messages": [
+            {
+              "role": "user",
+              "content": "Say OK."
+            }
+          ],
+          "max_tokens": 4
+        }
+      },
+      "guest": {
+        "kata_version": "4.5.0",
+        "kata_commit": "9320643bebdd1a668e3924dca2763521047f418c",
+        "kata_deploy_chart": "4.5.0",
+        "kata_deploy_image": "quay.io/kata-containers/kata-deploy:4.5.0@sha256:25e0c5b87004e0567e65b43ed54c0e609730f385eb611e395570d2fd06fa7701",
+        "install_prefix": "/opt/kata-k450",
+        "node_runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs-k450",
+        "shim_overlay_image": null,
+        "shim_sha256": "a0dd8535230571aecbd87178946b72c68ed7df4b5f98a4decd6a9630e2b267c7",
+        "ovmf_fd_sha256": "2a2dc2710b0cfafc813310c7e98c67b72b919b8e1572d52a4c79466a2e499226",
+        "kernel_file": "vmlinuz-6.18.62-216-nvidia-gpu",
+        "kernel_sha256": "96cfe89528caaab7366ae05df9c9839a781c95badebc6e783ec55fa4d8a8b687",
+        "image_file": "kata-ubuntu-resolute-nvidia.image",
+        "image_sha256": "2e74fbd28096f37ad80a5fca4037c16a5710391774f47785b3f8d110532f256f",
+        "gpu_extension_image_file": "kata-ubuntu-resolute-nvidia-gpu-extension-615.71.09.image",
+        "gpu_extension_image_sha256": "d3807e52a7b4193e770b940edc9432df2fdce67851a1965747ca4dff03ef609c",
+        "coco_extension_image_file": "kata-containers-coco-extension.img",
+        "coco_extension_image_sha256": "ab0b0f8417e167abc5fbc1303ab65353dd6c3d66d6f8d1576ec8036f2a737197"
+      },
+      "captures": [
+        {
+          "dir": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z",
+          "node": "lu-b300-39",
+          "accept_zero_padding": 307
+        }
+      ]
+    }
+  ]
+}
