@@ -47,8 +47,13 @@ import tarfile
 import tempfile
 
 FLEET_PRODUCTION_DIR = "infrastructure/kubetee/infrastructure/litellm/production"
-# Files a recompute could execute; a pull request that changes one is refused.
-PULL_REQUEST_CODE_SUFFIXES = (".py", ".pyc", ".so", ".sh", ".pth")
+# The only files a pull request signed before merge may change: data, never
+# code. The recompute imports the production directory's encode-initdata.py,
+# so anything else (and any mode other than a plain file) is refused.
+PULL_REQUEST_DATA_SUFFIXES = (
+    ".yaml", ".yml", ".toml", ".json", ".rego", ".rego.in", ".tpl", ".txt", ".md", ".jwk",
+)
+PULL_REQUEST_FILE_MODES = ("100644", "000000")
 IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
 _IMAGE_REF = re.compile(
     r"ghcr\.io/kubetee-ai/litellm-database:([A-Za-z0-9._+-]+@sha256:[0-9a-f]{64})"
@@ -89,7 +94,8 @@ def commit_is_pull_request_head(
     """Raise unless fleet_commit is head_ref, is on a branch of the Fleet
     repository itself (a fork's pull request head is on none), is up to date
     with main_ref, and changes only the production directory against it, and
-    no code (``PULL_REQUEST_CODE_SUFFIXES``) inside it."""
+    only data files (``PULL_REQUEST_DATA_SUFFIXES``,
+    plain file modes) inside it."""
     resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
     if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
         raise ValueError(f"fleet commit {fleet_commit} is not the head of the pull request ({head_ref})")
@@ -104,10 +110,19 @@ def commit_is_pull_request_head(
     ancestor = _git(fleet_dir, "merge-base", "--is-ancestor", main_ref, fleet_commit)
     if ancestor.returncode != 0:
         raise ValueError(f"the pull request head {fleet_commit} is not up to date with {main_ref}")
-    changed = _git(fleet_dir, "diff", "--name-only", "--no-renames", main_ref, fleet_commit)
+    changed = _git(fleet_dir, "diff", "--raw", "--no-renames", "--no-abbrev", main_ref, fleet_commit)
     if changed.returncode != 0:
         raise ValueError("cannot list the pull request's changes against main")
-    paths = [line for line in changed.stdout.decode().splitlines() if line]
+    entries = []
+    for line in changed.stdout.decode(errors="replace").splitlines():
+        if not line:
+            continue
+        meta, _, path = line.partition("\t")
+        fields = meta.split()
+        if len(fields) != 5 or not path:
+            raise ValueError(f"cannot read the pull request change {line!r}")
+        entries.append((fields[1], path))
+    paths = [path for _, path in entries]
     if not paths:
         raise ValueError("the pull request changes nothing against main")
     outside = [path for path in paths if not path.startswith(FLEET_PRODUCTION_DIR + "/")]
@@ -116,13 +131,16 @@ def commit_is_pull_request_head(
             "a pull request may be signed before merge only when it changes nothing "
             f"outside {FLEET_PRODUCTION_DIR}: {', '.join(sorted(outside)[:5])}"
         )
-    # The recompute imports the production directory's encode-initdata.py:
-    # a pull request that changes code there would run its own checker.
-    code = [path for path in paths if path.endswith(PULL_REQUEST_CODE_SUFFIXES)]
-    if code:
+    # Fail closed: only data files, as plain files (no executable bit, no
+    # symbolic link, no submodule).
+    not_data = sorted(
+        path for mode, path in entries
+        if not path.endswith(PULL_REQUEST_DATA_SUFFIXES) or mode not in PULL_REQUEST_FILE_MODES
+    )
+    if not_data:
         raise ValueError(
-            "a pull request that changes code in the production directory is never "
-            f"signed before merge: {', '.join(sorted(code)[:5])}"
+            "a pull request signed before merge may change only data files in the production "
+            f"directory, as plain files: {', '.join(not_data[:5])}"
         )
 
 

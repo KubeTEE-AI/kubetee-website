@@ -356,11 +356,22 @@ def test_a_pull_request_that_also_changes_scripts_is_refused(fleet):
                            main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
 
-@pytest.mark.parametrize("name", ["encode-initdata.py", "tools/compose-bundle.sh", "helper.so"])
-def test_a_pull_request_that_changes_production_code_is_refused(fleet, name):
+@pytest.mark.parametrize("name", ["encode-initdata.py", "tools/compose-bundle.sh", "helper.so", "notes.cfg"])
+def test_a_pull_request_that_changes_anything_but_data_is_refused(fleet, name):
     (fleet / PRODUCTION / "tools").mkdir(exist_ok=True)
     head, host_data = pull_request_fleet(fleet, extra={f"{PRODUCTION}/{name}": "# changed\n"})
-    with pytest.raises(ValueError, match="changes code in the production directory"):
+    with pytest.raises(ValueError, match="may change only data files"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
+
+
+def test_a_pull_request_that_makes_a_data_file_executable_is_refused(fleet):
+    head, host_data = pull_request_fleet(fleet, extra={f"{PRODUCTION}/extra.yaml": "a: 1\n"})
+    (fleet / PRODUCTION / "extra.yaml").chmod(0o755)
+    git(fleet, "add", ".")
+    git(fleet, "commit", "-q", "-m", "mode")
+    head = git(fleet, "rev-parse", "HEAD")
+    with pytest.raises(ValueError, match="may change only data files"):
         recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
                            main_ref="main", head_ref="topic", branch_namespace="refs/heads/")
 
