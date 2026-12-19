@@ -98,6 +98,11 @@ def main() -> int:
         help="also require the top-level current production record to name this "
              "image_ref and host_data (exit 3 when it names another release)",
     )
+    parser.add_argument(
+        "--require-kernel-cmdline", action="store_true",
+        help="also require the document to publish snp.guest.kernel_cmdline, the "
+             "preimage of the signed kernel_cmdline_sha256 (exit 4 when it does not)",
+    )
     args = parser.parse_args()
     try:
         document = load_json(args.document)
@@ -125,6 +130,15 @@ def main() -> int:
                 print(f"NOT CURRENT: the production record names {current_image} host_data={current_host_data}")
                 return 3
             print(f"CURRENT: the production record names {current_image} host_data={current_host_data}")
+        if args.require_kernel_cmdline:
+            # Imported here: the checks above keep their imports as they were.
+            import production_promotion
+            guest = document["snp"]["guest"]
+            if "kernel_cmdline" not in guest:
+                print("NO KERNEL COMMAND LINE: the document publishes only its hash")
+                return 4
+            production_promotion.check_kernel_cmdline(document)
+            print(f"KERNEL COMMAND LINE: published, hashes to {guest['kernel_cmdline_sha256']}")
         return 0
     except Exception as exc:
         print(f"NOT ADMITTED: publication verification failed: {exc}")

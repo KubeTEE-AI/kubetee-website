@@ -13,7 +13,10 @@
 #       every production replica, moves the old current record to `previous`,
 #       re-signs with the existing signer and publishes like measure-release.
 # `release_measurements` is never changed, so neither current nor previous can
-# be evicted. An exact release that is already current is not re-signed.
+# be evicted. An exact release that is already current is not re-signed, with
+# one exception: a dispatch that passes `kernel_cmdline` for the current release
+# publishes that command line (`snp.guest.kernel_cmdline`) once, after the
+# `guest` job reproduced the signed launch measurement from it.
 name: promote-production-release
 run-name: promote-production-release ${{ inputs.request_id }}
 
@@ -34,10 +37,14 @@ on:
         required: true
       kernel_cmdline:
         description: >-
-          Only when the launch measurement changes with a new kernel command line:
-          the exact command line the production guests boot with (QEMU -append).
+          The exact command line the production guests boot with (QEMU -append).
+          Required when the launch measurement changes with a new command line;
+          optional otherwise, to publish the command line of the current release.
           The guest job recomputes the measurement from the published Kata release;
-          the promotion accepts it only if every live report carries it.
+          the promotion accepts it only if it is the measurement the live reports
+          or the signed document carry. The command line is published as
+          snp.guest.kernel_cmdline, and this input is visible in the public run
+          log as soon as it is entered, so it must hold nothing secret.
         required: false
         default: ""
 
@@ -167,9 +174,11 @@ jobs:
             "ghcr.io/kubetee-ai/litellm-database@${BASH_REMATCH[1]}" > /dev/null
 
   guest:
-    # Only for a new kernel command line. Public inputs only: no environment,
-    # no secret. Recomputes the launch measurement from the published Kata
-    # release with the tool the signed document names.
+    # Only when a kernel command line is given. Public inputs only: no
+    # environment, no secret. Recomputes the launch measurement from the
+    # published Kata release with the tool the signed document names. Its
+    # output, which carries the command line, goes to the promote job; like
+    # the dispatch input it is public in the run log.
     if: inputs.kernel_cmdline != ''
     runs-on: ubuntu-latest
     permissions:
@@ -292,12 +301,12 @@ jobs:
             "${GUEST_ARGS[@]}"
           ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/promote-result.json")
           case "$ACTION" in
-            promote|already-current) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            promote|publish-kernel-cmdline|already-current) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
             *) echo "unexpected promotion action $ACTION" >&2; exit 1 ;;
           esac
 
       - name: Validate the complete signed document
-        if: steps.promote.outputs.action == 'promote'
+        if: steps.promote.outputs.action != 'already-current'
         run: |
           python3 - <<'PY'
           import json
@@ -310,7 +319,7 @@ jobs:
           PY
 
       - name: Independently admit the new current record from the signed file
-        if: steps.promote.outputs.action == 'promote'
+        if: steps.promote.outputs.action != 'already-current'
         run: |
           python3 scripts/check-release-publication.py \
             --document public/.well-known/tee-measurements.json \
@@ -318,19 +327,40 @@ jobs:
             --host-data "$RECOMPUTED_HOST_DATA" \
             --require-current
 
+      - name: Require a published command line to match its signed hash
+        if: steps.promote.outputs.action != 'already-current'
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import sys
+          sys.path.insert(0, "scripts")
+          import production_promotion
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          production_promotion.check_kernel_cmdline(document)
+          guest = document["snp"]["guest"]
+          print("kernel_cmdline", "published" if "kernel_cmdline" in guest else "not published", guest["kernel_cmdline_sha256"])
+          PY
+
       - name: Commit and publish only the signed record
-        if: steps.promote.outputs.action == 'promote'
+        if: steps.promote.outputs.action != 'already-current'
+        env:
+          ACTION: ${{ steps.promote.outputs.action }}
         run: |
           set -euo pipefail
           git config user.name "kubetee-attestation-bot"
           git config user.email "attestation@kubetee.ai"
           git add public/.well-known/tee-measurements.json
           git diff --cached --check
-          git commit -m "attestation: promote production current record to $CANDIDATE_IMAGE_REF"
+          if [ "$ACTION" = "promote" ]; then
+            git commit -m "attestation: promote production current record to $CANDIDATE_IMAGE_REF"
+          else
+            git commit -m "attestation: publish the kernel command line of $CANDIDATE_IMAGE_REF"
+          fi
           git push origin HEAD:main
 
       - name: Deploy the signed record through GitHub Pages
-        if: steps.promote.outputs.action == 'promote'
+        if: steps.promote.outputs.action != 'already-current'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -342,13 +372,21 @@ jobs:
           gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
 
       - name: Read back public publication before declaring success
+        env:
+          ACTION: ${{ steps.promote.outputs.action }}
         run: |
           set -euo pipefail
+          # The release was already current before a command line publication,
+          # so that revision is read back by the field it adds.
+          EXTRA=()
+          if [ "$ACTION" = "publish-kernel-cmdline" ]; then
+            EXTRA=(--require-kernel-cmdline)
+          fi
           for _ in $(seq 1 36); do
             if python3 scripts/check-release-publication.py \
               --image-ref "$CANDIDATE_IMAGE_REF" \
               --host-data "$RECOMPUTED_HOST_DATA" \
-              --require-current; then
+              --require-current "${EXTRA[@]}"; then
               exit 0
             fi
             sleep 10

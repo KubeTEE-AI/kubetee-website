@@ -4,10 +4,12 @@ from __future__ import annotations
 from copy import deepcopy
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
 import subprocess
 import sys
+import tarfile
 
 import pytest
 
@@ -75,6 +77,7 @@ def test_the_recomputation_names_exactly_what_the_promotion_checks():
     guest, launch = LIVE["snp"]["guest"], LIVE["snp"]["launch_measurement"]
     assert update == {
         "launch_measurement": MEASUREMENT,
+        "kernel_cmdline": "console=hvc0",
         "kernel_cmdline_sha256": CONSOLE_WITH_NUL_SHA256,
         "firmware_sha256": guest["firmware_sha256"].split(":", 1)[1],
         "kernel_sha256": guest["kernel_sha256"].split(":", 1)[1],
@@ -96,13 +99,16 @@ def test_the_tool_runs_with_exact_arguments_and_its_output_is_parsed_strictly(mo
         return subprocess.CompletedProcess(argv, 0, stdout=MEASUREMENT + "\n", stderr="")
 
     monkeypatch.setattr(recompute.subprocess, "run", fake_run)
-    got = recompute.measure(Path("/t/sev-snp-measure"), Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0",
+    got = recompute.measure(Path("/t/sev_snp_measure-0.0.13"), Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0",
                             vcpus=9, vcpu_type="EPYC-v4")
     assert got == MEASUREMENT
     argv, kwargs = calls[0]
-    assert argv == ["/t/sev-snp-measure", "--mode", "snp", "--vcpus", "9", "--vcpu-type", "EPYC-v4",
-                    "--ovmf", "/fw.fd", "--kernel", "/vmlinuz", "--append", "console=hvc0",
-                    "--output-format", "hex"]
+    # The interpreter that runs this script, isolated from the environment, the
+    # user site and the current directory, on the unpacked source alone.
+    assert argv[:4] == [sys.executable, "-I", "-c", recompute._RUN_TOOL]
+    assert argv[4:] == ["/t/sev_snp_measure-0.0.13", "--mode", "snp", "--vcpus", "9", "--vcpu-type", "EPYC-v4",
+                        "--ovmf", "/fw.fd", "--kernel", "/vmlinuz", "--append", "console=hvc0",
+                        "--output-format", "hex"]
     assert kwargs.get("shell") in (None, False)
     for output in ("16" * 47 + "\n", "", "XX" * 48 + "\n", (MEASUREMENT + "\n") * 2, "measurement: " + MEASUREMENT):
         monkeypatch.setattr(recompute.subprocess, "run", _completed(output))
@@ -121,19 +127,173 @@ def test_an_artifact_with_another_digest_is_refused(tmp_path):
     recompute.require_sha256(artifact, hashlib.sha256(b"not the release").hexdigest(), "Kata release")
 
 
-def test_the_tool_installs_without_unpinned_dependencies(monkeypatch, tmp_path):
-    # The SNP path of sev-snp-measure needs only the standard library; its
-    # declared cryptography dependency would be an input no digest pins.
-    calls = []
+def _source_archive(path, members):
+    """A gzip tar like the tool's source archive; members are (name, content or TarInfo)."""
+    with tarfile.open(path, "w:gz") as archive:
+        for name, content in members:
+            if isinstance(content, tarfile.TarInfo):
+                archive.addfile(content)
+                continue
+            info = tarfile.TarInfo(name)
+            info.size = len(content)
+            archive.addfile(info, io.BytesIO(content))
+    return path
 
-    def fake_run(argv, **kwargs):
-        calls.append(argv)
-        return subprocess.CompletedProcess(argv, 0)
 
-    monkeypatch.setattr(recompute.subprocess, "run", fake_run)
-    tool = recompute.install_tool(tmp_path / "sev_snp_measure-0.0.13.tar.gz", tmp_path / "venv")
-    installs = [argv for argv in calls if "install" in argv]
-    assert len(installs) == 1
-    assert "--no-deps" in installs[0]
-    assert installs[0][-1] == str(tmp_path / "sev_snp_measure-0.0.13.tar.gz")
-    assert tool == tmp_path / "venv" / "bin" / "sev-snp-measure"
+TOOL_SOURCE = [
+    ("sev_snp_measure-0.0.13/pyproject.toml", b'[build-system]\nrequires = ["setuptools>=42"]\n'),
+    ("sev_snp_measure-0.0.13/sevsnpmeasure/__init__.py", b""),
+    ("sev_snp_measure-0.0.13/sevsnpmeasure/cli.py",
+     b"import sys\n\n\ndef main():\n    print('16' * 48)\n    print(' '.join(sys.argv[1:]), file=sys.stderr)\n    return 0\n"),
+]
+
+
+def test_the_tool_runs_from_its_hash_checked_source_and_nothing_is_built(monkeypatch, tmp_path):
+    # The archive the document names is the code that runs. No virtual
+    # environment, no pip, no build backend: nothing a digest does not pin.
+    archive = _source_archive(tmp_path / "sev_snp_measure-0.0.13.tar.gz", TOOL_SOURCE)
+    real_run = subprocess.run
+    monkeypatch.setattr(recompute.subprocess, "run", lambda *args, **kwargs: pytest.fail("nothing may run to unpack"))
+    tool = recompute.unpack_tool(archive, tmp_path / "tool")
+    assert tool == (tmp_path / "tool").resolve() / "sev_snp_measure-0.0.13"
+    assert (tool / "sevsnpmeasure" / "cli.py").is_file()
+    source = SCRIPT.read_text()
+    assert '"pip"' not in source and '"venv"' not in source and "setuptools" not in source
+
+    # The unpacked source really runs, with exactly the tool's arguments.
+    monkeypatch.setattr(recompute.subprocess, "run", real_run)
+    assert recompute.measure(tool, Path("/fw.fd"), Path("/vmlinuz"), "console=hvc0 quiet",
+                             vcpus=9, vcpu_type="EPYC-v4") == MEASUREMENT
+
+    # Unpacking again replaces what was there.
+    (tool / "sevsnpmeasure" / "extra.py").write_text("raise SystemExit(1)\n")
+    recompute.unpack_tool(archive, tmp_path / "tool")
+    assert not (tool / "sevsnpmeasure" / "extra.py").exists()
+
+
+def _link(name, target, kind):
+    info = tarfile.TarInfo(name)
+    info.type = kind
+    info.linkname = target
+    return info
+
+
+@pytest.mark.parametrize("extra, message", [
+    ([("../escape.py", b"x = 1\n")], "outside its tree"),
+    ([("/absolute.py", b"x = 1\n")], "outside its tree"),
+    ([("sev_snp_measure-0.0.13/link", _link("sev_snp_measure-0.0.13/link", "/etc/passwd", tarfile.SYMTYPE))],
+     "not a plain file"),
+    ([("sev_snp_measure-0.0.13/hard", _link("sev_snp_measure-0.0.13/hard", "sev_snp_measure-0.0.13/pyproject.toml",
+                                            tarfile.LNKTYPE))], "not a plain file"),
+    ([("other-1.0/sevsnpmeasure/cli.py", b"")], "one sevsnpmeasure package"),
+])
+def test_an_archive_that_is_not_a_plain_source_tree_is_refused(tmp_path, extra, message):
+    archive = _source_archive(tmp_path / "tool.tar.gz", TOOL_SOURCE + extra)
+    with pytest.raises(ValueError, match=message):
+        recompute.unpack_tool(archive, tmp_path / "tool")
+    assert not (tmp_path / "escape.py").exists()
+
+
+def test_an_archive_without_the_tool_package_is_refused(tmp_path):
+    archive = _source_archive(tmp_path / "tool.tar.gz", TOOL_SOURCE[:1])
+    with pytest.raises(ValueError, match="one sevsnpmeasure package"):
+        recompute.unpack_tool(archive, tmp_path / "tool")
+
+
+def _with_cmdline(cmdline, *, published=True, measurement=MEASUREMENT):
+    """The live document, committed to a test command line and measurement."""
+    document = deepcopy(LIVE)
+    guest = document["snp"]["guest"]
+    guest["kernel_cmdline_sha256"] = "sha256:" + recompute.cmdline_sha256(cmdline)
+    guest["kernel_cmdline_terminator"] = "nul"
+    guest.pop("kernel_cmdline", None)
+    if published:
+        guest["kernel_cmdline"] = cmdline
+    document["snp"]["launch_measurement"]["sha384"] = measurement
+    return document
+
+
+def test_the_published_command_line_is_read_only_when_it_matches_its_hash():
+    assert recompute.published_cmdline(_with_cmdline("console=hvc0")) == "console=hvc0"
+    with pytest.raises(ValueError, match="publishes no snp.guest.kernel_cmdline"):
+        recompute.published_cmdline(_with_cmdline("console=hvc0", published=False))
+    other = _with_cmdline("console=hvc0")
+    other["snp"]["guest"]["kernel_cmdline"] = "console=hvc0 init=/bin/sh"
+    with pytest.raises(ValueError, match="does not hash"):
+        recompute.published_cmdline(other)
+    other = _with_cmdline("console=hvc0")
+    other["snp"]["guest"]["kernel_cmdline_terminator"] = "none"
+    with pytest.raises(ValueError, match="terminating NUL"):
+        recompute.published_cmdline(other)
+
+
+def _run_main(monkeypatch, tmp_path, document, *arguments, measured=MEASUREMENT):
+    """Run the CLI with the downloads and the tool replaced; return (status, measured command lines)."""
+    path = tmp_path / "document.json"
+    path.write_text(json.dumps(document))
+    seen = []
+    monkeypatch.setattr(recompute, "download", lambda url, destination: destination)
+    monkeypatch.setattr(recompute, "tool_artifact_url", lambda document: "https://example.invalid/tool.tar.gz")
+    monkeypatch.setattr(recompute, "require_sha256", lambda *args, **kwargs: None)
+    monkeypatch.setattr(recompute, "extract", lambda *args, **kwargs: [tmp_path / "firmware", tmp_path / "kernel"])
+    monkeypatch.setattr(recompute, "unpack_tool", lambda artifact, destination: tmp_path / "tool-source")
+
+    def fake_measure(tool, firmware, kernel, cmdline, **kwargs):
+        seen.append((cmdline, kwargs))
+        return measured
+
+    monkeypatch.setattr(recompute, "measure", fake_measure)
+    monkeypatch.setattr(sys, "argv", [
+        "recompute-snp-launch.py", "--document", str(path), "--work-dir", str(tmp_path / "work"), *arguments,
+    ])
+    return recompute.main(), seen
+
+
+def test_without_a_command_line_the_published_one_is_measured_and_must_reproduce_the_document(
+    monkeypatch, tmp_path, capsys,
+):
+    document = _with_cmdline("console=hvc0 root=/dev/vda1")
+    status, seen = _run_main(monkeypatch, tmp_path, document)
+    assert status == 0
+    assert seen == [("console=hvc0 root=/dev/vda1", {
+        "vcpus": document["snp"]["guest"]["effective_vcpus"],
+        "vcpu_type": document["snp"]["guest"]["cpu_family"],
+    })]
+    output = capsys.readouterr().out
+    assert "MATCH: the published command line reproduces snp.launch_measurement.sha384 " + MEASUREMENT in output
+
+    # Another measurement than the signed one is a failure, not a new value.
+    status, _ = _run_main(monkeypatch, tmp_path, document, measured="17" * 48)
+    assert status == 1
+    captured = capsys.readouterr()
+    assert "MATCH" not in captured.out
+    assert "not the document's " + MEASUREMENT in captured.err
+
+
+def test_without_a_command_line_a_document_that_publishes_none_is_refused(monkeypatch, tmp_path, capsys):
+    status, seen = _run_main(monkeypatch, tmp_path, _with_cmdline("console=hvc0", published=False))
+    assert status == 1 and seen == []
+    assert "pass --kernel-cmdline" in capsys.readouterr().err
+
+
+def test_an_empty_command_line_is_refused_and_never_replaced_by_the_published_one(monkeypatch, tmp_path):
+    status, seen = _run_main(monkeypatch, tmp_path, _with_cmdline("console=hvc0"), "--kernel-cmdline", "")
+    assert status == 1 and seen == []
+
+
+def test_a_given_command_line_is_measured_and_written_for_the_promotion(monkeypatch, tmp_path, capsys):
+    # The promotion's own path: a new command line may give a new measurement.
+    document = _with_cmdline("console=hvc0")
+    status, seen = _run_main(
+        monkeypatch, tmp_path, document,
+        "--kernel-cmdline", "console=hvc0 quiet", "--output", str(tmp_path / "update.json"),
+        measured="17" * 48,
+    )
+    assert status == 0
+    assert [cmdline for cmdline, _ in seen] == ["console=hvc0 quiet"]
+    update = json.loads((tmp_path / "update.json").read_text())
+    assert update["kernel_cmdline"] == "console=hvc0 quiet"
+    assert update["kernel_cmdline_sha256"] == recompute.cmdline_sha256("console=hvc0 quiet")
+    assert update["launch_measurement"] == "17" * 48
+    assert set(update) == production_promotion.GUEST_UPDATE_FIELDS
+    assert "MATCH" not in capsys.readouterr().out
