@@ -1,9 +1,9 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.14
+version: 2.2.15
 author: KubeTEE AI
-license: MIT
+license: PolyForm-Shield-1.0.0
 metadata:
   canonical_url: https://kubetee.ai/SKILL.md
   netuid: 90
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.14"
+THIS_COPY = "2.2.15"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.14"
+THIS_COPY = "2.2.15"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -1184,3 +1184,10 @@ draft and https://github.com/KubeTEE-AI/kubetee-website/issues/new/choose.
 - Bittensor gamma guide: https://www.bittensor.com/docs/guides/gamma
 - Agent map: https://kubetee.ai/llms.txt
 - Issues: https://github.com/KubeTEE-AI/kubetee-website/issues
+
+## License
+
+Required Notice: Copyright (c) 2026 KubeTEE AI LTD (https://kubetee.ai)
+
+This package is licensed under the PolyForm Shield License 1.0.0:
+<https://polyformproject.org/licenses/shield/1.0.0>.
