@@ -173,7 +173,7 @@ def test_cli_writes_outputs_only_on_success(fleet, tmp_path):
     accepted = subprocess.run(argv + ["--host-data", host_data], capture_output=True, text=True, env=env)
     assert accepted.returncode == 0, accepted.stderr
     assert output.read_text() == (
-        f"image_ref={IMAGE}\nhost_data={host_data}\nfleet_commit={commit}\non_main=true\n"
+        f"image_ref={IMAGE}\nhost_data={host_data}\nfleet_commit={commit}\non_main=true\npull_request=\n"
     )
 
 
@@ -318,3 +318,98 @@ def test_real_fleet_main_reads_the_deployed_29_production_identity():
     )
     assert result["host_data_sha384"].startswith(result["host_data"])
     print(json.dumps(result))
+
+
+# --- a pull request head, signed before merge --------------------------------
+
+def pull_request_fleet(fleet, toml_text='role = "litellm"\nchanged = true\n', extra=None):
+    """main pins IMAGE; topic changes production only (or also `extra`)."""
+    deployed_fleet(fleet)
+    git(fleet, "checkout", "-q", "-b", "topic")
+    pin = IMAGE.split(":", 1)[1]
+    toml = toml_text + "pin = %r\n" % pin
+    (fleet / PRODUCTION / "initdata-litellm.toml").write_text(toml)
+    import base64, gzip
+    blob = base64.b64encode(gzip.compress(toml.encode(), mtime=0)).decode()
+    (fleet / PRODUCTION / "values-generated.yaml").write_text(f'cc_init_data: "{blob}"\n')
+    for path, text in (extra or {}).items():
+        (fleet / path).write_text(text)
+    git(fleet, "add", ".")
+    git(fleet, "commit", "-q", "-m", "production change")
+    return git(fleet, "rev-parse", "HEAD"), hashlib.sha384(toml.encode()).hexdigest()[:64]
+
+
+def test_an_up_to_date_pull_request_head_that_changes_only_production_is_read(fleet):
+    head, host_data = pull_request_fleet(fleet)
+    result = recompute.deployed(
+        fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+        main_ref="main", head_ref="topic",
+    )
+    assert result["host_data"] == host_data
+    assert result["on_main"] is False
+
+
+def test_a_pull_request_that_also_changes_scripts_is_refused(fleet):
+    head, host_data = pull_request_fleet(fleet, extra={"scripts/release-inputs.py": INPUTS_STUB + "\n# x\n"})
+    with pytest.raises(ValueError, match="changes nothing outside"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic")
+
+
+def test_a_pull_request_behind_main_is_refused(fleet):
+    head, host_data = pull_request_fleet(fleet)
+    git(fleet, "checkout", "-q", "main")
+    (fleet / "README").write_text("main moved\n")
+    git(fleet, "add", ".")
+    git(fleet, "commit", "-q", "-m", "main moved")
+    with pytest.raises(ValueError, match="not up to date"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic")
+
+
+def test_a_commit_that_is_not_the_pull_request_head_is_refused(fleet):
+    head, host_data = pull_request_fleet(fleet)
+    (fleet / PRODUCTION / "notes.md").write_text("later push\n")
+    git(fleet, "add", ".")
+    git(fleet, "commit", "-q", "-m", "later push")
+    with pytest.raises(ValueError, match="not the head of the pull request"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=IMAGE, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic")
+
+
+def test_a_pull_request_that_changes_the_image_is_refused(fleet):
+    head, host_data = pull_request_fleet(fleet)
+    other = IMAGE.replace("test.7", "test.8")
+    with pytest.raises(ValueError, match="pins"):
+        recompute.deployed(fleet, fleet_commit=head, image_ref=other, requested_host_data=host_data,
+                           main_ref="main", head_ref="topic")
+
+
+def test_pull_request_cli_reports_off_main_and_the_number(fleet, tmp_path):
+    head, host_data = pull_request_fleet(fleet)
+    output = tmp_path / "out"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--fleet-dir", str(fleet), "--fleet-commit", head,
+         "--image-ref", IMAGE, "--host-data", host_data, "--main-ref", "main",
+         "--pull-request", "17", "--head-ref", "topic", "--github-output", str(output)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = output.read_text().splitlines()
+    assert "on_main=false" in lines and "pull_request=17" in lines and f"host_data={host_data}" in lines
+
+
+@pytest.mark.parametrize("extra", [["--pull-request", "17"], ["--head-ref", "topic"],
+                                   ["--pull-request", "017", "--head-ref", "topic"],
+                                   ["--pull-request", "17", "--head-ref", "topic", "--deployed"]])
+def test_pull_request_cli_refuses_incomplete_arguments(fleet, tmp_path, extra):
+    head, host_data = pull_request_fleet(fleet)
+    output = tmp_path / "out"
+    result = subprocess.run(
+        [sys.executable, str(SCRIPT), "--fleet-dir", str(fleet), "--fleet-commit", head,
+         "--image-ref", IMAGE, "--host-data", host_data, "--main-ref", "main",
+         "--github-output", str(output), *extra],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert not output.exists()

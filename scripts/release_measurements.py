@@ -276,3 +276,49 @@ def add_release_measurement(
         or _release_identity(existing) in protected_derived
     ]
     return updated
+
+
+def withdraw_release_measurement(
+    document: dict[str, Any],
+    *,
+    image_ref: str,
+    host_data: str,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Return (new document, withdrawn entry) without the named entry.
+
+    Withdrawal takes a dropped release out of the signed allowlist, for
+    example a production entry signed before a rollout that never happened.
+    It refuses, rather than guessing, when the name is malformed, when no entry
+    or more than one entry matches, when the entry is the current or previous
+    production release (promotion and rollback rely on both), or when the list
+    would become empty. The caller bumps the version and re-signs; nothing
+    else in the document changes.
+    """
+    if not isinstance(image_ref, str) or _IMAGE_REF.fullmatch(image_ref) is None:
+        raise ValueError("image_ref must contain the full LiteLLM tag and digest")
+    if not isinstance(host_data, str) or re.fullmatch(r"[0-9a-f]{64}", host_data) is None:
+        raise ValueError("host_data must be 64 lowercase hexadecimal characters")
+    if not isinstance(document, dict) or "release_measurements" not in document:
+        raise ValueError("the document has no release_measurements array to withdraw from")
+    entries = accepted_release_entries(document)
+    matches = [
+        entry for entry in entries
+        if entry["image_ref"] == image_ref and entry["host_data"] == host_data
+    ]
+    if not matches:
+        raise ValueError("no signed release entry has this image_ref and host_data")
+    if len(matches) != 1:
+        raise ValueError("more than one signed release entry has this image_ref and host_data")
+    withdrawn = matches[0]
+    if _is_protected_production_entry(withdrawn, document):
+        raise ValueError(
+            "the entry is the current or previous production release; promote or roll "
+            "back first, withdrawal never removes a release production relies on"
+        )
+    remaining = [entry for entry in entries if entry is not withdrawn]
+    if not remaining:
+        raise ValueError("withdrawal would leave the release allowlist empty")
+    _validate_entries(remaining)
+    updated = deepcopy(document)
+    updated["release_measurements"] = remaining
+    return updated, withdrawn

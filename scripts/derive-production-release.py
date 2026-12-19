@@ -44,6 +44,14 @@ def _run_id(value: str) -> int:
     return int(value)
 
 
+def _optional_number(value: str, name: str):
+    if value == "":
+        return None
+    if not value.isdigit() or value.startswith("0"):
+        raise ValueError(f"{name} must be empty or a positive decimal integer")
+    return int(value)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-ref", required=True)
@@ -54,6 +62,9 @@ def main() -> int:
     parser.add_argument("--recomputed-host-data", required=True)
     parser.add_argument("--recomputed-fleet-commit", required=True)
     parser.add_argument("--fleet-commit-on-main", required=True)
+    parser.add_argument("--fleet-pull-request", default="",
+                        help="Fleet pull request whose head was recomputed (empty: a commit on main)")
+    parser.add_argument("--recomputed-pull-request", default="")
     parser.add_argument("--website-run-id", required=True)
     parser.add_argument("--public-document", default=checker.DEFAULT_DOCUMENT)
     parser.add_argument("--document", type=Path, default=ROOT / "public/.well-known/tee-measurements.json")
@@ -77,7 +88,9 @@ def main() -> int:
             measurement=args.measurement or None,
             fleet_commit=args.fleet_commit,
             recomputed_fleet_commit=args.recomputed_fleet_commit,
-            fleet_commit_on_main=args.fleet_commit_on_main == "true",
+            fleet_commit_on_main={"true": True, "false": False}.get(args.fleet_commit_on_main),
+            fleet_pull_request=_optional_number(args.fleet_pull_request, "fleet pull request"),
+            recomputed_pull_request=_optional_number(args.recomputed_pull_request, "recomputed pull request"),
             website_run_id=_run_id(args.website_run_id),
             derived_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )

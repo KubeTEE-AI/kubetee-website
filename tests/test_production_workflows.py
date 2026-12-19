@@ -122,3 +122,27 @@ def test_verify_release_is_read_only_and_holds_no_secret():
     checkout = job["steps"][0]["with"]
     assert checkout["repository"] == "KubeTEE-AI/kubetee-website"
     assert checkout["ref"] == "main"
+
+
+def test_a_pull_request_head_is_checked_out_read_only_only_when_named_and_validated_first():
+    document = load(DERIVE)
+    recompute = document["jobs"]["recompute"]
+    steps = recompute["steps"]
+    fleet = [step for step in steps if step.get("with", {}).get("repository") == "pamanseau/fleet-kubetee"]
+    assert [step["if"] for step in fleet] == ["inputs.fleet_pull_request == ''",
+                                               "inputs.fleet_pull_request != ''"]
+    pull = fleet[1]["with"]
+    assert pull["ref"] == "refs/pull/${{ inputs.fleet_pull_request }}/head"
+    assert pull["fetch-depth"] == 0 and pull["persist-credentials"] is False
+    assert pull["ssh-key"] == "${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}"
+    names = [step.get("name", "") for step in steps]
+    validate = names.index("Refuse any ref but main and malformed inputs")
+    assert validate < names.index("Check out the Fleet pull request head read-only")
+    assert '[[ "$FLEET_PULL_REQUEST" =~ ^([1-9][0-9]{0,6})?$ ]]' in steps[validate]["run"]
+    assert recompute["env"]["FLEET_PULL_REQUEST"] == "${{ inputs.fleet_pull_request }}"
+    sign = document["jobs"]["sign"]["env"]
+    assert sign["FLEET_PULL_REQUEST"] == "${{ inputs.fleet_pull_request }}"
+    assert sign["RECOMPUTED_PULL_REQUEST"] == "${{ needs.recompute.outputs.pull_request }}"
+    text = DERIVE.read_text()
+    assert 'PR_ARGS=(--pull-request "$FLEET_PULL_REQUEST" --head-ref HEAD)' in text
+    assert '--recomputed-pull-request "$RECOMPUTED_PULL_REQUEST"' in text

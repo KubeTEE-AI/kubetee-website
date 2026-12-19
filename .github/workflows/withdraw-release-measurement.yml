@@ -1,0 +1,144 @@
+# Withdraw one dropped LiteLLM release entry from the signed allowlist.
+#
+# A production entry is signed before its rollout (derive-production-release).
+# If that release is abandoned, this workflow removes exactly that entry
+# ({image_ref, host_data}), bumps the version and re-signs the document with
+# the existing environment, key and signer. scripts/withdraw-release-measurement.py
+# refuses an unknown or ambiguous entry, the current or previous production
+# release, an entry that is not in the PUBLIC document, and a withdrawal that
+# would empty the list, before the key is read. Only a human dispatch starts
+# it: nothing in the release chain calls it.
+name: withdraw-release-measurement
+run-name: withdraw-release-measurement ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest of the entry to withdraw"
+        required: true
+      host_data:
+        description: "64-hex host_data of the entry to withdraw"
+        required: true
+      request_id:
+        description: "Caller correlation id, shown in the run name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  withdraw:
+    environment: staging-release-signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: measure-release-publication
+      cancel-in-progress: false
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Refuse any ref but main and malformed inputs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$WITHDRAW_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WITHDRAW_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+
+      - name: Check out publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+
+      - name: Install the locked verification dependencies
+        run: python3 -m pip install --require-hashes --no-deps -r requirements-test.txt
+
+      - name: Run admission and withdrawal tests
+        run: |
+          python3 -m pytest -q \
+            tests/test_release_measurements.py \
+            tests/test_release_withdrawal.py \
+            tests/test_release_publication_cli.py
+
+      - name: Withdraw and sign
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/withdraw-release-measurement.py \
+            --image-ref "$WITHDRAW_IMAGE_REF" \
+            --host-data "$WITHDRAW_HOST_DATA" \
+            --document public/.well-known/tee-measurements.json \
+            --result-file "$RUNNER_TEMP/withdraw-result.json"
+
+      - name: Validate the complete signed document
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-measurements.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed document validates against schema", schema["title"])
+          PY
+
+      - name: The signed file no longer admits the entry
+        run: |
+          set -euo pipefail
+          STATUS=0
+          python3 scripts/check-release-publication.py \
+            --document public/.well-known/tee-measurements.json \
+            --image-ref "$WITHDRAW_IMAGE_REF" \
+            --host-data "$WITHDRAW_HOST_DATA" > probe.txt || STATUS=$?
+          cat probe.txt
+          test "$STATUS" -ne 0
+          grep -q '^NOT ADMITTED: no signed release entry for ' probe.txt
+
+      - name: Commit and publish only the signed record
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-measurements.json
+          git diff --cached --check
+          git commit -m "attestation: withdraw release entry $WITHDRAW_IMAGE_REF host_data $WITHDRAW_HOST_DATA"
+          git push origin HEAD:main
+
+      - name: Deploy the signed record through GitHub Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
+
+      - name: Read back the public withdrawal before declaring success
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            STATUS=0
+            python3 scripts/check-release-publication.py \
+              --image-ref "$WITHDRAW_IMAGE_REF" \
+              --host-data "$WITHDRAW_HOST_DATA" > probe.txt || STATUS=$?
+            if [ "$STATUS" -ne 0 ] && grep -q '^NOT ADMITTED: no signed release entry for ' probe.txt; then
+              cat probe.txt
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the public document still admits the withdrawn entry" >&2
+          exit 1

@@ -108,6 +108,52 @@ gm-miner reference cache (`attestd/src/kubetee_verify/reference.rs`) reads only
 `image_ref`, `measured_at`, `pods`, `measurement` and `host_data` of each entry.
 Readers here validate `derivation` strictly when it is present.
 
+### A production change signed before its pull request is merged
+
+A production change that keeps the image (new values or InitData, so a new
+host_data) reaches Fleet `main` through a pull request, and Fleet deploys
+`main` as soon as it is merged. To sign that tuple before the merge, Fleet
+dispatches `derive-production-release.yml` with `fleet_pull_request` set and
+`fleet_commit` equal to the pull request head. The `recompute` job then checks
+out `refs/pull/<n>/head` instead of `main` and
+`recompute-production-host-data.py --pull-request <n> --head-ref HEAD` refuses
+unless:
+
+- the checked-out head is exactly `fleet_commit` (a later push makes the
+  request stale);
+- `main` is an ancestor of the head (the branch is up to date, so the merge
+  deploys this tree);
+- every path the head changes against `main` is under `litellm/production`,
+  so Fleet's `scripts/` are `main`'s;
+- the commit already pins the requested image (nothing is substituted), with
+  the deployed checks (`cc_init_data` decompresses to the InitData).
+
+It reports `on_main=false` and the number; `production_derivation.plan`
+accepts `on_main=false` only together with that same pull request number.
+The entry is the same derived entry: `derivation.fleet_commit` names the pull
+request head. The website does not see whether the pull request is still open:
+Fleet checks that before it dispatches, and a signed head that is never merged
+can be withdrawn (below).
+
+## Withdrawal of a dropped entry
+
+`withdraw-release-measurement.yml` (workflow_dispatch only, environment
+`staging-release-signing`, same key and signer) removes one entry named by its
+full `image_ref` and `host_data`, bumps the version and re-signs
+(`scripts/withdraw-release-measurement.py`,
+`release_measurements.withdraw_release_measurement`). It refuses an unknown or
+ambiguous name, an entry that is not in the public document, the current or
+previous production release, and a withdrawal that would empty the list, all
+before the key is read; it then requires the signed file and the public
+document to stop admitting the tuple. Nothing in the release chain dispatches
+it.
+
+A withdrawal reaches a client only when the client fetches the new version.
+The document carries no `not_after`, so an older signed version stays valid to
+a client that has not seen the newer one; a client that persists the reference
+version floor (`--min-reference-version`) refuses the older version once it has
+seen the withdrawal.
+
 ## Verify-only post-rollout check
 
 `verify-release.yml` (workflow_call and workflow_dispatch, `contents: read`, no

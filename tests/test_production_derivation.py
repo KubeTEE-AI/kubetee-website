@@ -407,3 +407,60 @@ def test_cli_refuses_an_unsigned_or_tampered_public_document(tmp_path):
     assert result.returncode == 1
     assert "signature" in result.stderr
     assert not (tmp_path / "result.json").exists()
+
+
+# --- a production change signed before its pull request is merged ------------
+
+def test_a_pull_request_head_recomputed_off_main_is_signed():
+    action, entry = plan(fleet_commit_on_main=False, fleet_pull_request=17, recomputed_pull_request=17)
+    assert action == "sign"
+    assert entry["derivation"]["fleet_commit"] == FLEET_COMMIT
+    assert set(entry["derivation"]) == release_measurements._DERIVATION_FIELDS
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"fleet_commit_on_main": False}, "not on pamanseau/fleet-kubetee main"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 17}, "another pull request"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 17, "recomputed_pull_request": 18},
+         "another pull request"),
+        ({"fleet_commit_on_main": True, "fleet_pull_request": 17, "recomputed_pull_request": 17},
+         "not yet on main"),
+        ({"fleet_commit_on_main": True, "recomputed_pull_request": 17}, "not requested"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 0, "recomputed_pull_request": 0}, "positive"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": True, "recomputed_pull_request": True},
+         "positive"),
+    ],
+)
+def test_pull_request_provenance_must_agree_with_the_recomputation(changes, message):
+    with pytest.raises(ValueError, match=message):
+        plan(**changes)
+
+
+def test_cli_signs_a_pull_request_head(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, **{
+        "--fleet-commit-on-main": "false", "--fleet-pull-request": "17", "--recomputed-pull-request": "17",
+    })
+    assert result.returncode == 0, result.stderr
+    written = json.loads((tmp_path / "repository.json").read_text())
+    assert release_measurements.release_is_admitted(
+        written, image_ref=IMAGE, measurement=MEASUREMENT, host_data=PRODUCTION_HOST_DATA
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"--fleet-commit-on-main": "false", "--fleet-pull-request": "17", "--recomputed-pull-request": ""},
+        {"--fleet-commit-on-main": "false", "--fleet-pull-request": "017", "--recomputed-pull-request": "017"},
+        {"--fleet-commit-on-main": "maybe"},
+    ],
+)
+def test_cli_refuses_inconsistent_pull_request_provenance(tmp_path, changes):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, **changes)
+    assert result.returncode == 1
+    assert "REFUSED" in result.stderr
+    assert not (tmp_path / "result.json").exists()
