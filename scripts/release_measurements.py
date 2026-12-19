@@ -283,6 +283,7 @@ def withdraw_release_measurement(
     *,
     image_ref: str,
     host_data: str,
+    deployed: tuple[str, str] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
     """Return (new document, withdrawn entry) without the named entry.
 
@@ -290,8 +291,12 @@ def withdraw_release_measurement(
     example a production entry signed before a rollout that never happened.
     It refuses, rather than guessing, when the name is malformed, when no entry
     or more than one entry matches, when the entry is the current or previous
-    production release (promotion and rollback rely on both), or when the list
-    would become empty. The caller bumps the version and re-signs; nothing
+    production release (promotion and rollback rely on both), when it is
+    ``deployed`` (the ``(image_ref, host_data)`` Fleet main deploys to
+    production now: the document's current/previous fields change only at
+    promotion, after the roll), when it is the newest staging measurement
+    (staging runs it and the next production entry derives from it), or when
+    the list would become empty. The caller bumps the version and re-signs; nothing
     else in the document changes.
     """
     if not isinstance(image_ref, str) or _IMAGE_REF.fullmatch(image_ref) is None:
@@ -315,6 +320,20 @@ def withdraw_release_measurement(
             "the entry is the current or previous production release; promote or roll "
             "back first, withdrawal never removes a release production relies on"
         )
+    if deployed is not None and (withdrawn["image_ref"], withdrawn["host_data"]) == tuple(deployed):
+        raise ValueError(
+            "the entry is the tuple Fleet main deploys to production; withdrawal never "
+            "removes what production runs or is rolling onto"
+        )
+    if not is_derived(withdrawn):
+        newest = max(
+            _parse_rfc3339(entry["measured_at"]) for entry in entries if not is_derived(entry)
+        )
+        if _parse_rfc3339(withdrawn["measured_at"]) == newest:
+            raise ValueError(
+                "the entry is the newest staging measurement; withdrawal never removes "
+                "what staging runs"
+            )
     remaining = [entry for entry in entries if entry is not withdrawn]
     if not remaining:
         raise ValueError("withdrawal would leave the release allowlist empty")
@@ -322,3 +341,60 @@ def withdraw_release_measurement(
     updated = deepcopy(document)
     updated["release_measurements"] = remaining
     return updated, withdrawn
+
+
+# --- the record of withdrawn entries ------------------------------------------
+# measurements-withdrawals.json (repository root, not published, not signed)
+# lists every entry a withdrawal removed, so a later derivation does not sign it
+# again without an explicit, reviewed request.
+
+_WITHDRAWAL_FIELDS = {"image_ref", "host_data", "measurement", "withdrawn_at", "request_id"}
+
+
+def validate_withdrawals(record: Any) -> list[dict[str, Any]]:
+    """Return the withdrawn rows of a record, or raise ValueError."""
+    if not isinstance(record, dict) or set(record) != {"withdrawn"} or not isinstance(record["withdrawn"], list):
+        raise ValueError("the withdrawal record must be {\"withdrawn\": [...]}")
+    for row in record["withdrawn"]:
+        if not isinstance(row, dict) or set(row) != _WITHDRAWAL_FIELDS:
+            raise ValueError("a withdrawal row must have exactly " + ", ".join(sorted(_WITHDRAWAL_FIELDS)))
+        if _IMAGE_REF.fullmatch(row["image_ref"]) is None or re.fullmatch(r"[0-9a-f]{64}", row["host_data"]) is None:
+            raise ValueError("a withdrawal row names a malformed image_ref or host_data")
+    return record["withdrawn"]
+
+
+def is_withdrawn(record: Any, *, image_ref: str, host_data: str) -> bool:
+    """Return whether a withdrawal removed this (image_ref, host_data) before."""
+    return any(
+        row["image_ref"] == image_ref and row["host_data"] == host_data
+        for row in validate_withdrawals(record)
+    )
+
+
+def record_withdrawal(
+    record: Any, entry: dict[str, Any], *, withdrawn_at: str, request_id: str,
+) -> dict[str, Any]:
+    """Return a new record with the withdrawn entry appended."""
+    rows = deepcopy(validate_withdrawals(record))
+    rows.append({
+        "image_ref": entry["image_ref"],
+        "host_data": entry["host_data"],
+        "measurement": entry["measurement"],
+        "withdrawn_at": withdrawn_at,
+        "request_id": request_id,
+    })
+    updated = {"withdrawn": rows}
+    validate_withdrawals(updated)
+    return updated
+
+
+def unpromoted_derived_entries(document: dict[str, Any], *, keep_image_ref: str) -> list[dict[str, Any]]:
+    """Return derived entries that are neither current nor previous production
+    and are not for ``keep_image_ref``: early entries whose release was
+    re-rolled or dropped. They stay admitted until retention or a withdrawal."""
+    return [
+        entry for entry in accepted_release_entries(document)
+        if is_derived(entry)
+        and entry["image_ref"] != keep_image_ref
+        and not _is_protected_production_entry(entry, document)
+    ]

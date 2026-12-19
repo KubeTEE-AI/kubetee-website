@@ -379,6 +379,31 @@ def test_cli_signs_a_new_revision_with_the_derived_entry(tmp_path):
     )
 
 
+def withdrawn_record(tmp_path):
+    path = tmp_path / "withdrawals.json"
+    path.write_text(json.dumps({"withdrawn": [{
+        "image_ref": IMAGE, "host_data": PRODUCTION_HOST_DATA, "measurement": MEASUREMENT,
+        "withdrawn_at": "2026-12-19T00:00:00Z", "request_id": "w-1",
+    }]}))
+    return str(path)
+
+
+def test_cli_refuses_to_sign_a_withdrawn_entry_again(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, "--withdrawals", withdrawn_record(tmp_path))
+    assert result.returncode == 1
+    assert "withdrawn before" in result.stderr
+    assert json.loads((tmp_path / "repository.json").read_text()) == live
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_cli_signs_a_withdrawn_entry_only_with_allow_withdrawn(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, "--withdrawals", withdrawn_record(tmp_path), "--allow-withdrawn")
+    assert result.returncode == 0, result.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "sign"
+
+
 @pytest.mark.parametrize(
     "changes",
     [

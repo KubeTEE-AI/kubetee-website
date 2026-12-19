@@ -267,6 +267,33 @@ def test_deployed_cli_writes_the_hashes(fleet, tmp_path):
     assert any(line.startswith("compressed_blob_sha256=") for line in lines)
 
 
+def test_main_tuple_cli_reports_what_fleet_main_deploys(fleet, tmp_path):
+    commit, toml_text, _ = deployed_fleet(fleet)
+    sha384 = hashlib.sha384(toml_text.encode()).hexdigest()
+    output = tmp_path / "github-output"
+    result = subprocess.run(
+        [sys.executable, "-S", str(SCRIPT), "--main-tuple", "--fleet-dir", str(fleet),
+         "--main-ref", "main", "--github-output", str(output)],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr
+    lines = output.read_text().splitlines()
+    assert f"image_ref={IMAGE}" in lines
+    assert f"host_data={sha384[:64]}" in lines
+    assert f"fleet_commit={commit}" in lines
+
+
+def test_main_tuple_cli_takes_no_candidate(fleet, tmp_path):
+    deployed_fleet(fleet)
+    result = subprocess.run(
+        [sys.executable, "-S", str(SCRIPT), "--main-tuple", "--fleet-dir", str(fleet),
+         "--main-ref", "main", "--image-ref", IMAGE],
+        capture_output=True, text=True,
+    )
+    assert result.returncode == 1
+    assert "--main-tuple takes no candidate" in result.stderr
+
+
 def refuse_same_pin(fleet):
     """Fleet's update-measured-pin.py refuses a pin the commit already carries."""
     (fleet / "scripts/update-measured-pin.py").write_text(

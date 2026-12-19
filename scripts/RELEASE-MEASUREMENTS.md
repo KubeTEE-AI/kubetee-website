@@ -134,6 +134,11 @@ unless:
 - the commit already pins the requested image (nothing is substituted), with
   the deployed checks (`cc_init_data` decompresses to the InitData).
 
+The signing job of a pull request head runs in `measurements-signing`, not
+`staging-release-signing`: its required reviewer approves every signature of
+a branch, so whoever holds the Fleet dispatch token cannot get a branch signed
+alone. Requests for `main` (the release chain) keep `staging-release-signing`.
+
 It reports `on_main=false` and the number; `production_derivation.plan`
 accepts `on_main=false` only together with that same pull request number.
 The entry is the same derived entry: `derivation.fleet_commit` names the pull
@@ -146,16 +151,33 @@ that is never merged can be withdrawn (below).
 
 ## Withdrawal of a dropped entry
 
-`withdraw-release-measurement.yml` (workflow_dispatch only, environment
-`staging-release-signing`, same key and signer) removes one entry named by its
-full `image_ref` and `host_data`, bumps the version and re-signs
-(`scripts/withdraw-release-measurement.py`,
-`release_measurements.withdraw_release_measurement`). It refuses an unknown or
-ambiguous name, an entry that is not in the public document, the current or
-previous production release, and a withdrawal that would empty the list, all
-before the key is read; it then requires the signed file and the public
-document to stop admitting the tuple. Nothing in the release chain dispatches
-it.
+`withdraw-release-measurement.yml` (workflow_dispatch only) removes one entry
+named by its full `image_ref` and `host_data`, bumps the version and re-signs
+with the same key and signer (`scripts/withdraw-release-measurement.py`,
+`release_measurements.withdraw_release_measurement`).
+
+- The `deployed` job (environment `fleet-kubetee-read`, read-only deploy key,
+  no signing key) recomputes the production tuple Fleet `main` deploys now
+  (`recompute-production-host-data.py --main-tuple`). The document's
+  current/previous fields change only at promotion, after the roll, so this is
+  what protects a tuple production runs or is rolling onto.
+- The signing job runs in `measurements-signing`: its required reviewer
+  approves every withdrawal.
+- It refuses an unknown or ambiguous name, an entry that is not in the public
+  document, the current or previous production release, the tuple Fleet `main`
+  deploys, the newest staging measurement, and a withdrawal that would empty
+  the list, all before the key is read. It then requires the signed file and
+  the public document to stop admitting the tuple.
+- Each withdrawal is appended to `measurements-withdrawals.json` (repository
+  root, not published). `derive-production-release.py` refuses to sign a
+  withdrawn tuple again unless dispatched with `allow_withdrawn: true`, which
+  also moves the signing job to `measurements-signing`.
+- Every derivation prints `UNPROMOTED DERIVED ENTRY` for derived entries that
+  are neither current nor previous production and not for the candidate image
+  (an early entry orphaned by a staging re-roll), so they can be withdrawn.
+  Nothing withdraws them automatically.
+
+Nothing in the release chain dispatches the withdrawal.
 
 A withdrawal reaches a client only when the client fetches the new version.
 The document carries no `not_after`, so an older signed version stays valid to

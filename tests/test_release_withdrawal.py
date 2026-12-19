@@ -46,7 +46,26 @@ def entry(sequence, host_data=None, **changes):
 CURRENT = entry(3, "c3" * 32)
 PREVIOUS = entry(2, "c2" * 32)
 DROPPED = entry(4, "d4" * 32)
-STAGING = entry(4, "54" * 32)
+STAGING = entry(5, "54" * 32)
+ELSEWHERE = (image(7), "77" * 32)
+
+
+def derived(sequence, host_data):
+    value = entry(sequence, host_data)
+    value["derivation"] = {
+        "kind": release_measurements.DERIVATION_KIND,
+        "staging_host_data": "5" + "a" * 63,
+        "staging_measured_at": value["measured_at"],
+        "derived_at": "2026-12-19T00:00:00Z",
+        "fleet_repository": release_measurements.FLEET_REPOSITORY,
+        "fleet_commit": "f" * 40,
+        "initdata_path": release_measurements.PRODUCTION_INITDATA_PATH,
+        "website_run_id": 1,
+    }
+    return value
+
+
+EARLY = derived(6, "e6" * 32)
 
 
 def document(*entries, version=30):
@@ -113,12 +132,23 @@ def test_two_measurements_for_one_name_are_ambiguous():
 
 
 def test_the_list_is_never_emptied():
-    lone = document(DROPPED)
+    lone = document(EARLY)
     lone["provenance"]["image_ref"] = image(8)
     with pytest.raises(ValueError, match="empty"):
         release_measurements.withdraw_release_measurement(
-            lone, image_ref=DROPPED["image_ref"], host_data=DROPPED["host_data"],
+            lone, image_ref=EARLY["image_ref"], host_data=EARLY["host_data"],
         )
+
+
+def test_a_derived_early_entry_is_withdrawn_and_reported_unpromoted():
+    before = document(EARLY, STAGING, CURRENT, PREVIOUS)
+    assert release_measurements.unpromoted_derived_entries(before, keep_image_ref=image(9)) == [EARLY]
+    assert release_measurements.unpromoted_derived_entries(before, keep_image_ref=EARLY["image_ref"]) == []
+    after, withdrawn = release_measurements.withdraw_release_measurement(
+        before, image_ref=EARLY["image_ref"], host_data=EARLY["host_data"],
+    )
+    assert withdrawn == EARLY
+    assert after["release_measurements"] == [STAGING, CURRENT, PREVIOUS]
 
 
 def test_a_legacy_document_without_the_array_is_refused():
@@ -128,6 +158,35 @@ def test_a_legacy_document_without_the_array_is_refused():
         release_measurements.withdraw_release_measurement(
             legacy, image_ref=DROPPED["image_ref"], host_data=DROPPED["host_data"],
         )
+
+
+def test_the_tuple_fleet_main_deploys_is_never_withdrawn():
+    with pytest.raises(ValueError, match="Fleet main deploys to production"):
+        release_measurements.withdraw_release_measurement(
+            document(), image_ref=DROPPED["image_ref"], host_data=DROPPED["host_data"],
+            deployed=(DROPPED["image_ref"], DROPPED["host_data"]),
+        )
+
+
+def test_the_newest_staging_measurement_is_never_withdrawn():
+    with pytest.raises(ValueError, match="newest staging measurement"):
+        release_measurements.withdraw_release_measurement(
+            document(), image_ref=STAGING["image_ref"], host_data=STAGING["host_data"],
+        )
+
+
+def test_the_withdrawal_record_is_validated_and_appended():
+    record = release_measurements.record_withdrawal(
+        {"withdrawn": []}, DROPPED, withdrawn_at="2026-12-19T00:00:00Z", request_id="w-1")
+    assert release_measurements.is_withdrawn(record, image_ref=DROPPED["image_ref"], host_data=DROPPED["host_data"])
+    assert not release_measurements.is_withdrawn(record, image_ref=STAGING["image_ref"], host_data=STAGING["host_data"])
+    for broken in ({}, {"withdrawn": {}}, {"withdrawn": [{"image_ref": "x"}]}, {"withdrawn": [], "extra": 1}):
+        with pytest.raises(ValueError):
+            release_measurements.validate_withdrawals(broken)
+
+
+def test_the_repository_withdrawal_record_is_valid():
+    release_measurements.validate_withdrawals(json.loads((ROOT / "measurements-withdrawals.json").read_text()))
 
 
 # --- CLI ---------------------------------------------------------------------
@@ -146,7 +205,7 @@ def signed(record):
     return publisher.sign_record(deepcopy(record), private_pem())
 
 
-def invoke(tmp_path, public, repository, image_ref, host_data):
+def invoke(tmp_path, public, repository, image_ref, host_data, deployed=ELSEWHERE, request_id="w-1"):
     der = KEY.public_key().public_bytes(
         serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
     (tmp_path / "key.json").write_text(json.dumps({
@@ -157,8 +216,12 @@ def invoke(tmp_path, public, repository, image_ref, host_data):
     (tmp_path / "private.pem").write_bytes(private_pem())
     (tmp_path / "public.json").write_text(json.dumps(public))
     (tmp_path / "repository.json").write_text(json.dumps(repository))
+    if not (tmp_path / "withdrawals.json").exists():
+        (tmp_path / "withdrawals.json").write_text('{"withdrawn": []}\n')
     return subprocess.run(
         [sys.executable, str(WITHDRAW), "--image-ref", image_ref, "--host-data", host_data,
+         "--deployed-image-ref", deployed[0], "--deployed-host-data", deployed[1],
+         "--request-id", request_id, "--withdrawals", str(tmp_path / "withdrawals.json"),
          "--public-document", str(tmp_path / "public.json"),
          "--document", str(tmp_path / "repository.json"),
          "--signing-key", str(tmp_path / "key.json"),
@@ -177,6 +240,10 @@ def test_cli_signs_a_new_version_without_the_entry(tmp_path):
     assert written["signature"] != live["signature"]
     assert DROPPED not in written["release_measurements"]
     assert json.loads((tmp_path / "result.json").read_text()) == {"action": "withdraw", "entry": DROPPED}
+    rows = json.loads((tmp_path / "withdrawals.json").read_text())["withdrawn"]
+    assert [(row["image_ref"], row["host_data"], row["request_id"]) for row in rows] == [
+        (DROPPED["image_ref"], DROPPED["host_data"], "w-1")]
+    assert rows[0]["measurement"] == MEASUREMENT
 
 
 def test_cli_withdraws_only_an_entry_that_is_public(tmp_path):
@@ -215,14 +282,41 @@ def test_cli_refuses_current_production(tmp_path):
     assert json.loads((tmp_path / "repository.json").read_text()) == live
 
 
+def test_cli_refuses_the_tuple_fleet_main_deploys(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, DROPPED["image_ref"], DROPPED["host_data"],
+                    deployed=(DROPPED["image_ref"], DROPPED["host_data"]))
+    assert result.returncode == 1
+    assert "Fleet main deploys" in result.stderr
+    assert json.loads((tmp_path / "repository.json").read_text()) == live
+    assert json.loads((tmp_path / "withdrawals.json").read_text()) == {"withdrawn": []}
+
+
+def test_cli_refuses_a_malformed_request_id(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, DROPPED["image_ref"], DROPPED["host_data"], request_id="a b")
+    assert result.returncode == 1
+    assert "request_id" in result.stderr
+
+
 # --- workflow contract -------------------------------------------------------
 
 def test_workflow_is_a_human_dispatch_that_signs_once_and_reads_back():
     document = yaml.safe_load(WORKFLOW.read_text())
     on = document.get("on", document.get(True))
     assert set(on) == {"workflow_dispatch"}
+    deployed = document["jobs"]["deployed"]
+    assert deployed["environment"] == "fleet-kubetee-read"
+    assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(deployed)
+    assert "--main-tuple" in yaml.safe_dump(deployed)
     job = document["jobs"]["withdraw"]
-    assert job["environment"] == "staging-release-signing"
+    assert job["needs"] == "deployed"
+    assert job["environment"] == "measurements-signing"
+    withdraw_step = next(step for step in job["steps"] if step["name"] == "Withdraw and sign")["run"]
+    for flag in ("--deployed-image-ref", "--deployed-host-data", "--request-id", "--withdrawals"):
+        assert flag in withdraw_step
+    commit = next(step for step in job["steps"] if step["name"] == "Commit and publish only the signed record")
+    assert "measurements-withdrawals.json" in commit["run"]
     assert job["concurrency"]["group"] == "measure-release-publication"
     keyed = [step["name"] for step in job["steps"] if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
     assert keyed == ["Withdraw and sign"]
@@ -230,7 +324,7 @@ def test_workflow_is_a_human_dispatch_that_signs_once_and_reads_back():
     assert names.index("Refuse any ref but main and malformed inputs") < names.index("Withdraw and sign")
     assert names.index("Withdraw and sign") < names.index("Commit and publish only the signed record")
     assert names[-1] == "Read back the public withdrawal before declaring success"
-    for step in job["steps"]:
+    for step in job["steps"] + deployed["steps"]:
         assert "${{ inputs." not in step.get("run", ""), step["name"]
         uses = step.get("uses")
         if uses:

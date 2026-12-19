@@ -9,10 +9,14 @@ retention ages it out. This script removes exactly one entry, named by its full
 It verifies the Ed25519 signature of the PUBLIC document and of the repository
 copy, requires the repository copy to be the same or a newer revision, and
 refuses (``release_measurements.withdraw_release_measurement``) an unknown or
-ambiguous entry, the current or previous production release, and a withdrawal
-that would empty the list. The entry must also be in the public document, so
+ambiguous entry, the current or previous production release, the tuple Fleet
+main deploys to production now (``--deployed-image-ref``/``--deployed-host-data``,
+recomputed by the workflow from Fleet main with the read-only deploy key), the
+newest staging measurement, and a withdrawal that would empty the list. The entry must also be in the public document, so
 only a published entry can be withdrawn. Every refusal exits non-zero before
-the signing key is read and leaves the document untouched.
+the signing key is read and leaves the document untouched. A withdrawal is
+recorded in ``measurements-withdrawals.json`` so that a later derivation refuses
+to sign the same entry again unless the request says so explicitly.
 
 Withdrawal reaches a client only when it fetches the new version: a client that
 keeps an older signed version keeps admitting the entry. Clients that persist
@@ -22,9 +26,11 @@ versions once they have seen this one.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import importlib.util
 import json
 import os
+import re
 from pathlib import Path
 import sys
 
@@ -47,7 +53,8 @@ checker = _load("withdraw_release_checker", "check-release-publication.py")
 measure_release = _load("withdraw_release_measure", "measure-release.py")
 
 
-def plan(public_document: dict, repository_document: dict, *, image_ref: str, host_data: str):
+def plan(public_document: dict, repository_document: dict, *, image_ref: str, host_data: str,
+         deployed: tuple[str, str]):
     """Return (unsigned revision, withdrawn entry) or raise ValueError.
 
     Both documents must already be signature-verified by the caller.
@@ -63,10 +70,10 @@ def plan(public_document: dict, repository_document: dict, *, image_ref: str, ho
     ):
         raise ValueError("the repository document is older than the public document")
     _, published = release_measurements.withdraw_release_measurement(
-        public_document, image_ref=image_ref, host_data=host_data,
+        public_document, image_ref=image_ref, host_data=host_data, deployed=deployed,
     )
     revision, withdrawn = release_measurements.withdraw_release_measurement(
-        repository_document, image_ref=image_ref, host_data=host_data,
+        repository_document, image_ref=image_ref, host_data=host_data, deployed=deployed,
     )
     if withdrawn != published:
         raise ValueError("the repository entry differs from the published entry")
@@ -79,6 +86,12 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-ref", required=True)
     parser.add_argument("--host-data", required=True)
+    parser.add_argument("--deployed-image-ref", required=True,
+                        help="image_ref Fleet main deploys to production (never withdrawn)")
+    parser.add_argument("--deployed-host-data", required=True,
+                        help="host_data Fleet main deploys to production (never withdrawn)")
+    parser.add_argument("--request-id", required=True)
+    parser.add_argument("--withdrawals", type=Path, default=ROOT / "measurements-withdrawals.json")
     parser.add_argument("--public-document", default=checker.DEFAULT_DOCUMENT)
     parser.add_argument("--document", type=Path, default=ROOT / "public/.well-known/tee-measurements.json")
     parser.add_argument("--signing-key", type=Path, default=checker.DEFAULT_KEY)
@@ -91,9 +104,14 @@ def main() -> int:
         checker.verify_document_signature(public_document, key_document)
         repository_document = json.loads(args.document.read_text())
         checker.verify_document_signature(repository_document, key_document)
+        withdrawals = json.loads(args.withdrawals.read_text())
+        release_measurements.validate_withdrawals(withdrawals)
+        if not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", args.request_id):
+            raise ValueError("request_id must be 1-80 characters of [A-Za-z0-9._-]")
         revision, withdrawn = plan(
             public_document, repository_document,
             image_ref=args.image_ref, host_data=args.host_data,
+            deployed=(args.deployed_image_ref, args.deployed_host_data),
         )
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:
@@ -103,7 +121,12 @@ def main() -> int:
         signed = measure_release.publisher.sign_record(revision, key_pem)
         if withdrawn in signed["release_measurements"]:
             raise ValueError("the signed revision still contains the withdrawn entry")
+        record = release_measurements.record_withdrawal(
+            withdrawals, withdrawn, request_id=args.request_id,
+            withdrawn_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        )
         args.document.write_text(json.dumps(signed, indent=2) + "\n")
+        args.withdrawals.write_text(json.dumps(record, indent=2) + "\n")
         args.result_file.write_text(json.dumps({"action": "withdraw", "entry": withdrawn}) + "\n")
         print(json.dumps({"version": signed["version"], "withdrawn": withdrawn}, indent=2))
         return 0

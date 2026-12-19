@@ -341,12 +341,51 @@ def deployed(
     }
 
 
+def main_tuple(fleet_dir: Path, *, main_ref: str, python: str = sys.executable) -> dict:
+    """Return the production identity Fleet main deploys now, or raise.
+
+    Used by the withdrawal: the document's current/previous fields change only
+    at promotion, after the roll, so a tuple production is rolling onto is
+    found here, from Fleet main itself, with the same checks as ``deployed``.
+    """
+    resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{main_ref}^{{commit}}")
+    if resolved.returncode != 0:
+        raise ValueError(f"cannot resolve {main_ref} in the Fleet checkout")
+    commit = resolved.stdout.decode().strip()
+    with tempfile.TemporaryDirectory(prefix="fleet-main-") as scratch:
+        root = Path(scratch)
+        tree = root / "tree"
+        tree.mkdir()
+        _extract(fleet_dir, commit, tree)
+        inputs = subprocess.run(
+            [python, "-S", str(tree / "scripts/release-inputs.py"),
+             "--prod-dir", str(tree / FLEET_PRODUCTION_DIR)],
+            cwd=root, env=_minimal_env(root), capture_output=True, text=True, check=False,
+        )
+    if inputs.returncode != 0:
+        raise ValueError("release-inputs.py refused Fleet main: " + (inputs.stderr or inputs.stdout).strip())
+    try:
+        derived = json.loads(inputs.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("release-inputs.py did not print JSON") from exc
+    if not isinstance(derived, dict) or set(derived) != {"image_ref", "host_data"}:
+        raise ValueError("release-inputs.py printed an unexpected identity")
+    return deployed(
+        fleet_dir, fleet_commit=commit, image_ref=derived["image_ref"],
+        requested_host_data=derived["host_data"], main_ref=main_ref, python=python,
+    )
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fleet-dir", type=Path, required=True)
-    parser.add_argument("--fleet-commit", required=True)
-    parser.add_argument("--image-ref", required=True)
-    parser.add_argument("--host-data", required=True)
+    parser.add_argument("--fleet-commit", default="")
+    parser.add_argument("--image-ref", default="")
+    parser.add_argument("--host-data", default="")
+    parser.add_argument(
+        "--main-tuple", action="store_true",
+        help="report the identity Fleet main deploys now (no candidate arguments)",
+    )
     parser.add_argument("--main-ref", default="refs/remotes/origin/main")
     parser.add_argument("--github-output", type=Path)
     parser.add_argument(
@@ -362,7 +401,14 @@ def main() -> int:
                         help="refs that hold the Fleet repository's own branches")
     args = parser.parse_args()
     try:
-        if args.pull_request or args.head_ref:
+        if args.main_tuple:
+            if args.fleet_commit or args.image_ref or args.host_data or args.deployed \
+                    or args.pull_request or args.head_ref:
+                raise ValueError("--main-tuple takes no candidate, --deployed or pull request arguments")
+            result = main_tuple(args.fleet_dir.resolve(), main_ref=args.main_ref)
+        elif not (args.fleet_commit and args.image_ref and args.host_data):
+            raise ValueError("--fleet-commit, --image-ref and --host-data are required")
+        elif args.pull_request or args.head_ref:
             if not args.pull_request.isdigit() or args.pull_request.startswith("0") or not args.head_ref:
                 raise ValueError("--pull-request needs a positive number and --head-ref")
             if args.deployed:
@@ -393,7 +439,7 @@ def main() -> int:
         with args.github_output.open("a") as output:
             output.write(f"image_ref={result['image_ref']}\n")
             output.write(f"host_data={result['host_data']}\n")
-            if args.deployed:
+            if args.deployed or args.main_tuple:
                 output.write(f"host_data_sha384={result['host_data_sha384']}\n")
                 output.write(f"compressed_blob_sha256={result['compressed_blob_sha256']}\n")
             output.write(f"fleet_commit={result['fleet_commit']}\n")

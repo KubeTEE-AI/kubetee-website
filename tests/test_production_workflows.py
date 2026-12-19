@@ -54,7 +54,10 @@ def test_fleet_code_runs_without_the_signing_key_and_signing_needs_recomputation
     assert recompute["permissions"] == {"contents": "read"}
     assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(recompute)
     assert sign["needs"] == "recompute"
-    assert sign["environment"] == "staging-release-signing"
+    assert sign["environment"] == (
+        "${{ (inputs.fleet_pull_request != '' || inputs.allow_withdrawn == 'true') "
+        "&& 'measurements-signing' || 'staging-release-signing' }}"
+    )
     keyed = [step["name"] for step in sign["steps"]
              if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
     assert keyed == ["Derive and sign the production entry"]

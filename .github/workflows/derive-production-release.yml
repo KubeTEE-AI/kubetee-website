@@ -22,7 +22,12 @@
 # changed path is under litellm/production (so Fleet's scripts are main's),
 # and the commit already pins the image (no substitution). `derivation`
 # records that head commit; nothing else in the entry differs.
-# Signing reuses the existing environment, key, signer and retention.
+# Signing reuses the existing key, signer and retention. A pull request head
+# (or a re-signature of an entry a withdrawal removed, allow_withdrawn) is
+# signed only in the `measurements-signing` environment, whose required
+# reviewer must approve the run: whoever holds the dispatch token cannot get a
+# branch signed alone. The release chain's own requests (main, never
+# withdrawn) keep `staging-release-signing`, which has no reviewer.
 name: derive-production-release
 run-name: derive-production-release ${{ inputs.request_id }}
 
@@ -46,9 +51,13 @@ on:
         description: "Caller correlation id, shown in the run name"
         required: true
       fleet_pull_request:
-        description: "Optional: Fleet pull request number whose up-to-date head is fleet_commit (sign a production change before merge)"
+        description: "Optional: Fleet pull request number whose up-to-date head is fleet_commit (sign a production change before merge; needs the measurements-signing reviewer)"
         required: false
         default: ""
+      allow_withdrawn:
+        description: "true only to sign an entry a withdrawal removed before (needs the measurements-signing reviewer)"
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -72,6 +81,7 @@ jobs:
       FLEET_COMMIT: ${{ inputs.fleet_commit }}
       REQUEST_ID: ${{ inputs.request_id }}
       FLEET_PULL_REQUEST: ${{ inputs.fleet_pull_request }}
+      ALLOW_WITHDRAWN: ${{ inputs.allow_withdrawn }}
     steps:
       - name: Refuse any ref but main and malformed inputs
         run: |
@@ -82,6 +92,7 @@ jobs:
           [[ "$CANDIDATE_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
           [[ "$FLEET_PULL_REQUEST" =~ ^([1-9][0-9]{0,6})?$ ]]
+          [[ "$ALLOW_WITHDRAWN" =~ ^(true|false)$ ]]
 
       - name: Check out the recomputation code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,7 +166,8 @@ jobs:
 
   sign:
     needs: recompute
-    environment: staging-release-signing
+    # A reviewer approves every pull request head and every re-signed withdrawal.
+    environment: ${{ (inputs.fleet_pull_request != '' || inputs.allow_withdrawn == 'true') && 'measurements-signing' || 'staging-release-signing' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -174,6 +186,7 @@ jobs:
       FLEET_COMMIT_ON_MAIN: ${{ needs.recompute.outputs.on_main }}
       FLEET_PULL_REQUEST: ${{ inputs.fleet_pull_request }}
       RECOMPUTED_PULL_REQUEST: ${{ needs.recompute.outputs.pull_request }}
+      ALLOW_WITHDRAWN: ${{ inputs.allow_withdrawn }}
     steps:
       - name: Check out publisher
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -204,6 +217,9 @@ jobs:
           EXTRA=()
           if [ -n "$CANDIDATE_MEASUREMENT" ]; then
             EXTRA=(--measurement "$CANDIDATE_MEASUREMENT")
+          fi
+          if [ "$ALLOW_WITHDRAWN" = "true" ]; then
+            EXTRA+=(--allow-withdrawn)
           fi
           python3 scripts/derive-production-release.py \
             --image-ref "$CANDIDATE_IMAGE_REF" \
