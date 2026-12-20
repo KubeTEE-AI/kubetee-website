@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 174,
+  "version": 175,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -167,6 +167,27 @@
     {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.2@sha256:89a9cf1e67eeba90a2636a1180dcadc2828832f35f8ce78e118bba1d5d49f0c5",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
+      "host_data": "d64ac706db6e7d3fc1026d06e339481b83cd6395881480a52a9c01db933d6274",
+      "measured_at": "2026-12-19T23:36:39Z",
+      "pods": [
+        "litellm-75bd997d94-6r287",
+        "litellm-75bd997d94-mkdhz",
+        "litellm-75bd997d94-zm4bs"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "9fb9c033507f47cfa4646aab3ad0014590b78fe8842ac8c89c2acc4032cbd89d",
+        "staging_measured_at": "2026-12-19T23:36:39Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "99f4c8cee4e3b49add431603c3cf2fafe0233c17",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 50560944241,
+        "derived_at": "2026-12-20T00:44:47Z"
+      }
+    },
+    {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.2@sha256:89a9cf1e67eeba90a2636a1180dcadc2828832f35f8ce78e118bba1d5d49f0c5",
+      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "1a660e17927ed93e5b045b82fd7af1b7f50fa8f8611c75dd997fb75af978f440",
       "measured_at": "2026-12-19T16:52:24Z",
       "pods": [
@@ -233,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "TMZEVIflVKdgoXu_tS4cua4oKRqsiaiTWxBwYmyffumb5iKiUAZWNn2Pk0CzuD6-u19skysZLKEZCKXTOSM2AA"
+    "sig": "aN5XC3btzsx2-Chon6Cb7gBhjEWO4xvUmyTDblDpfHLuw0Zyo0x9w9Ekx1Wbk7Abd0U4IawtnHUVYI85W-iFAw"
   }
 }
