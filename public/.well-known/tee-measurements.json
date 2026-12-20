@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 178,
+  "version": 179,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -165,6 +165,27 @@
       ]
     },
     {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.3@sha256:1bac8420e16fe8a5970c2fb86149c1dd957e955a5bd9674c576cfc579abe2b57",
+      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
+      "host_data": "869da1d46d25812a35b2912d9a94c215786d1c80ba8b66333010942c7ee5ab66",
+      "measured_at": "2026-12-20T20:03:40Z",
+      "pods": [
+        "litellm-554b9f779d-6sj4t",
+        "litellm-554b9f779d-dhlkl",
+        "litellm-554b9f779d-x7znq"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "98871ef0b1c383358071487a91bd2fd891471e26c9b3d61e9695a882d02476ed",
+        "staging_measured_at": "2026-12-20T20:03:40Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "0e633f6df7159b40221a6dc2108d23ad013df217",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 50675996577,
+        "derived_at": "2026-12-20T20:29:36Z"
+      }
+    },
+    {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.2@sha256:89a9cf1e67eeba90a2636a1180dcadc2828832f35f8ce78e118bba1d5d49f0c5",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "8842e69ffb048261e317bf003ba6508441f8f639d1443ffd2ad53cbb62dea9eb",
@@ -210,17 +231,6 @@
     {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.2@sha256:89a9cf1e67eeba90a2636a1180dcadc2828832f35f8ce78e118bba1d5d49f0c5",
       "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
-      "host_data": "1a660e17927ed93e5b045b82fd7af1b7f50fa8f8611c75dd997fb75af978f440",
-      "measured_at": "2026-12-19T16:52:24Z",
-      "pods": [
-        "litellm-68dd74845b-clfv5",
-        "litellm-68dd74845b-tgcz2",
-        "litellm-68dd74845b-wp5r9"
-      ]
-    },
-    {
-      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.112.9-kubetee.2@sha256:89a9cf1e67eeba90a2636a1180dcadc2828832f35f8ce78e118bba1d5d49f0c5",
-      "measurement": "364450991cf112515a0a77883e46daa33bfa28b19a1af6398bc7288981abea80a37ca4fd2052f1519cfec0c5ef5f65e6",
       "host_data": "5b30ec6439b139b0f730876fcebeb91f6dc3e2db1470f9ddf999bb410c37c9e7",
       "measured_at": "2026-12-19T16:52:24Z",
       "pods": [
@@ -244,6 +254,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "FykPAlHto5_xBq3eaUsOjyDJV3Uswh1mQkKmbv7oW576Em72xD_k_TZ1RJGMg__y640HYI9i0cBu5Pf9XF9tCw"
+    "sig": "Uw52XVIr0OGjXBXy4NUXLu2mKRVtbsherLRFdP75078FW9qPz6E3f-jbABLu2-5RvZNmExP5TvjTLuZo6Hk2Cw"
   }
 }
