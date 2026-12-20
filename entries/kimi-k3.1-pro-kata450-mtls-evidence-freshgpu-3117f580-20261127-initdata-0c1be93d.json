@@ -1,0 +1,65 @@
+{
+  "id": "kimi-k3.1-pro-kata450-mtls-evidence-freshgpu-3117f580-20261127-initdata-0c1be93d",
+  "model": "moonshotai/kimi-k3.1-pro",
+  "role": "nim-terminator",
+  "subject": "sglang-backend",
+  "tee": "tdx",
+  "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
+  "status": "active",
+  "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+  "captured_at": "2026-12-19T23:44:01Z",
+  "initdata": {
+    "algorithm": "sha384",
+    "annotation": "io.katacontainers.config.hypervisor.cc_init_data",
+    "role": "image-gen",
+    "kbs_url": "https://kbs.kubetee.ai",
+    "sha384": "0c1be93d2950b70309915db78bee0fdd1b17c01b71beedf3fcb2301418a3cae81037b488e5373e4729e59bd9dd83c2df",
+    "text": "not published; MRCONFIGID is its SHA-384"
+  },
+  "measurements": {
+    "_capture": "Observed. All six registers are read from the verified quote named in provenance; MRCONFIGID equals the SHA-384 of the backend's InitData.",
+    "mrconfigid": "hex:0c1be93d2950b70309915db78bee0fdd1b17c01b71beedf3fcb2301418a3cae81037b488e5373e4729e59bd9dd83c2df",
+    "mrtd": "hex:382d7bb61e152a5cc6eb22922a4dc9d33025211e24ec199fe38d6233c39cd86bf633e3c4f6e62393cf7ce6da91069ca0",
+    "rtmr0": "hex:14f01287aefb3ac196451163aa8cf68cc1635083b24eb317256288815a5b48bbe7cdf2e2395ebf0474b3e528d2004014",
+    "rtmr1": "hex:cb2ddffa77e3bc31933da10bc07e96585d2aa93755c58ff7c2a56a72ba8e68d902aa6a3c1385a69d3fb451fdbea13000",
+    "rtmr2": "hex:0bc711942b1a3e7c2e87354a59561b7956a2393ce742ff20caaef5c71a3626533c1972bea2ed4c375c46b87ff212fee0",
+    "rtmr3": "hex:000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+  },
+  "guest": {
+    "kata_version": "4.5.0",
+    "kata_commit": "9320643bebdd1a668e3924dca2763521047f418c",
+    "kata_deploy_chart": "4.5.0",
+    "kata_deploy_image": "quay.io/kata-containers/kata-deploy:4.5.0@sha256:25e0c5b87004e0567e65b43ed54c0e609730f385eb611e395570d2fd06fa7701",
+    "install_prefix": "/opt/kata-k450",
+    "node_runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs-k450",
+    "shim_overlay_image": null,
+    "shim_sha256": "a0dd8535230571aecbd87178946b72c68ed7df4b5f98a4decd6a9630e2b267c7",
+    "ovmf_fd_sha256": "2a2dc2710b0cfafc813310c7e98c67b72b919b8e1572d52a4c79466a2e499226",
+    "kernel_file": "vmlinuz-6.18.62-216-nvidia-gpu",
+    "kernel_sha256": "96cfe89528caaab7366ae05df9c9839a781c95badebc6e783ec55fa4d8a8b687",
+    "image_file": "kata-ubuntu-resolute-nvidia.image",
+    "image_sha256": "2e74fbd28096f37ad80a5fca4037c16a5710391774f47785b3f8d110532f256f",
+    "gpu_extension_image_file": "kata-ubuntu-resolute-nvidia-gpu-extension-615.71.09.image",
+    "gpu_extension_image_sha256": "d3807e52a7b4193e770b940edc9432df2fdce67851a1965747ca4dff03ef609c",
+    "coco_extension_image_file": "kata-containers-coco-extension.img",
+    "coco_extension_image_sha256": "ab0b0f8417e167abc5fbc1303ab65353dd6c3d66d6f8d1576ec8036f2a737197"
+  },
+  "provenance": {
+    "image_ref": "ghcr.io/kubetee-ai/sglang:mtls-evidence-freshgpu-initdata-3117f580-20261127@sha256:d0fe5c4296261a9293cdb3c66bf3845087dd7d8eb9f02927d0f77629925edd0f",
+    "gateway_model": "moonshotai/kimi-k3.1-pro-tee",
+    "checkpoint": "moonshotai/Kimi-K3.1-Pro",
+    "mrconfigid_observed": true,
+    "registers_observed": [
+      {
+        "captured_at": "2026-12-19T23:44:01Z",
+        "node": "lu-b300-39",
+        "quote_sha256": "sha256:6ad74c0fca93c64d1494fc731dfee7d94c9201338db6399b2d9f817aaa5d8356",
+        "canonical_quote_sha256": "sha256:943ae888018093b35bb35603eb7e6d3cf6e001d59efd3aa4a4bbe9fccd078f47",
+        "tdx_tcb_status": "UpToDate",
+        "qe_tcb_status": "UpToDate",
+        "tdx_module_status": "UpToDate",
+        "evidence": "KubeTEE-AI/kubetee-website captures/registry-v8/source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/"
+      }
+    ]
+  }
+}
