@@ -12,6 +12,6 @@
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",
-    "astro": "^7.5.1"
+    "astro": "^7.5.2"
   }
 }
