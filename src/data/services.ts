@@ -222,7 +222,7 @@ export const models: Model[] = [
     maker: 'Thinking Machines Lab',
     kind: 'Chat',
     goodFor:
-      'coding help and agents that use tools, at the lowest cost on our list. It reads text and images.',
+      'coding help and agents that use tools, at a very low cost. It reads text and images.',
     results: [
       { value: '79.2%', label: 'SWE-bench Verified, bash only: fixing real software problems', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
       { value: '71.6%', label: 'Terminal-Bench 2.1: software tasks done in a computer terminal', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
