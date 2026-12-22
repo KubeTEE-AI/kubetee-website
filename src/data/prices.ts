@@ -52,11 +52,11 @@ export const prices: PriceRow[] = [
     maker: 'MiniMax',
     use: 'Short video clips with sound',
     unit: 'per second of video',
-    ours: [0.056],
+    ours: [0.072],
     theirs: [0.08],
     src: 'https://platform.minimax.io/docs/pricing/overview',
     basis: "against MiniMax's 768P price",
-    note: "MiniMax's price at 768P. Its price at 2K is $0.13 per second.",
+    note: "Not in a TEE: an outside provider runs this model. MiniMax's price at 768P; its price at 2K is $0.13 per second.",
   },
   {
     name: 'REAX 1.5, decisions',

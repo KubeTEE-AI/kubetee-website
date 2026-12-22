@@ -253,10 +253,12 @@ export const models: Model[] = [
       'An older, compact model: well below the current small models of Anthropic, OpenAI and xAI on these boards. Choose it for simple tasks at a low cost.',
   },
   {
-    id: 'minimaxai/minimax-h3-tee',
+    id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3',
     maker: 'MiniMax',
     kind: 'Video',
+    about:
+      'Not in a TEE. An outside provider runs this model on MiniMax\'s own service, outside confidential computing, so your description and reference images leave our TEE. Use it for material you could publish.',
     goodFor:
       'short video clips with sound, made from a written description or from your own reference images. Marketing drafts, product visuals, training material.',
     results: [
