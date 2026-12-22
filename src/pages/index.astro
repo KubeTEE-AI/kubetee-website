@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { prices, usd, saving, checked, ourSource } from '../data/prices';
+import { prices, usd, saving, inTee, checked, ourSource } from '../data/prices';
 
 const title = 'KubeTEE — The Confidential AI Factory';
 const description =
@@ -146,10 +146,10 @@ const coming = [
         <span class="section-label">Models and prices</span>
         <h2>Open models in confidential computing, and what they cost</h2>
         <p class="section-intro">
-          Every model below runs in confidential computing (TEE), except
-          MiniMax H3 video, which an outside provider runs. The green
-          figure is how far our price is below the price the model's maker
-          charges for its own service.
+          Every model marked TEE runs in confidential computing, inside a
+          Trusted Execution Environment. MiniMax H3 video does not: an
+          outside provider runs it. The green figure is how far our price is
+          below the price the model's maker charges for its own service.
         </p>
         <ul class="price-list">
           {
@@ -159,7 +159,7 @@ const coming = [
               return (
                 <li class={`price-card${lower ? ' has-cut' : ''}`}>
                   <div class="price-who">
-                    <h3>{p.name}</h3>
+                    <h3>{p.name}{inTee(p.id) && <span class="tee-tag">TEE</span>}</h3>
                     <p class="price-use">{p.use}</p>
                   </div>
                   <div class="price-ours">
@@ -572,6 +572,19 @@ const coming = [
     font-size: 18px;
     font-weight: 700;
     line-height: 1.3;
+  }
+
+  .tee-tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: 2px;
   }
 
   .price-use {
