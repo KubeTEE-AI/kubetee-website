@@ -1,9 +1,9 @@
 # KubeTEE AI
 
-> Confidential AI inference on Bittensor subnet 90. Models run inside hardware
-> trusted execution environments (AMD SEV-SNP gateway, Intel TDX with NVIDIA
-> confidential GPUs). Pay with gamma from a Bittensor wallet: no account,
-> email or card.
+> Confidential AI inference on Bittensor subnet 90. Models whose id ends in
+> `-tee` run inside hardware trusted execution environments (AMD SEV-SNP
+> gateway, Intel TDX with NVIDIA confidential GPUs). Pay with gamma from a
+> Bittensor wallet: no account, email or card.
 
 ## Start here
 

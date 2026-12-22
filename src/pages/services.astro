@@ -1,10 +1,13 @@
 ---
 import ServiceLayout from '../layouts/ServiceLayout.astro';
 import { models, mcpServices, skills, scanner } from '../data/services';
+import { inTee } from '../data/prices';
 
 const title = 'KubeTEE AI Factory Services — models, agent tools and skills';
 const description =
-  'What the KubeTEE AI Factory offers: open AI models served from confidential computing (TEE), tools for AI agents, and a Skills Hub of security-scanned agent skills.';
+  'What the KubeTEE AI Factory offers: open AI models (marked TEE when they run in a TEE), tools for AI agents, and a Skills Hub of security-scanned agent skills.';
+
+const teeModels = models.filter((m) => inTee(m.id));
 ---
 
 <ServiceLayout title={title} description={description} path="/services" current="overview">
@@ -43,10 +46,10 @@ const description =
         <span class="kind">Service 1</span>
         <h2>AI models</h2>
         <p>
-          {models.length} open models from leading AI labs, all served from
-          confidential computing (TEE). For each one: what it is good for,
-          its published results, and the closest models from Anthropic,
-          OpenAI and xAI.
+          The models page lists {models.length} open models from leading AI
+          labs. The {teeModels.length} marked TEE run in a TEE. For each
+          model: what it is good for, its published results, and the closest
+          models from Anthropic, OpenAI and xAI.
         </p>
         <span class="go">See the models<span aria-hidden="true"> &rarr;</span></span>
       </a>
