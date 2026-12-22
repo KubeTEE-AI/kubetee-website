@@ -59,14 +59,6 @@ export const prices: PriceRow[] = [
     note: "MiniMax's price at 768P. Its price at 2K is $0.13 per second.",
   },
   {
-    name: 'MiniMax H3 Image',
-    maker: 'MiniMax',
-    use: 'Creating and editing images',
-    unit: 'per image',
-    ours: [0.024],
-    note: 'MiniMax charges by tokens, not per image, so there is no like-for-like price.',
-  },
-  {
     name: 'REAX 1.5, decisions',
     maker: 'Decision Models',
     use: 'Decisions about a text, with a confidence figure',

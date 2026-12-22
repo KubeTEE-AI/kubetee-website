@@ -268,20 +268,6 @@ export const models: Model[] = [
       'On the same LMArena boards, xAI Grok Imagine Video 1.5 is #5 for text-to-video (1,487) and #11 for image-to-video (1,453). OpenAI Sora 2 Pro is #14 for text-to-video (1,368); OpenAI closed its Sora service to developers in September 2026. Anthropic has no video model.',
   },
   {
-    id: 'minimaxai/minimax-h3-image-tee',
-    name: 'MiniMax H3 Image',
-    maker: 'MiniMax',
-    kind: 'Image',
-    goodFor:
-      'creating and editing images from a written description or from reference images. Marketing visuals, product pictures, illustrations.',
-    results: [
-      { value: '#25 of 89', label: 'LMArena text-to-image: people compare pictures without knowing the model', by: 'LMArena, 8 December 2026', src: 'https://arena.ai/leaderboard/image/text-to-image' },
-    ],
-    resultsNote: 'MiniMax publishes no benchmark figures of its own for H3 Image.',
-    versus:
-      'On the same LMArena board, OpenAI GPT-Image-2.5 Sunburst is #1 and xAI Grok Imagine Image 2.0 is #9, both ahead of H3 Image. Anthropic has no image-generation model.',
-  },
-  {
     id: 'decisionmodels/reax-1.5-tee',
     name: 'REAX 1.5',
     maker: 'Decision Models',
