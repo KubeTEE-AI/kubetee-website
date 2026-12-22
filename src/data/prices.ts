@@ -45,7 +45,7 @@ export const prices: PriceRow[] = [
   },
   { name: 'Amazon Ergo 1.0', maker: 'Amazon', use: 'Software engineering by AI agents', unit: tokens, ours: [0.85, 2.65], theirs: [1.0, 3.0], src: 'https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html' },
   { name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
-  { name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at the lowest cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
+  { name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
   {
     name: 'MiniMax H3, video',
