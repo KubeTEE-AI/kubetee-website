@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T07:18:04.466Z",
+  "generatedAt": "2026-12-22T07:35:12.606Z",
   "netuid": 90,
   "service": {
     "hotkey": "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE",
@@ -11,23 +11,23 @@
   },
   "burnSource": {
     "name": "Taostats",
-    "fetchedAt": "2026-12-21T07:18:04.466Z"
+    "fetchedAt": "2026-12-22T07:35:12.605Z"
   },
   "head": {
-    "block": 9769416,
-    "ts": "2026-12-21T07:17:24.000Z"
+    "block": 9776702,
+    "ts": "2026-12-22T07:34:36.000Z"
   },
   "totals": {
-    "minted": 404.438935717,
-    "spent": 393.067787325,
-    "spentAtService": 393.067787325,
+    "minted": 410.863685081,
+    "spent": 399.492536689,
+    "spentAtService": 399.492536689,
     "outstanding": 11.371148392,
-    "deposits": 21,
-    "spenders": 21,
-    "alphaBurned": 262.287832807,
-    "taoPaid": 0.390782867,
-    "mints": 30,
-    "spends": 31
+    "deposits": 22,
+    "spenders": 22,
+    "alphaBurned": 266.627568824,
+    "taoPaid": 0.428982867,
+    "mints": 31,
+    "spends": 32
   },
   "days": [
     {
@@ -338,14 +338,31 @@
     },
     {
       "date": "2026-12-21",
-      "block": 9769416,
-      "ts": "2026-12-21T07:17:24.000Z",
-      "minted": 404.438935717,
-      "spent": 393.067787325,
-      "spentAtService": 393.067787325,
+      "block": 9774428,
+      "ts": "2026-12-21T23:59:48.000Z",
+      "minted": 410.863685081,
+      "spent": 399.492536689,
+      "spentAtService": 399.492536689,
       "outstanding": 11.371148392,
-      "deposits": 21,
-      "spenders": 21,
+      "deposits": 22,
+      "spenders": 22,
+      "mintedDay": 6.424749364,
+      "spentDay": 6.424749364,
+      "alphaBurned": 4.339736017,
+      "taoPaid": 0.0382,
+      "mints": 1,
+      "spends": 1
+    },
+    {
+      "date": "2026-12-22",
+      "block": 9776702,
+      "ts": "2026-12-22T07:34:36.000Z",
+      "minted": 410.863685081,
+      "spent": 399.492536689,
+      "spentAtService": 399.492536689,
+      "outstanding": 11.371148392,
+      "deposits": 22,
+      "spenders": 22,
       "partial": true,
       "mintedDay": 0,
       "spentDay": 0,
