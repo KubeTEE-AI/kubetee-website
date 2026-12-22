@@ -276,7 +276,9 @@ const coming = [
                       </>
                     ) : (
                       <span class="price-none">
-                        {cuts ? "Same price as the maker's" : 'No public price to compare'}
+                        {cuts
+                          ? `Same price as the maker's${p.basis ? `, ${p.basis}` : ''}`
+                          : 'No public price to compare'}
                       </span>
                     )}
                   </div>
