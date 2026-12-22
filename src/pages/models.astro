@@ -1,7 +1,7 @@
 ---
 import ServiceLayout from '../layouts/ServiceLayout.astro';
 import { checked, models, boards, rivalNote } from '../data/services';
-import { prices, usd, saving, ourSource } from '../data/prices';
+import { prices, usd, saving, inTee, ourSource } from '../data/prices';
 
 const title = 'AI models in confidential computing (TEE) — KubeTEE';
 const description =
@@ -15,9 +15,9 @@ const kinds = [...new Set(models.map((m) => m.kind))];
   <Fragment slot="intro">
     Open models from leading AI labs, served through one address that works
     with the tools your teams already use for OpenAI and Anthropic models.
-    Every model on this list runs in confidential computing (TEE), except
-    MiniMax H3, as its card says. The <code>-tee</code> at the end of a model
-    name stands for that.
+    Every model marked TEE runs in confidential computing, inside a Trusted
+    Execution Environment; the <code>-tee</code> at the end of its name
+    stands for that. MiniMax H3 does not, as its card says.
   </Fragment>
 
   <section id="models">
@@ -64,7 +64,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                 <div class="model-main">
                   <header class="card-head">
                     <span class="kind">{m.kind}</span>
-                    <h4>{m.name}</h4>
+                    <h4>{m.name}{inTee(m.id) && <span class="tag">TEE</span>}</h4>
                     <p class="maker">by {m.maker}</p>
                   </header>
                   {m.about && <p class="about">{m.about}</p>}
@@ -154,7 +154,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                 prices.map((p) => (
                   <tr>
                     <th scope="row">
-                      {p.name}
+                      {p.name}{inTee(p.id) && <span class="tag">TEE</span>}
                       <span class="cell-note">{p.unit}</span>
                     </th>
                     <td class="num">{p.ours.map(usd).join(' / ')}</td>

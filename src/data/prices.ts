@@ -7,7 +7,12 @@
 export const checked = '13 December 2026';
 export const ourSource = 'https://llm.kubetee.ai/gamma/pricing.json';
 
+/** A gateway name ends in -tee when every backend behind it runs in a TEE. */
+export const inTee = (id: string) => id.endsWith('-tee');
+
 export interface PriceRow {
+  /** The gateway's name for the model; it decides the TEE label. */
+  id: string;
   name: string;
   maker: string;
   /** What it is for, in a few words (homepage). */
@@ -28,11 +33,12 @@ export interface PriceRow {
 const tokens = 'per 1M tokens, input / output';
 
 export const prices: PriceRow[] = [
-  { name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [1.24, 6.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
-  { name: 'Kimi K3', maker: 'Moonshot AI', use: 'Long coding sessions and knowledge work', unit: tokens, ours: [1.85, 9.5], theirs: [3.0, 15.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
-  { name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
-  { name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
+  { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [1.24, 6.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
+  { id: 'moonshotai/kimi-k3-tee', name: 'Kimi K3', maker: 'Moonshot AI', use: 'Long coding sessions and knowledge work', unit: tokens, ours: [1.85, 9.5], theirs: [3.0, 15.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
+  { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
+  { id: 'z-ai/glm-5.3-flash-tee', name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
   {
+    id: 'deepseek/deepseek-v4.1-flash-1214-tee',
     name: 'DeepSeek V4.1 Flash 1214',
     maker: 'DeepSeek',
     use: 'High-volume reasoning and coding',
@@ -43,11 +49,12 @@ export const prices: PriceRow[] = [
     basis: "at DeepSeek's peak hours",
     note: "DeepSeek's peak-hours price. Its off-peak price, $0.15 / $0.60, is lower than ours.",
   },
-  { name: 'Amazon Ergo 1.0', maker: 'Amazon', use: 'Software engineering by AI agents', unit: tokens, ours: [0.85, 2.65], theirs: [1.0, 3.0], src: 'https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html' },
-  { name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
-  { name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
-  { name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
+  { id: 'amazon/ergo-1.0-tee', name: 'Amazon Ergo 1.0', maker: 'Amazon', use: 'Software engineering by AI agents', unit: tokens, ours: [0.85, 2.65], theirs: [1.0, 3.0], src: 'https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html' },
+  { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
+  { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
+  { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
   {
+    id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3, video',
     maker: 'MiniMax',
     use: 'Short video clips with sound',
@@ -59,6 +66,7 @@ export const prices: PriceRow[] = [
     note: "Not in a TEE: an outside provider runs this model. MiniMax's price at 768P; its price at 2K is $0.13 per second.",
   },
   {
+    id: 'decisionmodels/reax-1.5-tee',
     name: 'REAX 1.5, decisions',
     maker: 'Decision Models',
     use: 'Decisions about a text, with a confidence figure',
@@ -68,7 +76,7 @@ export const prices: PriceRow[] = [
     src: 'https://decisionmodels.io/pricing',
     note: "The maker's price for its EU tier, read on 16 December 2026. Output is free, at the maker and here.",
   },
-  { name: 'all-MiniLM-L6-v2, embeddings', maker: 'Sentence Transformers', use: 'Search inside your own documents', unit: 'per 1M input tokens', ours: [0.005], note: 'The maker sells no service for this model.' },
+  { id: 'sentence-transformers/all-minilm-l6-v2-tee', name: 'all-MiniLM-L6-v2, embeddings', maker: 'Sentence Transformers', use: 'Search inside your own documents', unit: 'per 1M input tokens', ours: [0.005], note: 'The maker sells no service for this model.' },
 ];
 
 export const usd = (n: number) => {
