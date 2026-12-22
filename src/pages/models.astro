@@ -15,8 +15,9 @@ const kinds = [...new Set(models.map((m) => m.kind))];
   <Fragment slot="intro">
     Open models from leading AI labs, served through one address that works
     with the tools your teams already use for OpenAI and Anthropic models.
-    Every model on this list runs in confidential computing (TEE); that is
-    what the <code>-tee</code> at the end of each model name stands for.
+    Every model on this list runs in confidential computing (TEE), except
+    MiniMax H3, as its card says. The <code>-tee</code> at the end of a model
+    name stands for that.
   </Fragment>
 
   <section id="models">
