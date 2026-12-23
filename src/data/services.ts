@@ -260,13 +260,13 @@ export const models: Model[] = [
     about:
       'One model name that picks the model for you. Each prompt is classified inside our gateway, in a TEE, and goes to the TEE model that fits it.',
     goodFor:
-      'using one name for every request, when you do not want to choose a model yourself. Streaming and tool calls work through it.',
+      'using one name for every request, when you do not want to choose a model yourself. It works with images as input, streaming and tool calls.',
     results: [],
     resultsNote:
       'None of its own: it is not a model. The results of each model it can choose are on that model\'s card.',
     compareHeading: 'The models it can choose',
     versus:
-      'The current set, by tier: Qwen4 35B (SIMPLE), DeepSeek V4.1 Flash 1214 (MEDIUM), GLM-5.3 (COMPLEX) and Kimi K3.1 Pro (REASONING). You pay the price of the model that answers. The response header x-litellm-complexity-router-tier names the tier that was chosen.',
+      'The current set, by tier: Qwen4 35B (SIMPLE), DeepSeek V4.1 Flash 1214 (MEDIUM) and Kimi K3.1 Pro (COMPLEX and REASONING). You pay the price of the model that answers. The response header x-litellm-complexity-router-tier names the tier that was chosen.',
   },
   {
     id: 'minimaxai/minimax-h3',

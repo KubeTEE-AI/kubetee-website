@@ -59,11 +59,11 @@ export const prices: PriceRow[] = [
     id: 'kubetee/auto-tee',
     name: 'Auto routing',
     maker: 'KubeTEE',
-    use: 'Picks one of four TEE models for each prompt',
+    use: 'Picks one of three TEE models for each prompt',
     unit: tokens,
     ours: [],
     oursText: 'Price of the model that answers',
-    note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214, GLM-5.3 or Kimi K3.1 Pro, at its price in this table.',
+    note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
   },
   {
     id: 'minimaxai/minimax-h3',
