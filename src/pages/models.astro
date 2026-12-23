@@ -67,6 +67,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                     <h4>{m.name}{inTee(m.id) && <span class="tag">TEE</span>}</h4>
                     <p class="maker">by {m.maker}</p>
                   </header>
+                  {m.notice && <p class="notice">{m.notice}</p>}
                   {m.about && <p class="about">{m.about}</p>}
                   <p class="good"><strong>Good for:</strong> {m.goodFor}</p>
                   {m.links && (
@@ -155,6 +156,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                   <tr>
                     <th scope="row">
                       {p.name}{inTee(p.id) && <span class="tag">TEE</span>}
+                      {p.status && <span class="tag off">{p.status}</span>}
                       <span class="cell-note">{p.unit}</span>
                     </th>
                     <td class="num">{p.oursText ?? p.ours.map(usd).join(' / ')}</td>

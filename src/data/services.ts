@@ -79,6 +79,8 @@ export interface Model {
   kind: 'Chat' | 'Auto routing' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
   /** What kind of model it is, when that needs saying. */
   about?: string;
+  /** Shown at the top of the card when the model cannot be called for now. */
+  notice?: string;
   /** Where the model comes from. */
   links?: { label: string; href: string }[];
   goodFor: string;
@@ -95,6 +97,22 @@ export interface Model {
 const small: [Rival, Rival, Rival] = [rivals.haiku, rivals.luna, rivals.grok];
 
 export const models: Model[] = [
+  {
+    id: 'kubetee/auto-tee',
+    name: 'Auto routing',
+    maker: 'KubeTEE',
+    kind: 'Auto routing',
+    about:
+      'One model name that picks the model for you. Each prompt is classified inside our gateway, in a TEE, and goes to the TEE model that fits it.',
+    goodFor:
+      'starting out, and any time you do not want to choose a model yourself: you use one name for every request. It works with images as input, streaming and tool calls.',
+    results: [],
+    resultsNote:
+      'None of its own: it is not a model. The results of each model it can choose are on that model\'s card.',
+    compareHeading: 'The models it can choose',
+    versus:
+      'The current set, by tier: Qwen4 35B (SIMPLE), DeepSeek V4.1 Flash 1214 (MEDIUM) and Kimi K3.1 Pro (COMPLEX and REASONING). You pay the price of the model that answers. The response header x-litellm-complexity-router-tier names the tier that was chosen.',
+  },
   {
     id: 'moonshotai/kimi-k3.1-pro-tee',
     name: 'Kimi K3.1 Pro',
@@ -253,22 +271,6 @@ export const models: Model[] = [
       'An older, compact model: well below the current small models of Anthropic, OpenAI and xAI on these boards. Choose it for simple tasks at a low cost.',
   },
   {
-    id: 'kubetee/auto-tee',
-    name: 'Auto routing',
-    maker: 'KubeTEE',
-    kind: 'Auto routing',
-    about:
-      'One model name that picks the model for you. Each prompt is classified inside our gateway, in a TEE, and goes to the TEE model that fits it.',
-    goodFor:
-      'using one name for every request, when you do not want to choose a model yourself. It works with images as input, streaming and tool calls.',
-    results: [],
-    resultsNote:
-      'None of its own: it is not a model. The results of each model it can choose are on that model\'s card.',
-    compareHeading: 'The models it can choose',
-    versus:
-      'The current set, by tier: Qwen4 35B (SIMPLE), DeepSeek V4.1 Flash 1214 (MEDIUM) and Kimi K3.1 Pro (COMPLEX and REASONING). You pay the price of the model that answers. The response header x-litellm-complexity-router-tier names the tier that was chosen.',
-  },
-  {
     id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3',
     maker: 'MiniMax',
@@ -286,10 +288,35 @@ export const models: Model[] = [
       'On the same LMArena boards, xAI Grok Imagine Video 1.5 is #5 for text-to-video (1,487) and #11 for image-to-video (1,453). OpenAI Sora 2 Pro is #14 for text-to-video (1,368); OpenAI closed its Sora service to developers in September 2026. Anthropic has no video model.',
   },
   {
+    id: 'jaredpalmer/kev-4b-tee',
+    name: 'Kev-4B',
+    maker: 'Jared Palmer',
+    kind: 'Decisions',
+    about:
+      'A decision model, not a chat model. You give it a text and a set of closed questions, and it returns a probability for each possible answer instead of writing a reply. A small open model, built on Qwen3.5-4B and published under the Apache-2.0 licence.',
+    links: [
+      { label: 'Model card', href: 'https://huggingface.co/jaredpalmer/kev-4b' },
+      { label: 'Source code', href: 'https://github.com/jaredpalmer/kev' },
+    ],
+    goodFor:
+      'sorting, routing and checking short documents in English, each answer with a confidence figure: sending a request to the right team, approving or escalating a case, checking a text against a rule. It gives a decision, not a written reply.',
+    results: [
+      { value: '0.838', label: 'Accuracy on 656 questions from sources it was never trained on (transfer-v4 test)', by: "the maker's own test", src: 'https://huggingface.co/jaredpalmer/kev-4b' },
+      { value: '0.690', label: 'Accuracy on 3,089 questions from 14 public datasets it was never trained on (breadth-v1 test)', by: "the maker's own test", src: 'https://huggingface.co/jaredpalmer/kev-4b' },
+    ],
+    resultsNote:
+      "These are the maker's own results for jaredpalmer/kev-4b. We have not measured this model ourselves. Here it runs in a TEE (Intel TDX). The maker validated it on texts of up to about 8,000 tokens.",
+    compareHeading: 'Next to other decision models',
+    versus:
+      "A much smaller model than REAX 1.5. On the 14 public datasets above, the maker reports 0.690 for Kev-4B against 0.757 for Jev, TypeSafe's hosted decision model. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI: they are a different kind of model. Try it on your own questions before you rely on it.",
+  },
+  {
     id: 'decisionmodels/reax-1.5-tee',
     name: 'REAX 1.5',
     maker: 'Decision Models',
     kind: 'Decisions',
+    notice:
+      'Temporarily unavailable. A request to this name is refused and not charged. Until it is back, use Kev-4B for decisions.',
     about:
       'A decision model, not a chat model. You give it a text and a closed question, and it returns a probability for each possible answer instead of writing a reply. It comes from REAX, an open network on Bittensor subnet 92 where participants compete to train decision models.',
     links: [
