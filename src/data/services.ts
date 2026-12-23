@@ -336,6 +336,29 @@ export const models: Model[] = [
       "We show no table: the Decision Index board publishes scores from a newer version of its tests, including private ones, so they are not like-for-like with the scores above. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI either: they are a different kind of model, and none of them is ranked on the Decision Index.",
   },
   {
+    id: 'qwen/qwen3-embedding-8b-tee',
+    name: 'Qwen3 Embedding 8B',
+    maker: 'Alibaba',
+    kind: 'Embeddings',
+    about:
+      'An embedding model, not a chat model. It turns a text into a list of numbers, so that a computer can find texts with a similar meaning. A large open model from the Qwen family, built for more than 100 languages and for code.',
+    links: [
+      { label: 'Model card', href: 'https://huggingface.co/Qwen/Qwen3-Embedding-8B' },
+      { label: 'Source code', href: 'https://github.com/QwenLM/Qwen3-Embedding' },
+    ],
+    goodFor:
+      'search inside your own documents when quality matters: many languages, code and long texts. Each text comes back as a list of 4,096 numbers.',
+    results: [
+      { value: '70.58', label: 'MTEB multilingual, mean over all tasks; first on that leaderboard on 5 June 2025', by: "the maker's own figure", src: 'https://huggingface.co/Qwen/Qwen3-Embedding-8B' },
+      { value: '75.22', label: 'MTEB English v2, mean over all tasks', by: "the maker's own figure", src: 'https://huggingface.co/Qwen/Qwen3-Embedding-8B' },
+    ],
+    resultsNote:
+      "These are the maker's figures from June 2025, and the leaderboard has moved since. We have not measured this model ourselves. The maker gives a context length of 32k tokens.",
+    compareHeading: 'Next to other embedding models',
+    versus:
+      "In the maker's table, on MTEB multilingual, it scores 70.58 against 68.37 for Google's gemini-embedding-exp-03-07 and 58.93 for OpenAI's text-embedding-3-large (leaderboard scores of May 2025). Anthropic does not offer an embedding model, and xAI lists none. For short English texts at the lowest cost, all-MiniLM-L6-v2 below is smaller and cheaper.",
+  },
+  {
     id: 'sentence-transformers/all-minilm-l6-v2-tee',
     name: 'all-MiniLM-L6-v2',
     maker: 'Sentence Transformers',

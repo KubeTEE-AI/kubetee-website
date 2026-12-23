@@ -100,6 +100,7 @@ export const prices: PriceRow[] = [
     src: 'https://decisionmodels.io/pricing',
     note: "The maker's price for its EU tier, read on 16 December 2026. Output is free, at the maker and here.",
   },
+  { id: 'qwen/qwen3-embedding-8b-tee', name: 'Qwen3 Embedding 8B, embeddings', maker: 'Alibaba', use: 'Search in many languages, in code and in long texts', unit: 'per 1M input tokens', ours: [0.01], note: 'We read no maker price for this exact model.' },
   { id: 'sentence-transformers/all-minilm-l6-v2-tee', name: 'all-MiniLM-L6-v2, embeddings', maker: 'Sentence Transformers', use: 'Search inside your own documents', unit: 'per 1M input tokens', ours: [0.005], note: 'The maker sells no service for this model.' },
 ];
 
