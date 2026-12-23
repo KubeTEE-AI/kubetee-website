@@ -347,7 +347,7 @@ export const models: Model[] = [
       { label: 'Source code', href: 'https://github.com/QwenLM/Qwen3-Embedding' },
     ],
     goodFor:
-      'search inside your own documents when quality matters: many languages, code and long texts. Each text comes back as a list of 4,096 numbers.',
+      'search inside your own documents when quality matters: many languages, code and long texts. Each text comes back as a list of 4,096 numbers. You can ask for a shorter list (vector) with the dimensions parameter.',
     results: [
       { value: '70.58', label: 'MTEB multilingual, mean over all tasks; first on that leaderboard on 5 June 2025', by: "the maker's own figure", src: 'https://huggingface.co/Qwen/Qwen3-Embedding-8B' },
       { value: '75.22', label: 'MTEB English v2, mean over all tasks', by: "the maker's own figure", src: 'https://huggingface.co/Qwen/Qwen3-Embedding-8B' },
