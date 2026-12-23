@@ -17,6 +17,8 @@ export interface PriceRow {
   maker: string;
   /** What it is for, in a few words (homepage). */
   use: string;
+  /** Shown beside the name when the model cannot be called for now. */
+  status?: string;
   /** Homepage: which maker price the saving is measured against, when the maker has several. */
   basis?: string;
   /** What the figures count. */
@@ -35,6 +37,16 @@ export interface PriceRow {
 const tokens = 'per 1M tokens, input / output';
 
 export const prices: PriceRow[] = [
+  {
+    id: 'kubetee/auto-tee',
+    name: 'Auto routing',
+    maker: 'KubeTEE',
+    use: 'Picks one of three TEE models for each prompt',
+    unit: tokens,
+    ours: [],
+    oursText: 'Price of the model that answers',
+    note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
+  },
   { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [1.24, 6.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { id: 'moonshotai/kimi-k3-tee', name: 'Kimi K3', maker: 'Moonshot AI', use: 'Long coding sessions and knowledge work', unit: tokens, ours: [1.85, 9.5], theirs: [3.0, 15.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
@@ -56,16 +68,6 @@ export const prices: PriceRow[] = [
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
   {
-    id: 'kubetee/auto-tee',
-    name: 'Auto routing',
-    maker: 'KubeTEE',
-    use: 'Picks one of three TEE models for each prompt',
-    unit: tokens,
-    ours: [],
-    oursText: 'Price of the model that answers',
-    note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
-  },
-  {
     id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3, video',
     maker: 'MiniMax',
@@ -78,8 +80,18 @@ export const prices: PriceRow[] = [
     note: "Not in a TEE: an outside provider runs this model. MiniMax's price at 768P; its price at 2K is $0.13 per second.",
   },
   {
+    id: 'jaredpalmer/kev-4b-tee',
+    name: 'Kev-4B, decisions',
+    maker: 'Jared Palmer',
+    use: 'Decisions about a text, with a confidence figure',
+    unit: 'per 1M input tokens',
+    ours: [0.042],
+    note: 'The maker sells no service for this model. Output is free.',
+  },
+  {
     id: 'decisionmodels/reax-1.5-tee',
     name: 'REAX 1.5, decisions',
+    status: 'Temporarily unavailable',
     maker: 'Decision Models',
     use: 'Decisions about a text, with a confidence figure',
     unit: 'per 1M input tokens',

@@ -159,7 +159,10 @@ const coming = [
               return (
                 <li class={`price-card${lower ? ' has-cut' : ''}`}>
                   <div class="price-who">
-                    <h3>{p.name}{inTee(p.id) && <span class="tee-tag">TEE</span>}</h3>
+                    <h3>
+                      {p.name}{inTee(p.id) && <span class="tee-tag">TEE</span>}
+                      {p.status && <span class="tee-tag off">{p.status}</span>}
+                    </h3>
                     <p class="price-use">{p.use}</p>
                   </div>
                   <div class="price-ours">
@@ -587,6 +590,11 @@ const coming = [
     font-weight: 600;
     white-space: nowrap;
     vertical-align: 2px;
+  }
+
+  .tee-tag.off {
+    border-color: rgba(217, 164, 65, 0.45);
+    color: #e0b354;
   }
 
   .price-use {
