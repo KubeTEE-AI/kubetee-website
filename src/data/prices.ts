@@ -23,6 +23,8 @@ export interface PriceRow {
   unit: string;
   /** Our price: [input, output] per 1M tokens, or a single figure. */
   ours: number[];
+  /** In place of a figure, for a name that has no price of its own. */
+  oursText?: string;
   /** The maker's own price in the same unit, when one is published. */
   theirs?: number[];
   /** Where the maker's price was read. */
@@ -53,6 +55,16 @@ export const prices: PriceRow[] = [
   { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
+  {
+    id: 'kubetee/auto-tee',
+    name: 'Auto routing',
+    maker: 'KubeTEE',
+    use: 'Picks one of three TEE models for each prompt',
+    unit: tokens,
+    ours: [],
+    oursText: 'Price of the model that answers',
+    note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
+  },
   {
     id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3, video',

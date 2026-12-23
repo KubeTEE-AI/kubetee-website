@@ -76,7 +76,7 @@ export interface Model {
   id: string;
   name: string;
   maker: string;
-  kind: 'Chat' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
+  kind: 'Chat' | 'Auto routing' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
   /** What kind of model it is, when that needs saying. */
   about?: string;
   /** Where the model comes from. */
@@ -251,6 +251,22 @@ export const models: Model[] = [
     compare: compare('Gemma 4 31B', { aa: '4', lb: '32.4' }, small),
     versus:
       'An older, compact model: well below the current small models of Anthropic, OpenAI and xAI on these boards. Choose it for simple tasks at a low cost.',
+  },
+  {
+    id: 'kubetee/auto-tee',
+    name: 'Auto routing',
+    maker: 'KubeTEE',
+    kind: 'Auto routing',
+    about:
+      'One model name that picks the model for you. Each prompt is classified inside our gateway, in a TEE, and goes to the TEE model that fits it.',
+    goodFor:
+      'using one name for every request, when you do not want to choose a model yourself. It works with images as input, streaming and tool calls.',
+    results: [],
+    resultsNote:
+      'None of its own: it is not a model. The results of each model it can choose are on that model\'s card.',
+    compareHeading: 'The models it can choose',
+    versus:
+      'The current set, by tier: Qwen4 35B (SIMPLE), DeepSeek V4.1 Flash 1214 (MEDIUM) and Kimi K3.1 Pro (COMPLEX and REASONING). You pay the price of the model that answers. The response header x-litellm-complexity-router-tier names the tier that was chosen.',
   },
   {
     id: 'minimaxai/minimax-h3',
