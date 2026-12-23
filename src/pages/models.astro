@@ -157,12 +157,14 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                       {p.name}{inTee(p.id) && <span class="tag">TEE</span>}
                       <span class="cell-note">{p.unit}</span>
                     </th>
-                    <td class="num">{p.ours.map(usd).join(' / ')}</td>
+                    <td class="num">{p.oursText ?? p.ours.map(usd).join(' / ')}</td>
                     <td>
                       {p.theirs ? (
                         <a href={p.src} rel="noopener" target="_blank">
                           {p.theirs.map(usd).join(' / ')}
                         </a>
+                      ) : p.oursText ? (
+                        '–'
                       ) : (
                         'No public reference'
                       )}

@@ -163,7 +163,7 @@ const coming = [
                     <p class="price-use">{p.use}</p>
                   </div>
                   <div class="price-ours">
-                    <span class="price-figure">{p.ours.map(usd).join(' / ')}</span>
+                    <span class="price-figure">{p.oursText ?? p.ours.map(usd).join(' / ')}</span>
                     <span class="price-unit">{p.unit}</span>
                   </div>
                   <div class="price-cut">
@@ -176,7 +176,9 @@ const coming = [
                       <span class="price-none">
                         {cuts
                           ? `Same price as the maker's${p.basis ? `, ${p.basis}` : ''}`
-                          : 'No public price to compare'}
+                          : p.oursText
+                            ? 'No price of its own'
+                            : 'No public price to compare'}
                       </span>
                     )}
                   </div>
