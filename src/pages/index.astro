@@ -86,9 +86,13 @@ const coming = [
 
   <main>
     <section class="hero">
+      <!-- Deposit bonus. The script below hides both parts once data-until has passed. -->
+      <a class="corner-offer" href="#bonus" data-until="2027-01-01T00:00:00Z">
+        <strong>2&times; credits</strong>
+        <small>until 31 Dec</small>
+      </a>
       <div class="container">
-        <!-- Deposit bonus. The script below hides it once data-until has passed. -->
-        <p class="hero-offer" data-until="2027-01-01T00:00:00Z">
+        <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
           <strong>Until 31 December 2026</strong>
           <span>
             Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
@@ -372,8 +376,67 @@ const coming = [
 
   /* Hero */
   .hero {
+    position: relative;
+    overflow: hidden;
     padding: 120px 0 100px;
     text-align: center;
+  }
+
+  /* The offer's red: white text on it has a contrast of 5.0 to 1. */
+  .corner-offer {
+    position: absolute;
+    top: 38px;
+    right: -66px;
+    width: 260px;
+    padding: 9px 0 8px;
+    transform: rotate(45deg);
+    background: #d7262e;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    text-transform: uppercase;
+    line-height: 1.15;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .corner-offer[hidden] {
+    display: none;
+  }
+
+  .corner-offer strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .corner-offer small {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+  }
+
+  .corner-offer:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+
+  @media (min-width: 900px) {
+    .corner-offer {
+      top: 62px;
+      right: -88px;
+      width: 350px;
+      padding: 11px 0 10px;
+    }
+
+    .corner-offer strong {
+      font-size: 23px;
+    }
+
+    .corner-offer small {
+      font-size: 13px;
+    }
   }
 
   .hero-offer {
@@ -386,11 +449,12 @@ const coming = [
     margin: 0 auto 32px;
     padding: 9px 18px;
     border-radius: 14px;
-    border: 1px solid var(--accent-border);
-    background: var(--accent-subtle);
+    border: 1px solid rgba(215, 38, 46, 0.7);
+    background: rgba(215, 38, 46, 0.14);
     font-size: 14.5px;
     line-height: 1.45;
-    color: var(--text);
+    color: #fff;
+    scroll-margin-top: 96px;
   }
 
   .hero-offer[hidden] {
@@ -398,7 +462,10 @@ const coming = [
   }
 
   .hero-offer strong {
-    color: var(--accent);
+    padding: 2px 11px;
+    border-radius: 999px;
+    background: #d7262e;
+    color: #fff;
     font-weight: 700;
     white-space: nowrap;
   }
@@ -796,7 +863,21 @@ const coming = [
 
   @media (max-width: 640px) {
     .hero {
-      padding: 80px 0 64px;
+      padding: 112px 0 64px;
+    }
+
+    .corner-offer {
+      top: 26px;
+      right: -78px;
+      padding: 7px 0 6px;
+    }
+
+    .corner-offer strong {
+      font-size: 14px;
+    }
+
+    .corner-offer small {
+      font-size: 10px;
     }
 
     /* Keep the logo readable: fewer, tighter links in the header. */
