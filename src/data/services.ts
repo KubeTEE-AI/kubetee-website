@@ -202,24 +202,6 @@ export const models: Model[] = [
       'Ahead of Claude Haiku 5.5 and Grok 4.7 on LiveBench, and below GPT-6.1 Terra. The Intelligence Index, Terminal-Bench 4.1 and the Vals Index list only the earlier 1017 release, so those rows are left out and the closest models were chosen from LiveBench.',
   },
   {
-    id: 'amazon/ergo-1.0-tee',
-    name: 'Amazon Ergo 1.0',
-    maker: 'Amazon',
-    kind: 'Chat',
-    notice:
-      'Deprecated on 31 December 2026. It answers until that date and can be withdrawn after it without further notice. For software work by AI agents, use DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro.',
-    goodFor:
-      'software engineering by AI agents and long professional tasks. It works with text only.',
-    results: [
-      { value: '74.2', label: 'DeepSWE: fixing real software problems', src: 'https://www.aboutamazon.com/amazon-ergo' },
-      { value: '46.2', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://www.aboutamazon.com/amazon-ergo' },
-      { value: '86.2', label: 'GDPval-AA 1.0: everyday professional work', src: 'https://www.aboutamazon.com/amazon-ergo' },
-    ],
-    compare: compare('Amazon Ergo 1.0', { aa: '38', tb: '33.9%', vals: '56.59%', lb: '63.1' }, small),
-    versus:
-      'Level with Claude Haiku 5.5 and Grok 4.7 on the Intelligence Index, a little below them on the other boards, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
-  },
-  {
     id: 'qwen/qwen4-35b-a3b-tee',
     name: 'Qwen4 35B',
     maker: 'Alibaba',
