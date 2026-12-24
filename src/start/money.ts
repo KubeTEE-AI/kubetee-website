@@ -1,0 +1,66 @@
+// TAO, alpha and gamma all have nine decimals. Amounts are whole units in a bigint, never a float.
+import { BONUS, TOLERANCE_PERCENT } from './config.ts';
+
+export const UNIT = 1_000_000_000n;
+
+/** "12.5" to units. Null for anything that is not a plain positive decimal. */
+export function parseUnits(text: string): bigint | null {
+  const match = /^(\d{1,9})(?:\.(\d{1,9}))?$/.exec(text.trim());
+  if (!match) return null;
+  const units = BigInt(match[1]) * UNIT + BigInt((match[2] ?? '').padEnd(9, '0'));
+  return units > 0n ? units : null;
+}
+
+/** Units as a decimal string with every significant digit. */
+export function formatUnits(units: bigint): string {
+  const fraction = (units % UNIT).toString().padStart(9, '0').replace(/0+$/, '');
+  return `${units / UNIT}${fraction ? `.${fraction}` : ''}`;
+}
+
+/** Dollars and cents, rounded down so the page never promises more than is paid for. */
+export function formatUsd(units: bigint): string {
+  const cents = units / 10_000_000n;
+  return `$${cents / 100n}.${(cents % 100n).toString().padStart(2, '0')}`;
+}
+
+export interface MintQuote {
+  tao: bigint;
+  gamma: bigint;
+  /** The least gamma the chain may mint for this payment: it goes into the signed call. */
+  minimum: bigint;
+}
+
+type GammaFor = (tao: bigint) => Promise<bigint>;
+
+const PROBE = UNIT / 10n;
+const STEP = 1_000n; // 0.000001 TAO
+
+/**
+ * The TAO that buys `usd` of gamma now. The chain only answers "how much gamma for this much
+ * TAO", and the pool moves with the amount, so ask, correct and ask again.
+ */
+export async function quoteForUsd(usd: bigint, gammaFor: GammaFor): Promise<MintQuote> {
+  let tao = PROBE;
+  let gamma = await gammaFor(tao);
+  for (let i = 0; i < 6; i++) {
+    if (gamma <= 0n) break;
+    if (gamma >= usd && (gamma - usd) * 1000n <= usd) {
+      return { tao, gamma, minimum: (gamma * (100n - TOLERANCE_PERCENT)) / 100n };
+    }
+    // One part in 100,000 over, then up to a round number of digits.
+    const next = (tao * usd * 100_001n) / (gamma * 100_000n) + 1n;
+    tao = ((next + STEP - 1n) / STEP) * STEP;
+    gamma = await gammaFor(tao);
+  }
+  throw new Error('The chain did not give a stable price. Try again in a minute.');
+}
+
+/**
+ * The least bonus this payment earns: the deposit again, up to the cap, less everything the
+ * account already spent here (some of which may be older than the bonus).
+ */
+export function bonusFor(paid: bigint, spentBefore: bigint, now: number): bigint {
+  if (now >= BONUS.until) return 0n;
+  const left = BONUS.capUnits > spentBefore ? BONUS.capUnits - spentBefore : 0n;
+  return paid < left ? paid : left;
+}

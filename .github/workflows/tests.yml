@@ -85,8 +85,19 @@ jobs:
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test the /start page
+        run: pnpm test
+
       - name: Build the site
         run: pnpm build
 
       - name: Check the built pages exist
         run: test -s dist/index.html && test -s dist/CNAME && test -s dist/sitemap-index.xml
+
+      # /start handles payments: it must stay out of the site until it is switched on.
+      - name: Check /start is built only when asked
+        run: |
+          test ! -e dist/start
+          PUBLIC_START_PAGE=staging pnpm build --outDir dist-start
+          test -s dist-start/start/index.html
+          ! grep -q /start dist-start/sitemap-0.xml

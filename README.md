@@ -4,7 +4,7 @@ The public KubeTEE website — [kubetee.ai](https://kubetee.ai). A simple, high-
 
 ## Stack
 
-- [Astro](https://astro.build) 5 — static output, zero client-side JavaScript
+- [Astro](https://astro.build) 5 — static output, almost no client-side JavaScript (the `/start` page is the exception)
 - No UI framework, no CSS framework — scoped styles in the components
 - Brand assets in `public/brand/` (logos, icons, guidelines)
 
@@ -27,6 +27,39 @@ pnpm preview
 GitHub Actions (`.github/workflows/deploy.yml`) builds on every push to `main` and deploys to GitHub Pages. The custom domain `kubetee.ai` is served from a `CNAME` file written into the build output; DNS is DNS-only (grey cloud) in Cloudflare.
 
 The on-chain Bittensor subnet identity `logo_url` points at `https://kubetee.ai/logo.png` — served from `public/logo.png` (the brand icon PNG).
+
+## `/start`: pay with a wallet, get an API key
+
+A visitor connects a browser wallet, buys gamma credit with TAO in one confirmation and gets an
+`sk-` key, with no agent and no `btcli`. The code is in `src/start/`, the tests in `tests/start/`.
+
+The page is **not part of the site** unless `PUBLIC_START_PAGE` is set when it is built:
+
+| Value | Gateway | Chain |
+|---|---|---|
+| unset | the page does not exist | |
+| `staging` | `staging-llm.kubetee.ai` | Bittensor mainnet: **a payment is real** |
+| `production` | `llm.kubetee.ai` | Bittensor mainnet |
+| `local` | `127.0.0.1:8787` | a local test chain |
+
+To publish it, set the variable on the build step of `.github/workflows/deploy.yml`. The gateway
+answers signed requests from the origin `https://kubetee.ai` only, so a staging or production build
+served from anywhere else shows prices but cannot finish.
+
+Rules the code keeps: it never asks for a seed phrase or a private key; the account it makes and the
+`sk-` key stay in memory, apart from the encrypted file the visitor saves; nothing is written to
+browser storage or logged; every dependency is bundled and pinned; the page's content security
+policy lets it reach the Bittensor endpoint and the KubeTEE gateway and nothing else.
+
+```bash
+pnpm test                       # types and unit tests, no network
+
+# The same code against a real Bittensor runtime on this machine, without a wallet or real TAO:
+docker run --rm -d --name kubetee-localnet -p 127.0.0.1:9944:9944 \
+  ghcr.io/raofoundation/subtensor-localnet:v602
+START_LOCALNET=1 pnpm test
+PUBLIC_START_PAGE=local pnpm build && node tests/start/try.ts   # open the address it prints
+```
 
 ## Agent bootstrap — maintain `public/llms.txt` as integrations land
 

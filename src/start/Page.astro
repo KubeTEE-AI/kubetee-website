@@ -1,0 +1,333 @@
+---
+// /start: wallet, amount, account file, one payment, API key. Added to the site by
+// astro.config.mjs only when PUBLIC_START_PAGE is set (see config.ts and the README).
+import Layout from '../layouts/Layout.astro';
+import {
+  AMOUNTS_USD,
+  contentSecurityPolicy,
+  MAX_USD,
+  MIN_PASSWORD,
+  MIN_USD,
+  startConfig,
+  TOLERANCE_PERCENT,
+} from './config';
+
+const config = startConfig(import.meta.env)!;
+---
+
+<Layout
+  title="Get an API key — KubeTEE"
+  description="Pay with TAO from your own wallet and get a KubeTEE API key. No agent and no command line."
+  path="/start"
+>
+  <Fragment slot="head">
+    <meta http-equiv="Content-Security-Policy" content={contentSecurityPolicy(config)} />
+    <meta name="robots" content="noindex" />
+    <meta name="referrer" content="no-referrer" />
+  </Fragment>
+
+  <header>
+    <a href="/" aria-label="KubeTEE home">
+      <img src="/brand/logos/svg/Logo-7.svg" alt="KubeTEE" width="160" height="35" />
+    </a>
+  </header>
+
+  <main>
+    {config.mode === 'staging' && (
+      <p class="notice warn">Test version, connected to the staging gateway. A payment here uses real TAO.</p>
+    )}
+    {config.mode === 'local' && <p class="notice warn">Local test chain. No real TAO.</p>}
+
+    <h1>Get an API key</h1>
+    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE.</p>
+    <noscript><p class="notice warn">This page needs JavaScript to talk to your wallet.</p></noscript>
+    <p id="fatal" class="notice error" role="alert" hidden></p>
+
+    <details id="existing">
+      <summary>I already have a KubeTEE account file</summary>
+      <p>Open it to finish a payment, make another key or add credit.</p>
+      <label for="open-file">Account file</label>
+      <input id="open-file" type="file" accept=".json,application/json" />
+      <label for="open-text">or paste its text</label>
+      <textarea id="open-text" rows="3" autocomplete="off" spellcheck="false"></textarea>
+      <label for="open-password">Its password</label>
+      <input id="open-password" type="password" autocomplete="off" />
+      <button id="open" type="button" class="secondary">Open</button>
+      <p id="open-status" class="status" role="status"></p>
+      <div id="opened" hidden>
+        <dl>
+          <div><dt>Account</dt><dd id="opened-address" class="mono"></dd></div>
+          <div><dt>Credit left</dt><dd id="opened-credit"></dd></div>
+          <div id="opened-paid-row"><dt>Paid, not credited yet</dt><dd id="opened-paid"></dd></div>
+        </dl>
+        <button id="resume" type="button"></button>
+        <p class="hint">To add credit to this account, go on below.</p>
+      </div>
+    </details>
+
+    <ol class="steps">
+      <li id="step-wallet">
+        <h2>Connect your wallet</h2>
+        <div id="wallets"><p class="status">Looking for a wallet…</p></div>
+        <div id="no-wallet" hidden>
+          <p>No Bittensor wallet was found in this browser.</p>
+          <div class="phone">
+            <p>On a phone, open this page in the browser inside your wallet app. Safari and Chrome cannot reach a wallet.</p>
+            <a id="subwallet" class="button" href="https://mobile.subwallet.app/browser" rel="noopener">Open in SubWallet</a>
+            <button id="copy-page" type="button" class="secondary">Copy this page's address</button>
+            <p class="hint">For Nova Wallet: copy the address and paste it in Nova's browser.</p>
+          </div>
+          <p class="computer">Install a wallet extension that holds TAO, such as Talisman, SubWallet or Polkadot.js, then reload this page.</p>
+        </div>
+        <div id="connected" hidden>
+          <label for="payer">Pay from</label>
+          <select id="payer"></select>
+          <p class="hint">Balance: <span id="balance">…</span></p>
+        </div>
+        <p id="wallet-status" class="status" role="status"></p>
+        <p class="hint">KubeTEE never asks for a seed phrase or a private key.</p>
+      </li>
+
+      <li id="step-amount">
+        <h2>Choose an amount</h2>
+        <fieldset>
+          <legend class="sr">Amount in US dollars</legend>
+          <div class="amounts">
+            {AMOUNTS_USD.map((usd, i) => (
+              <label><input type="radio" name="usd" value={usd} checked={i === 0} /><span>${usd}</span></label>
+            ))}
+            <label><input type="radio" name="usd" value="other" /><span>Other</span></label>
+          </div>
+          <div id="other" hidden>
+            <label for="other-usd">Amount in USD, from {MIN_USD} to {MAX_USD}</label>
+            <input id="other-usd" inputmode="decimal" autocomplete="off" />
+          </div>
+        </fieldset>
+        <dl class="quote" aria-live="polite">
+          <div class="big"><dt>You pay</dt><dd id="q-tao">…</dd></div>
+          <div class="big"><dt>You get</dt><dd><span id="q-credit">…</span><small id="q-bonus"></small></dd></div>
+          <div><dt>Network fee</dt><dd id="q-fee">about 0.0007 TAO</dd></div>
+          <div><dt>Least you get, if the price moves</dt><dd id="q-least">…</dd></div>
+        </dl>
+        <p id="quote-status" class="status" role="status"></p>
+        <p class="hint">
+          Your TAO buys gamma on the Bittensor network, and the gamma becomes your KubeTEE credit: 1 gamma is $1. If the
+          price moves by more than {TOLERANCE_PERCENT.toString()}% before you confirm, nothing is bought.
+        </p>
+        <p class="notice">A payment is final. Credit cannot be refunded, moved or turned back into TAO.</p>
+      </li>
+
+      <li id="step-account">
+        <h2>Save your account file</h2>
+        <div id="new-account">
+          <p>
+            This page made a KubeTEE account for you, and your credit belongs to it. Save its file. Without the file and
+            its password you cannot add credit, make another key, or finish a payment if this page closes. Nobody can
+            restore them, KubeTEE included.
+          </p>
+          <label for="password">Choose a password for the file ({MIN_PASSWORD} characters or more)</label>
+          <input id="password" type="password" autocomplete="new-password" />
+          <label class="check"><input id="show-password" type="checkbox" /> Show the password</label>
+          <div class="row">
+            <button id="save" type="button">Save the file</button>
+            <button id="copy-file" type="button" class="secondary">Copy its text</button>
+          </div>
+          <p class="hint">Some wallet apps cannot save files. Copy the text and keep it in your notes or password manager.</p>
+          <p id="save-status" class="status" role="status"></p>
+          <label class="check" id="saved-row" hidden>
+            <input id="saved" type="checkbox" /> I have the file (or its text) and the password
+          </label>
+        </div>
+        <p id="account-open" hidden>Your account file is open. The payment adds credit to it.</p>
+      </li>
+
+      <li id="step-pay">
+        <h2>Pay</h2>
+        <p>Your wallet asks you once. Check that it shows:</p>
+        <dl>
+          <div><dt>Call</dt><dd class="mono">SubtensorModule.mint_gamma</dd></div>
+          <div><dt>Amount</dt><dd id="pay-amount">…</dd></div>
+          <div><dt>Credited to</dt><dd id="pay-account" class="mono">…</dd></div>
+        </dl>
+        <button id="pay" type="button" disabled>Pay</button>
+        <p id="pay-hint" class="hint"></p>
+      </li>
+    </ol>
+
+    <section id="progress" class="card" hidden>
+      <h2 id="progress-title" tabindex="-1">Working on it. Keep this page open</h2>
+      <ol class="progress">
+        <li data-step="wallet">Confirm in your wallet</li>
+        <li data-step="payment">Payment on the Bittensor network</li>
+        <li data-step="credit">Credit at KubeTEE</li>
+        <li data-step="key">Your API key</li>
+      </ol>
+      <p id="progress-status" class="notice error" role="alert" hidden></p>
+      <button id="retry" type="button" hidden>Try again</button>
+    </section>
+
+    <section id="result" class="card" hidden>
+      <h2 id="result-title" tabindex="-1">Your API key</h2>
+      <p class="notice warn">It is shown only once. Copy it now and keep it secret.</p>
+      <p id="key" class="secret mono"></p>
+      <button type="button" data-copy="key">Copy the key</button>
+      <p class="credit">Credit: <strong id="result-credit"></strong></p>
+
+      <h3>For an app or a client that speaks the OpenAI API</h3>
+      <pre id="lines-client" class="mono"></pre>
+      <button type="button" class="secondary" data-copy="lines-client">Copy these lines</button>
+
+      <h3>For an AI agent</h3>
+      <p>Put the key in the agent's environment first, then give it the sentence. The sentence does not hold your key.</p>
+      <pre id="lines-env" class="mono"></pre>
+      <button type="button" class="secondary" data-copy="lines-env">Copy the environment line</button>
+      <pre id="lines-agent" class="mono"></pre>
+      <button type="button" class="secondary" data-copy="lines-agent">Copy the sentence</button>
+      <p class="hint">Lost this key? Open your account file on this page to make another one.</p>
+    </section>
+    <p id="copied" class="sr" role="status"></p>
+  </main>
+</Layout>
+
+<script>
+  import './page';
+</script>
+
+<style>
+  header { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+  header a { display: inline-block; }
+  main { max-width: 600px; margin: 0 auto; padding: 24px 20px 72px; }
+  h1 { font-size: clamp(30px, 8vw, 40px); line-height: 1.15; letter-spacing: -0.02em; margin-top: 8px; }
+  h2 { font-size: 20px; margin-bottom: 12px; }
+  h2:focus { outline: none; }
+  h3 { font-size: 16px; margin: 28px 0 8px; }
+  .lead { color: var(--text-muted); font-size: 17px; margin: 10px 0 24px; }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .mono { font-family: var(--font-mono); font-size: 14px; overflow-wrap: anywhere; }
+
+  details, .steps > li, .card {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 20px 16px;
+    margin-bottom: 16px;
+  }
+  details { padding: 0 16px; }
+  details[open] { padding-bottom: 20px; }
+  summary { padding: 13px 0; cursor: pointer; color: var(--text-muted); }
+
+  .steps { list-style: none; counter-reset: step; }
+  .steps > li { counter-increment: step; }
+  .steps h2::before {
+    content: counter(step);
+    display: inline-grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    margin-right: 10px;
+    border-radius: 50%;
+    font-size: 15px;
+    background: var(--accent-subtle);
+    color: var(--accent);
+  }
+  .steps > li.done h2::before { content: '✓'; background: var(--accent); color: var(--bg); }
+
+  label { display: block; margin: 14px 0 6px; font-size: 15px; color: var(--text-muted); }
+  /* 16px or more: iOS zooms the page into any smaller field. */
+  input:not([type='radio'], [type='checkbox']), select, textarea {
+    width: 100%;
+    min-height: 48px;
+    padding: 10px 12px;
+    font: inherit;
+    font-size: 16px;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  select { text-overflow: ellipsis; }
+  .check { display: flex; gap: 10px; align-items: center; min-height: 44px; margin: 6px 0; color: var(--text); }
+  .check input { width: 22px; height: 22px; flex: none; accent-color: var(--accent); }
+
+  main :global(button), .button {
+    display: block;
+    width: 100%;
+    min-height: 50px;
+    margin-top: 14px;
+    padding: 10px 16px;
+    font: inherit;
+    font-weight: 600;
+    color: var(--bg);
+    background: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 10px;
+    cursor: pointer;
+    text-align: center;
+  }
+  main #wallets :global(button), main button.secondary { color: var(--text); background: transparent; border-color: var(--border); }
+  main :global(button:disabled) { opacity: 0.45; cursor: not-allowed; }
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  fieldset { border: 0; }
+  .amounts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .amounts label { margin: 0; }
+  .amounts label:last-child { grid-column: span 2; }
+  .amounts input { position: absolute; opacity: 0; }
+  .amounts span {
+    display: grid;
+    place-items: center;
+    min-height: 50px;
+    color: var(--text);
+    font-weight: 600;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+  }
+  .amounts input:checked + span { background: var(--accent-subtle); border-color: var(--accent); }
+  .amounts input:focus-visible + span { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+  dl { margin: 16px 0; }
+  dl > div { display: flex; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+  dt { color: var(--text-muted); font-size: 15px; }
+  dd { text-align: right; min-width: 0; }
+  .big dd { font-size: 19px; font-weight: 700; }
+
+  .big small { display: block; font-size: 13px; font-weight: 400; color: var(--accent); }
+
+  .hint, .status { color: var(--text-muted); font-size: 14px; margin-top: 10px; }
+  .status:empty, .hint:empty { display: none; }
+  .status.bad { color: #ff9d8f; }
+  .notice { margin-top: 14px; padding: 12px 14px; font-size: 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); }
+  .notice.warn { border-color: #8a6d2b; color: #f3d588; }
+  .notice.error { border-color: #8f4238; color: #ffb3a8; }
+  main > .notice { margin: 0 0 18px; }
+
+  .progress { list-style: none; }
+  .progress li { padding: 10px 0 10px 34px; position: relative; color: var(--text-faint); }
+  .progress li::before { content: '○'; position: absolute; left: 6px; }
+  .progress li.now { color: var(--text); font-weight: 600; }
+  .progress li.now::before { content: '●'; color: var(--accent); }
+  .progress li.past { color: var(--text-muted); }
+  .progress li.past::before { content: '✓'; color: var(--accent); }
+
+  .secret, pre { margin-top: 14px; padding: 14px; background: var(--bg); border: 1px solid var(--border); border-radius: 10px; user-select: all; }
+  .secret { border-color: var(--accent-border); font-size: 16px; }
+  pre { white-space: pre-wrap; }
+  .credit { margin-top: 16px; }
+
+  .phone { display: none; }
+  @media (pointer: coarse) {
+    .phone { display: block; }
+    .computer { display: none; }
+  }
+
+  @media (min-width: 640px) {
+    main { padding-top: 40px; }
+    details { padding: 0 24px; }
+    .steps > li, .card { padding: 26px 24px; }
+    .amounts { grid-template-columns: repeat(5, 1fr); }
+    .amounts label:last-child { grid-column: auto; }
+    .row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  }
+</style>
