@@ -79,7 +79,7 @@ export interface Model {
   kind: 'Chat' | 'Auto routing' | 'Image' | 'Video' | 'Decisions' | 'Embeddings';
   /** What kind of model it is, when that needs saying. */
   about?: string;
-  /** Shown at the top of the card when the model cannot be called for now. */
+  /** Shown at the top of the card when the model cannot be called for now, or is being withdrawn. */
   notice?: string;
   /** Where the model comes from. */
   links?: { label: string; href: string }[];
@@ -206,6 +206,8 @@ export const models: Model[] = [
     name: 'Amazon Ergo 1.0',
     maker: 'Amazon',
     kind: 'Chat',
+    notice:
+      'Deprecated on 31 December 2026. It answers until that date and can be withdrawn after it without further notice. For software work by AI agents, use DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro.',
     goodFor:
       'software engineering by AI agents and long professional tasks. It works with text only.',
     results: [
