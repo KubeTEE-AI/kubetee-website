@@ -87,6 +87,14 @@ const coming = [
   <main>
     <section class="hero">
       <div class="container">
+        <!-- Deposit bonus. The script below hides it once data-until has passed. -->
+        <p class="hero-offer" data-until="2027-01-01T00:00:00Z">
+          <strong>Until 31 December 2026</strong>
+          <span>
+            Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
+            $500 of bonus.
+          </span>
+        </p>
         <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
           Decentralized GPU clusters turned into a secure factory for SOTA AI
@@ -271,6 +279,12 @@ const coming = [
 </Layout>
 
 <script>
+  // A dated offer leaves the page by itself once its last day is over.
+  for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
+    const until = Date.parse(offer.dataset.until ?? '');
+    if (!Number.isNaN(until) && Date.now() >= until) offer.hidden = true;
+  }
+
   for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
     const state = box.querySelector('.install-box-state');
     box.addEventListener('click', async () => {
@@ -360,6 +374,33 @@ const coming = [
   .hero {
     padding: 120px 0 100px;
     text-align: center;
+  }
+
+  .hero-offer {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px 10px;
+    max-width: 640px;
+    margin: 0 auto 32px;
+    padding: 9px 18px;
+    border-radius: 14px;
+    border: 1px solid var(--accent-border);
+    background: var(--accent-subtle);
+    font-size: 14.5px;
+    line-height: 1.45;
+    color: var(--text);
+  }
+
+  .hero-offer[hidden] {
+    display: none;
+  }
+
+  .hero-offer strong {
+    color: var(--accent);
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .hero h1 {
