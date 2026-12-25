@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-24T07:27:38.533Z",
+  "generatedAt": "2026-12-25T07:41:41.535Z",
   "netuid": 90,
   "service": {
     "hotkey": "5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE",
@@ -11,23 +11,23 @@
   },
   "burnSource": {
     "name": "Taostats",
-    "fetchedAt": "2026-12-24T07:27:38.532Z"
+    "fetchedAt": "2026-12-25T07:41:41.535Z"
   },
   "head": {
-    "block": 9791064,
-    "ts": "2026-12-24T07:27:00.000Z"
+    "block": 9798334,
+    "ts": "2026-12-25T07:41:00.000Z"
   },
   "totals": {
-    "minted": 431.113364642,
-    "spent": 408.089259439,
-    "spentAtService": 408.089259439,
-    "outstanding": 23.024105203,
+    "minted": 441.136529288,
+    "spent": 409.079259439,
+    "spentAtService": 409.079259439,
+    "outstanding": 32.057269849,
     "deposits": 23,
     "spenders": 22,
-    "alphaBurned": 280.965265736,
-    "taoPaid": 0.551999731,
-    "mints": 60,
-    "spends": 34
+    "alphaBurned": 287.869456738,
+    "taoPaid": 0.61139214,
+    "mints": 81,
+    "spends": 35
   },
   "days": [
     {
@@ -389,19 +389,36 @@
     },
     {
       "date": "2026-12-24",
-      "block": 9791064,
-      "ts": "2026-12-24T07:27:00.000Z",
-      "minted": 431.113364642,
-      "spent": 408.089259439,
-      "spentAtService": 408.089259439,
-      "outstanding": 23.024105203,
+      "block": 9796028,
+      "ts": "2026-12-24T23:59:48.000Z",
+      "minted": 438.423619518,
+      "spent": 409.079259439,
+      "spentAtService": 409.079259439,
+      "outstanding": 29.344360079,
+      "deposits": 23,
+      "spenders": 22,
+      "mintedDay": 9.9477495,
+      "spentDay": 0.99,
+      "alphaBurned": 6.831869784,
+      "taoPaid": 0.058770602,
+      "mints": 21,
+      "spends": 1
+    },
+    {
+      "date": "2026-12-25",
+      "block": 9798334,
+      "ts": "2026-12-25T07:41:00.000Z",
+      "minted": 441.136529288,
+      "spent": 409.079259439,
+      "spentAtService": 409.079259439,
+      "outstanding": 32.057269849,
       "deposits": 23,
       "spenders": 22,
       "partial": true,
-      "mintedDay": 2.637494624,
+      "mintedDay": 2.71290977,
       "spentDay": 0,
-      "alphaBurned": 1.805808886,
-      "taoPaid": 0.015541693,
+      "alphaBurned": 1.878130104,
+      "taoPaid": 0.0161635,
       "mints": 6,
       "spends": 0
     }
