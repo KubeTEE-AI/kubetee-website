@@ -1,0 +1,58 @@
+// Prepares a fresh local Bittensor chain so gamma can be minted and spent on subnet 1:
+//
+//   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v602
+//
+// It signs with //Alice and //Bob, public development keys that only a local chain funds, and refuses
+// any chain that is not local.
+import { ApiPromise, WsProvider } from '@polkadot/api';
+import { Keyring } from '@polkadot/keyring';
+import type { KeyringPair } from '@polkadot/keyring/types';
+import { u8aToHex } from '@polkadot/util';
+
+export const LOCAL_RPC = 'ws://127.0.0.1:9944';
+export const LOCAL_NETUID = 1;
+
+export async function localChain() {
+  const api = await ApiPromise.create({ provider: new WsProvider(LOCAL_RPC), noInitWarn: true });
+  // A local chain is also named "Bittensor": its type and genesis are what tell it apart.
+  const type = (await api.rpc.system.chainType()).toString();
+  if (type !== 'Local' || api.genesisHash.toHex().startsWith('0x2f0555cc')) {
+    await api.disconnect();
+    throw new Error('refusing to run against the live chain');
+  }
+  const keyring = new Keyring({ type: 'sr25519', ss58Format: 42 });
+  return { api, alice: keyring.addFromUri('//Alice'), bob: keyring.addFromUri('//Bob') };
+}
+
+export function send(api: ApiPromise, tx: any, from: KeyringPair): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    tx.signAndSend(from, { nonce: -1 }, ({ status, events, dispatchError }: any) => {
+      if (!status.isInBlock) return;
+      const sudo = events.find(({ event }: any) => event.section === 'sudo' && event.method === 'Sudid');
+      const failed = dispatchError ?? (sudo?.event.data[0].isErr ? sudo.event.data[0].asErr : null);
+      if (failed) {
+        reject(new Error(failed.isModule ? api.registry.findMetaError(failed.asModule).name : failed.toString()));
+      } else {
+        resolve(events.map(({ event }: any) => `${event.section}.${event.method}`));
+      }
+    }).catch(reject);
+  });
+}
+
+export async function enableGamma(service: string) {
+  const { api, alice, bob } = await localChain();
+  const { subtensorModule, sudo, adminUtils, system } = api.tx;
+  const store = api.query.subtensorModule;
+  const set: [string, string][] = [
+    [store.services.key(LOCAL_NETUID, service), u8aToHex(api.createType('Bytes', 'http://localhost').toU8a())],
+    [store.subtokenEnabled.key(LOCAL_NETUID), '0x01'],
+  ];
+  await send(api, sudo.sudo(system.setStorage(set)), alice);
+  await send(api, sudo.sudo(adminUtils.sudoSetGammaEnabled(true)), alice);
+  await send(api, sudo.sudo(adminUtils.sudoSetSubnetGammaEnabled(LOCAL_NETUID, true)), alice);
+  await send(api, sudo.sudo(adminUtils.sudoSetTaoUsdPriceOracle(bob.address)), alice);
+  // The chain drops a price after 300 blocks, which a local chain makes in about a minute.
+  const feed = () => send(api, subtensorModule.feedTaoUsdPrice(170_000_000_000n), bob);
+  await feed();
+  return { api, alice, feed };
+}
