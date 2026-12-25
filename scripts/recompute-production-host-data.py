@@ -12,6 +12,14 @@ to predict it. Fleet's scripts are standard-library only and run with
 ``python3 -S`` and a minimal environment, so they cannot reach this job's
 GitHub output files or tokens.
 
+With ``--pull-request N --head-ref REF`` the commit is instead the head of an
+open Fleet pull request into main, for a production change that keeps the
+image, signed before it is merged: REF must resolve to the commit, main must
+be an ancestor of it (the branch is up to date), and every path it changes
+against main must be under ``litellm/production`` (so ``scripts/`` is main's).
+It is read like a deployed commit (no substitution) and reported with
+``on_main=false``.
+
 A dispatcher-supplied host_data is accepted only when it equals the value
 recomputed here. A commit that already pins the candidate (a production
 layout change that keeps the image) has no pin to substitute, and Fleet's
@@ -39,6 +47,13 @@ import tarfile
 import tempfile
 
 FLEET_PRODUCTION_DIR = "infrastructure/kubetee/infrastructure/litellm/production"
+# The only files a pull request signed before merge may change: data, never
+# code. The recompute imports the production directory's encode-initdata.py,
+# so anything else (and any mode other than a plain file) is refused.
+PULL_REQUEST_DATA_SUFFIXES = (
+    ".yaml", ".yml", ".toml", ".json", ".rego", ".rego.in", ".tpl", ".txt", ".md", ".jwk",
+)
+PULL_REQUEST_FILE_MODES = ("100644", "000000")
 IMAGE_REPOSITORY = "ghcr.io/kubetee-ai/litellm-database"
 _IMAGE_REF = re.compile(
     r"ghcr\.io/kubetee-ai/litellm-database:([A-Za-z0-9._+-]+@sha256:[0-9a-f]{64})"
@@ -70,6 +85,63 @@ def commit_on_main(fleet_dir: Path, fleet_commit: str, main_ref: str) -> bool:
         return False
     ancestor = _git(fleet_dir, "merge-base", "--is-ancestor", fleet_commit, main_ref)
     return ancestor.returncode == 0
+
+
+def commit_is_pull_request_head(
+    fleet_dir: Path, fleet_commit: str, head_ref: str, main_ref: str,
+    branch_namespace: str = "refs/remotes/origin/",
+) -> None:
+    """Raise unless fleet_commit is head_ref, is on a branch of the Fleet
+    repository itself (a fork's pull request head is on none), is up to date
+    with main_ref, and changes only the production directory against it, and
+    only data files (``PULL_REQUEST_DATA_SUFFIXES``,
+    plain file modes) inside it."""
+    resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
+    if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
+        raise ValueError(f"fleet commit {fleet_commit} is not the head of the pull request ({head_ref})")
+    branches = _git(fleet_dir, "for-each-ref", "--format=%(refname)", "--contains", fleet_commit, branch_namespace)
+    if branches.returncode != 0 or not [
+        ref for ref in branches.stdout.decode().splitlines() if ref and not ref.endswith("/HEAD")
+    ]:
+        raise ValueError(
+            f"the pull request head {fleet_commit} is on no branch of the Fleet repository "
+            "(a fork's pull request is never signed before merge)"
+        )
+    ancestor = _git(fleet_dir, "merge-base", "--is-ancestor", main_ref, fleet_commit)
+    if ancestor.returncode != 0:
+        raise ValueError(f"the pull request head {fleet_commit} is not up to date with {main_ref}")
+    changed = _git(fleet_dir, "diff", "--raw", "--no-renames", "--no-abbrev", main_ref, fleet_commit)
+    if changed.returncode != 0:
+        raise ValueError("cannot list the pull request's changes against main")
+    entries = []
+    for line in changed.stdout.decode(errors="replace").splitlines():
+        if not line:
+            continue
+        meta, _, path = line.partition("\t")
+        fields = meta.split()
+        if len(fields) != 5 or not path:
+            raise ValueError(f"cannot read the pull request change {line!r}")
+        entries.append((fields[1], path))
+    paths = [path for _, path in entries]
+    if not paths:
+        raise ValueError("the pull request changes nothing against main")
+    outside = [path for path in paths if not path.startswith(FLEET_PRODUCTION_DIR + "/")]
+    if outside:
+        raise ValueError(
+            "a pull request may be signed before merge only when it changes nothing "
+            f"outside {FLEET_PRODUCTION_DIR}: {', '.join(sorted(outside)[:5])}"
+        )
+    # Fail closed: only data files, as plain files (no executable bit, no
+    # symbolic link, no submodule).
+    not_data = sorted(
+        path for mode, path in entries
+        if not path.endswith(PULL_REQUEST_DATA_SUFFIXES) or mode not in PULL_REQUEST_FILE_MODES
+    )
+    if not_data:
+        raise ValueError(
+            "a pull request signed before merge may change only data files in the production "
+            f"directory, as plain files: {', '.join(not_data[:5])}"
+        )
 
 
 def _extract(fleet_dir: Path, fleet_commit: str, destination: Path) -> None:
@@ -197,8 +269,13 @@ def deployed(
     requested_host_data: str,
     main_ref: str,
     python: str = sys.executable,
+    head_ref: str | None = None,
+    branch_namespace: str = "refs/remotes/origin/",
 ) -> dict:
     """Return the identity production pins at a Fleet main commit, or raise.
+
+    With ``head_ref`` the commit is a pull request head instead (see
+    ``commit_is_pull_request_head``) and ``on_main`` is False.
 
     No pin is substituted: the commit must already pin ``image_ref``. Besides
     Fleet's own ``release-inputs.py`` result, the full InitData SHA-384 and the
@@ -211,7 +288,9 @@ def deployed(
         raise ValueError("requested host_data must be 64 lowercase hexadecimal characters")
     if not isinstance(fleet_commit, str) or _COMMIT.fullmatch(fleet_commit) is None:
         raise ValueError("fleet_commit must be a full 40-hex commit id")
-    if not commit_on_main(fleet_dir, fleet_commit, main_ref):
+    if head_ref is not None:
+        commit_is_pull_request_head(fleet_dir, fleet_commit, head_ref, main_ref, branch_namespace)
+    elif not commit_on_main(fleet_dir, fleet_commit, main_ref):
         raise ValueError(f"fleet commit {fleet_commit} is not on {main_ref}")
 
     with tempfile.TemporaryDirectory(prefix="fleet-deployed-") as scratch:
@@ -258,31 +337,100 @@ def deployed(
         "host_data_sha384": sha384,
         "compressed_blob_sha256": hashlib.sha256(blob).hexdigest(),
         "fleet_commit": fleet_commit,
-        "on_main": True,
+        "on_main": head_ref is None,
     }
+
+
+def main_tuple(fleet_dir: Path, *, main_ref: str, python: str = sys.executable) -> dict:
+    """Return the production identity Fleet main deploys now, or raise.
+
+    Used by the withdrawal: the document's current/previous fields change only
+    at promotion, after the roll, so a tuple production is rolling onto is
+    found here, from Fleet main itself, with the same checks as ``deployed``.
+    """
+    resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{main_ref}^{{commit}}")
+    if resolved.returncode != 0:
+        raise ValueError(f"cannot resolve {main_ref} in the Fleet checkout")
+    commit = resolved.stdout.decode().strip()
+    with tempfile.TemporaryDirectory(prefix="fleet-main-") as scratch:
+        root = Path(scratch)
+        tree = root / "tree"
+        tree.mkdir()
+        _extract(fleet_dir, commit, tree)
+        inputs = subprocess.run(
+            [python, "-S", str(tree / "scripts/release-inputs.py"),
+             "--prod-dir", str(tree / FLEET_PRODUCTION_DIR)],
+            cwd=root, env=_minimal_env(root), capture_output=True, text=True, check=False,
+        )
+    if inputs.returncode != 0:
+        raise ValueError("release-inputs.py refused Fleet main: " + (inputs.stderr or inputs.stdout).strip())
+    try:
+        derived = json.loads(inputs.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("release-inputs.py did not print JSON") from exc
+    if not isinstance(derived, dict) or set(derived) != {"image_ref", "host_data"}:
+        raise ValueError("release-inputs.py printed an unexpected identity")
+    return deployed(
+        fleet_dir, fleet_commit=commit, image_ref=derived["image_ref"],
+        requested_host_data=derived["host_data"], main_ref=main_ref, python=python,
+    )
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fleet-dir", type=Path, required=True)
-    parser.add_argument("--fleet-commit", required=True)
-    parser.add_argument("--image-ref", required=True)
-    parser.add_argument("--host-data", required=True)
+    parser.add_argument("--fleet-commit", default="")
+    parser.add_argument("--image-ref", default="")
+    parser.add_argument("--host-data", default="")
+    parser.add_argument(
+        "--main-tuple", action="store_true",
+        help="report the identity Fleet main deploys now (no candidate arguments)",
+    )
     parser.add_argument("--main-ref", default="refs/remotes/origin/main")
     parser.add_argument("--github-output", type=Path)
     parser.add_argument(
         "--deployed", action="store_true",
         help="read the identity the commit already pins instead of applying the candidate pin",
     )
+    parser.add_argument(
+        "--pull-request", default="",
+        help="Fleet pull request number: sign its up-to-date head before merge (needs --head-ref)",
+    )
+    parser.add_argument("--head-ref", default="", help="ref that names the pull request head")
+    parser.add_argument("--branch-namespace", default="refs/remotes/origin/",
+                        help="refs that hold the Fleet repository's own branches")
     args = parser.parse_args()
     try:
-        result = (deployed if args.deployed else recompute)(
-            args.fleet_dir.resolve(),
-            fleet_commit=args.fleet_commit,
-            image_ref=args.image_ref,
-            requested_host_data=args.host_data,
-            main_ref=args.main_ref,
-        )
+        if args.main_tuple:
+            if args.fleet_commit or args.image_ref or args.host_data or args.deployed \
+                    or args.pull_request or args.head_ref:
+                raise ValueError("--main-tuple takes no candidate, --deployed or pull request arguments")
+            result = main_tuple(args.fleet_dir.resolve(), main_ref=args.main_ref)
+        elif not (args.fleet_commit and args.image_ref and args.host_data):
+            raise ValueError("--fleet-commit, --image-ref and --host-data are required")
+        elif args.pull_request or args.head_ref:
+            if not args.pull_request.isdigit() or args.pull_request.startswith("0") or not args.head_ref:
+                raise ValueError("--pull-request needs a positive number and --head-ref")
+            if args.deployed:
+                raise ValueError("--pull-request and --deployed are exclusive")
+            result = deployed(
+                args.fleet_dir.resolve(),
+                fleet_commit=args.fleet_commit,
+                image_ref=args.image_ref,
+                requested_host_data=args.host_data,
+                main_ref=args.main_ref,
+                head_ref=args.head_ref,
+                branch_namespace=args.branch_namespace,
+            )
+            result["pull_request"] = int(args.pull_request)
+        else:
+            result = (deployed if args.deployed else recompute)(
+                args.fleet_dir.resolve(),
+                fleet_commit=args.fleet_commit,
+                image_ref=args.image_ref,
+                requested_host_data=args.host_data,
+                main_ref=args.main_ref,
+            )
     except Exception as exc:
         print(f"RECOMPUTATION REFUSED: {exc}", file=sys.stderr)
         return 1
@@ -291,11 +439,12 @@ def main() -> int:
         with args.github_output.open("a") as output:
             output.write(f"image_ref={result['image_ref']}\n")
             output.write(f"host_data={result['host_data']}\n")
-            if args.deployed:
+            if args.deployed or args.main_tuple:
                 output.write(f"host_data_sha384={result['host_data_sha384']}\n")
                 output.write(f"compressed_blob_sha256={result['compressed_blob_sha256']}\n")
             output.write(f"fleet_commit={result['fleet_commit']}\n")
-            output.write("on_main=true\n")
+            output.write("on_main=" + ("true" if result["on_main"] else "false") + "\n")
+            output.write(f"pull_request={result.get('pull_request', '')}\n")
     return 0
 
 

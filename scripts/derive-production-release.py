@@ -21,6 +21,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import production_derivation  # noqa: E402
+import release_measurements  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -44,6 +45,14 @@ def _run_id(value: str) -> int:
     return int(value)
 
 
+def _optional_number(value: str, name: str):
+    if value == "":
+        return None
+    if not value.isdigit() or value.startswith("0"):
+        raise ValueError(f"{name} must be empty or a positive decimal integer")
+    return int(value)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--image-ref", required=True)
@@ -54,12 +63,19 @@ def main() -> int:
     parser.add_argument("--recomputed-host-data", required=True)
     parser.add_argument("--recomputed-fleet-commit", required=True)
     parser.add_argument("--fleet-commit-on-main", required=True)
+    parser.add_argument("--fleet-pull-request", default="",
+                        help="Fleet pull request whose head was recomputed (empty: a commit on main)")
+    parser.add_argument("--recomputed-pull-request", default="")
     parser.add_argument("--website-run-id", required=True)
     parser.add_argument("--public-document", default=checker.DEFAULT_DOCUMENT)
     parser.add_argument("--document", type=Path, default=ROOT / "public/.well-known/tee-measurements.json")
     parser.add_argument("--signing-key", type=Path, default=checker.DEFAULT_KEY)
     parser.add_argument("--signing-key-file", type=Path, help="private key PEM (tests only)")
     parser.add_argument("--result-file", type=Path, required=True)
+    parser.add_argument("--withdrawals", type=Path, default=ROOT / "measurements-withdrawals.json",
+                        help="record of withdrawn entries (measurements-withdrawals.json)")
+    parser.add_argument("--allow-withdrawn", action="store_true",
+                        help="sign an entry a withdrawal removed before (reviewed dispatch only)")
     args = parser.parse_args()
     try:
         key_document = json.loads(args.signing_key.read_text())
@@ -77,10 +93,28 @@ def main() -> int:
             measurement=args.measurement or None,
             fleet_commit=args.fleet_commit,
             recomputed_fleet_commit=args.recomputed_fleet_commit,
-            fleet_commit_on_main=args.fleet_commit_on_main == "true",
+            fleet_commit_on_main={"true": True, "false": False}.get(args.fleet_commit_on_main),
+            fleet_pull_request=_optional_number(args.fleet_pull_request, "fleet pull request"),
+            recomputed_pull_request=_optional_number(args.recomputed_pull_request, "recomputed pull request"),
             website_run_id=_run_id(args.website_run_id),
             derived_at=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         )
+        withdrawals = json.loads(args.withdrawals.read_text())
+        if (
+            action != "already-admitted"
+            and release_measurements.is_withdrawn(
+                withdrawals, image_ref=entry["image_ref"], host_data=entry["host_data"])
+            and not args.allow_withdrawn
+        ):
+            raise ValueError(
+                "this image_ref and host_data were withdrawn before; signing them again needs "
+                "allow_withdrawn (a reviewed dispatch)"
+            )
+        for orphan in release_measurements.unpromoted_derived_entries(
+                repository_document, keep_image_ref=entry["image_ref"]):
+            print("UNPROMOTED DERIVED ENTRY (withdraw it if its release was dropped): "
+                  + json.dumps({"image_ref": orphan["image_ref"], "host_data": orphan["host_data"]},
+                               sort_keys=True))
         if action == "already-admitted":
             args.result_file.write_text(json.dumps({"action": action, "entry": entry}) + "\n")
             print("ALREADY ADMITTED: " + json.dumps(entry, sort_keys=True))

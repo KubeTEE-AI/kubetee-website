@@ -54,7 +54,10 @@ def test_fleet_code_runs_without_the_signing_key_and_signing_needs_recomputation
     assert recompute["permissions"] == {"contents": "read"}
     assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(recompute)
     assert sign["needs"] == "recompute"
-    assert sign["environment"] == "staging-release-signing"
+    assert sign["environment"] == (
+        "${{ (inputs.fleet_pull_request != '' || inputs.allow_withdrawn == 'true') "
+        "&& 'measurements-signing' || 'staging-release-signing' }}"
+    )
     keyed = [step["name"] for step in sign["steps"]
              if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
     assert keyed == ["Derive and sign the production entry"]
@@ -122,3 +125,27 @@ def test_verify_release_is_read_only_and_holds_no_secret():
     checkout = job["steps"][0]["with"]
     assert checkout["repository"] == "KubeTEE-AI/kubetee-website"
     assert checkout["ref"] == "main"
+
+
+def test_a_pull_request_head_is_checked_out_read_only_only_when_named_and_validated_first():
+    document = load(DERIVE)
+    recompute = document["jobs"]["recompute"]
+    steps = recompute["steps"]
+    fleet = [step for step in steps if step.get("with", {}).get("repository") == "pamanseau/fleet-kubetee"]
+    assert [step["if"] for step in fleet] == ["inputs.fleet_pull_request == ''",
+                                               "inputs.fleet_pull_request != ''"]
+    pull = fleet[1]["with"]
+    assert pull["ref"] == "refs/pull/${{ inputs.fleet_pull_request }}/head"
+    assert pull["fetch-depth"] == 0 and pull["persist-credentials"] is False
+    assert pull["ssh-key"] == "${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}"
+    names = [step.get("name", "") for step in steps]
+    validate = names.index("Refuse any ref but main and malformed inputs")
+    assert validate < names.index("Check out the Fleet pull request head read-only")
+    assert '[[ "$FLEET_PULL_REQUEST" =~ ^([1-9][0-9]{0,6})?$ ]]' in steps[validate]["run"]
+    assert recompute["env"]["FLEET_PULL_REQUEST"] == "${{ inputs.fleet_pull_request }}"
+    sign = document["jobs"]["sign"]["env"]
+    assert sign["FLEET_PULL_REQUEST"] == "${{ inputs.fleet_pull_request }}"
+    assert sign["RECOMPUTED_PULL_REQUEST"] == "${{ needs.recompute.outputs.pull_request }}"
+    text = DERIVE.read_text()
+    assert 'PR_ARGS=(--pull-request "$FLEET_PULL_REQUEST" --head-ref HEAD)' in text
+    assert '--recomputed-pull-request "$RECOMPUTED_PULL_REQUEST"' in text

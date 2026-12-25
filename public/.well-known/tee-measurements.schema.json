@@ -64,7 +64,7 @@
             "items": {"type": "string", "pattern": "^[0-9a-z][0-9a-z.-]+$"}
           },
           "derivation": {
-            "description": "Present only on a production entry signed before rollout: measurement and pods come from the directly measured staging entry for the same image_ref, host_data was recomputed by the website from the production InitData at fleet_commit on pamanseau/fleet-kubetee main. Consumers that only test membership may ignore it.",
+            "description": "Present only on a production entry signed before rollout: measurement and pods come from the directly measured staging entry for the same image_ref, host_data was recomputed by the website from the production InitData at fleet_commit, a commit on pamanseau/fleet-kubetee main or the up-to-date head of a pull request into main that changes only the production directory. Consumers that only test membership may ignore it.",
             "type": "object",
             "additionalProperties": false,
             "required": ["kind", "staging_host_data", "staging_measured_at", "fleet_repository", "fleet_commit", "initdata_path", "website_run_id", "derived_at"],
