@@ -168,6 +168,7 @@ const coming = [
             prices.map((p) => {
               const cuts = p.theirs?.map((t, i) => saving(p.ours[i], t));
               const lower = cuts?.some((c) => c > 0);
+              const higher = cuts?.some((c) => c < 0);
               return (
                 <li class={`price-card${lower ? ' has-cut' : ''}`}>
                   <div class="price-who">
@@ -189,7 +190,9 @@ const coming = [
                       </>
                     ) : (
                       <span class="price-none">
-                        {cuts
+                        {higher
+                          ? "The maker's price is lower"
+                          : cuts
                           ? `Same price as the maker's${p.basis ? `, ${p.basis}` : ''}`
                           : p.oursText
                             ? 'No price of its own'
