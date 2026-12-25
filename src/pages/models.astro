@@ -176,6 +176,8 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                       {p.theirs
                         ? p.theirs.every((t, i) => saving(p.ours[i], t) === 0)
                           ? 'same price'
+                          : p.theirs.some((t, i) => p.ours[i] > t)
+                          ? 'ours is higher'
                           : p.theirs.map((t, i) => `${saving(p.ours[i], t)}%`).join(' / ')
                         : '–'}
                     </td>

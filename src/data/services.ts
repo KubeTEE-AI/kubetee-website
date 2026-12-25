@@ -220,6 +220,25 @@ export const models: Model[] = [
       'Level with Claude Haiku 5.5 and Grok 4.7 on the Intelligence Index, a little below them on the other boards, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
   },
   {
+    id: 'tencent/hy4.1-flash-tee',
+    name: 'Hy4.1 Flash',
+    maker: 'Tencent',
+    kind: 'Chat',
+    links: [
+      { label: 'Model card', href: 'https://huggingface.co/tencent/Hy4.1-flash' },
+      { label: 'Source code', href: 'https://github.com/Tencent-Hunyuan/Hy4.1-flash' },
+    ],
+    goodFor:
+      'office work with documents, slides and spreadsheets, building web pages, and operating a computer, with images as input.',
+    results: [
+      { value: '74.9%', label: 'OSWorld 2.1: operating a computer like a person would', by: "the maker's own test", src: 'https://huggingface.co/tencent/Hy4.1-flash' },
+    ],
+    resultsNote:
+      "This is the maker's own figure, read on 26 December 2026. We have not measured this model ourselves. Here it runs in the maker's compressed INT4 version.",
+    versus:
+      'The Intelligence Index, Terminal-Bench 4.1 and the Vals Index did not list this model on 26 December 2026, so we show no table.',
+  },
+  {
     id: 'qwen/qwen4-35b-a3b-tee',
     name: 'Qwen4 35B',
     maker: 'Alibaba',
