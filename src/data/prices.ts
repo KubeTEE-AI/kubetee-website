@@ -63,7 +63,6 @@ export const prices: PriceRow[] = [
     basis: "at DeepSeek's peak hours",
     note: "DeepSeek's peak-hours price. Its off-peak price, $0.15 / $0.60, is lower than ours.",
   },
-  { id: 'amazon/ergo-1.0-tee', name: 'Amazon Ergo 1.0', status: 'Deprecated on 31 December 2026', maker: 'Amazon', use: 'Software engineering by AI agents', unit: tokens, ours: [0.85, 2.65], theirs: [1.0, 3.0], src: 'https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html' },
   { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
