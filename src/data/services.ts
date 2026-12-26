@@ -360,19 +360,7 @@ export const models: Model[] = [
       "These are the maker's figures from June 2025, and the leaderboard has moved since. We have not measured this model ourselves. The maker gives a context length of 32k tokens.",
     compareHeading: 'Next to other embedding models',
     versus:
-      "In the maker's table, on MTEB multilingual, it scores 70.58 against 68.37 for Google's gemini-embedding-exp-03-07 and 58.93 for OpenAI's text-embedding-3-large (leaderboard scores of May 2025). Anthropic does not offer an embedding model, and xAI lists none. For short English texts at the lowest cost, all-MiniLM-L6-v2 below is smaller and cheaper.",
-  },
-  {
-    id: 'sentence-transformers/all-minilm-l6-v2-tee',
-    name: 'all-MiniLM-L6-v2',
-    maker: 'Sentence Transformers',
-    kind: 'Embeddings',
-    goodFor:
-      'search inside your own documents. It turns a sentence into numbers so that a computer can find texts with a similar meaning. Small and fast.',
-    results: [],
-    resultsNote: 'No public benchmark yet: we could not read a current public leaderboard figure for this model.',
-    versus:
-      'OpenAI sells its own embedding models (text-embedding-3). Anthropic does not offer one, and xAI lists none. We found no like-for-like public figure to compare.',
+      "In the maker's table, on MTEB multilingual, it scores 70.58 against 68.37 for Google's gemini-embedding-exp-03-07 and 58.93 for OpenAI's text-embedding-3-large (leaderboard scores of May 2025). Anthropic does not offer an embedding model, and xAI lists none.",
   },
 ];
 
