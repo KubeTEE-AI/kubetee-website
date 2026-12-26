@@ -48,7 +48,6 @@ export const prices: PriceRow[] = [
     note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
   },
   { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [1.24, 6.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
-  { id: 'moonshotai/kimi-k3-tee', name: 'Kimi K3', maker: 'Moonshot AI', use: 'Long coding sessions and knowledge work', unit: tokens, ours: [1.85, 9.5], theirs: [3.0, 15.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
   { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
   { id: 'z-ai/glm-5.3-flash-tee', name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
   {
