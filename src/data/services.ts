@@ -135,23 +135,6 @@ export const models: Model[] = [
       'Close to the mid-range models of Anthropic and OpenAI, a little below them on most of these boards, and above Grok 4.7 on every board that lists both. The top models, Claude Fable 5.2 and GPT-6.3 Astra, score higher: 65 and 64 on the Intelligence Index.',
   },
   {
-    id: 'moonshotai/kimi-k3-tee',
-    name: 'Kimi K3',
-    maker: 'Moonshot AI',
-    kind: 'Chat',
-    goodFor:
-      'long coding sessions, knowledge work and reasoning, with images as input. The earlier model in the Kimi K3 family; Kimi K3.1 Pro is its successor.',
-    results: [
-      { value: '93.5', label: 'GPQA Diamond: graduate-level science questions', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
-      { value: '88.3', label: 'Terminal-Bench 2.1: software tasks done in a computer terminal', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
-      { value: '84.8', label: 'OSWorld-Verified: operating a computer like a person would', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
-      { value: '81.6', label: 'MMMU-Pro: understanding images and charts', src: 'https://huggingface.co/moonshotai/Kimi-K3' },
-    ],
-    compare: compare('Kimi K3', { tb: '23.0%', vals: '51.15%', lb: '65.0' }, small),
-    versus:
-      'Between GPT-6 Luna and Claude Haiku 5.5 on these boards. Artificial Analysis has not published an Intelligence Index score for it at its top setting, so that row is left out and the closest models were chosen from the other boards.',
-  },
-  {
     id: 'z-ai/glm-5.3-tee',
     name: 'GLM-5.3',
     maker: 'Z.ai',
