@@ -55,6 +55,14 @@ code/content/security review and verification. Do not upload secrets to the
 website or turn the llms.txt guide into an unattended transaction or deployment
 instruction. Publishing to GitHub Pages is a separate approved operation.
 
+## Full reference for agents: `llms-full.txt`
+
+`https://kubetee.ai/llms-full.txt` is built by `src/pages/llms-full.txt.ts` from
+`src/data/agent-reference.ts`. Its models, tool services and skills come from
+`src/data`, so a change there updates the page. Run every request in it against
+the production gateway before you change one, and add a feature only once it is
+live in production. No prices or per-model limits: the page links the live lists.
+
 ## Onboarding skill: a core and its parts
 
 `public/SKILL.md` is the short core an agent downloads first. The rest of the
