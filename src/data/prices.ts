@@ -4,7 +4,7 @@
 // own public API price, read from the linked page on the `checked` date.
 // The saving is computed from the two figures shown, rounded down.
 
-export const checked = '13 December 2026';
+export const checked = '27 December 2026';
 export const ourSource = 'https://llm.kubetee.ai/gamma/pricing.json';
 
 /** A gateway name ends in -tee when every backend behind it runs in a TEE. */
