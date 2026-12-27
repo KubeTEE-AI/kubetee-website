@@ -246,6 +246,12 @@ class DocsPagesTest(unittest.TestCase):
         self.assertGreaterEqual(len(named), 8)
         self.assertLessEqual(named, printed)
 
+    def test_the_reference_says_what_the_usage_records_keep(self):
+        kept = self.pages["evidence-reference"].flat.split("The usage records do keep", 1)
+        self.assertEqual(len(kept), 2)
+        for word in ("model", "cost", "User-Agent", "user", "session", "tools"):
+            self.assertIn(word, kept[1][:260])
+
     def test_no_page_says_that_a_pass_covers_the_start_up_file_in_the_evidence(self):
         # The pinned verifier compares that text with an unsigned field: a changed file with a changed digest still passes.
         self.assertNotIn("deployment-config", self.pages["evidence"].flat)

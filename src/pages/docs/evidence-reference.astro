@@ -53,7 +53,7 @@ const published = [
   ['/.well-known/tee-measurements-signing-key-2026.json', 'The public key for that signature. The verifier has it built in'],
 ];
 const settings = [
-  ['store_prompts_in_spend_logs: false', 'The usage records do not keep your prompts'],
+  ['store_prompts_in_spend_logs: false', 'The usage records do not keep your prompts or the answers'],
   ['turn_off_message_logging: true', 'Prompts and answers are left out of what the gateway hands to logging'],
   ['disable_requester_ip_address_logging: true', 'The usage records do not keep your IP address'],
   ['cache: false', 'Answers are not kept to be used again'],
@@ -205,7 +205,11 @@ const errors = [
   </table>
   <p>
     The files do not show everything. The list of models and the keys are in a database, and the files do not tell what the gateway writes
-    down when a request fails. The usage records do keep the <code>User-Agent</code>, the name that your program sends with a request.
+    down when a request fails.
+  </p>
+  <p>
+    The usage records do keep the model, the time, the cost, the <code>User-Agent</code> (the name your program sends), the field
+    <code>user</code> of a request, a session id, and the names of the tools you call.
   </p>
 
   <H id="limits" toc={toc} />
