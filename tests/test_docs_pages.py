@@ -239,14 +239,64 @@ class DocsPagesTest(unittest.TestCase):
 
     # True, and only what is live
 
-    def test_the_evidence_page_says_what_is_signed_and_what_is_not(self):
+    def test_a_customer_reads_what_a_check_proves_and_what_it_does_not(self):
         flat = self.pages["evidence"].flat
+        self.assertLess(flat.index("What a check proves"), flat.rindex("Run the check"))
+        for needle in ("does not prove which model answered", "The check covers one connection", "We publish the measurements",
+                       "runs in a TEE", "has withdrawn", "your own random number"):
+            self.assertIn(needle, flat)
+        self.assertIn("/docs/evidence-reference", self.pages["evidence"].links)
+
+    def test_each_line_a_customer_reads_is_a_line_the_verifier_prints(self):
+        # The lines of a good run of the pinned verifier on the production gateway, 27 December 2026.
+        printed = {"protocol-label", "amd-chain", "trustee-ear", "request-binding", "deployment-config", "reference-signature",
+                   "reference-anti-rollback", "reference-measurement", "snp-machine-identity", "snp-guest-policy", "snp-vmpl",
+                   "snp-tcb-minimum", "key-possession", "tls-key-custody"}
+        source = file_of("/docs/evidence").read_text(encoding="utf-8")
+        named = set(re.findall(r'<th scope="row"[^>]*><code[^>]*>([a-z-]+)</code>', source))
+        self.assertGreaterEqual(len(named), 8)
+        self.assertLessEqual(named, printed)
+
+    def test_the_reference_says_what_the_usage_records_keep(self):
+        kept = self.pages["evidence-reference"].flat.split("The usage records do keep", 1)
+        self.assertEqual(len(kept), 2)
+        for word in ("model", "cost", "User-Agent", "user", "session", "tools"):
+            self.assertIn(word, kept[1][:260])
+
+    def test_no_page_says_that_a_pass_covers_the_start_up_file_in_the_evidence(self):
+        # The pinned verifier compares that text with an unsigned field: a changed file with a changed digest still passes.
+        self.assertNotIn("deployment-config", self.pages["evidence"].flat)
+        self.assertIn("A pass does not cover the text of initdata_toml", self.pages["evidence-reference"].flat)
+
+    def test_the_reference_says_what_is_signed_and_what_is_not(self):
+        flat = self.pages["evidence-reference"].flat
         for needle in ("X-KubeTEE-Nonce", "64 hex", "once a minute", "X-KubeTEE-Proof: 1", "X-KubeTEE-Proof-Mode",
                        "response-bound", "request-bound", "X-KubeTEE-Proof-Error",
-                       "not tool calls or reasoning", "only a tool call",
-                       "does not prove which model answered", "does not check the proof",
-                       "GET /v1/attestation", "the connection that fetched this evidence"):
+                       "not tool calls or reasoning", "only a tool call", "GET /v1/attestation", "not evidence",
+                       "phase6_key_attestation", "--min-reference-version", "Retry-After", "422", "502"):
             self.assertIn(needle, flat)
+        self.assertIn("https://github.com/KubeTEE-AI/kubetee-subnet/blob/main/docs/ATTESTATION-SPEC-v2.md",
+                      self.pages["evidence-reference"].links)
+
+    def test_the_reference_names_only_headers_the_gateway_sends(self):
+        # Read from production answers on 27 December 2026. X-KubeTEE-Attestation-Error and the stream code are in its source.
+        sent = {"X-KubeTEE-" + h for h in (
+            "Provider", "Nonce", "Attestation-Tee", "Runtime-Class", "Report-Data-Input", "Attestation-Report-Data",
+            "Attestation-SNP", "Attestation-SNP-Encoding", "Binding-Version", "Binding-Statement", "Binding-Keyset-Digest",
+            "Key-Possession-Input", "Key-Possession-Alg", "Key-Possession-Signature", "Backend", "Proof", "Proof-Spec",
+            "Proof-Mode", "Proof-Response-Input", "Proof-Response-Digest", "Proof-Anchor-Kind", "Proof-Anchor-Value",
+            "Proof-Keyset-Digest", "Proof-Issued-At", "Proof-Statement", "Proof-Signature", "Proof-Signature-Alg",
+            "Proof-Error", "Attestation-Error", "RateLimit-Alternative")}
+        for slug in ("evidence", "evidence-reference"):
+            named = {h.rstrip("-") for h in re.findall(r"X-KubeTEE-[A-Za-z0-9-]+(?!\w)", self.pages[slug].flat)}
+            self.assertLessEqual({h.lower() for h in named} - {"x-kubetee-proof"}, {h.lower() for h in sent}, slug)
+
+    def test_no_history_and_no_internal_name_on_the_evidence_pages(self):
+        for slug in ("evidence", "evidence-reference"):
+            for old in (r"nim-terminator", r"X-KubeTEE-Backend-(?:Evidence|Epoch|GPU|Mrconfigid)", r"X-KubeTEE-(?:TLS|Breaker)",
+                        r"(?i)watermark", r"\bKBS\b|Trustee|\bEAR\b", r"\b1\.1\d\d\.\d", r"(?i)\bPR #|pull request",
+                        r"(?i)\bplanned\b|not live|coming soon", r"\b20\d\d-\d\d-\d\d\b(?!T)", r"tee-measurements-registry"):
+                self.assertNotRegex(self.pages[slug].flat, old, slug)
 
     def test_the_evidence_page_names_both_lines_a_good_check_has(self):
         # An unreadable reference file is skipped, and the verifier then still says VERDICT PASS.

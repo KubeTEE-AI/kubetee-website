@@ -20,7 +20,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # They read a file: cube.jpg is made by images-python, photo.jpg is yours, evidence.json comes from verify-fetch.
-SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "verify-run")
+# verify-run and attested-request also need the verifier in verifier/bin: see verify-build.
+SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "verify-run", "config-check")
 READ = "const e = await import(process.argv[1]); console.log(JSON.stringify(e.examples));"
 
 

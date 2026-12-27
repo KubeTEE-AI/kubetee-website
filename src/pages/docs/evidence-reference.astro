@@ -1,0 +1,227 @@
+---
+// The page for people who build their own client. Say here only what is live in
+// production. Three features are to come. When one is live, add its key to
+// `toc` and its section at the place marked below, its examples to
+// docs-examples.ts, and remove its words from the list of what is not live in
+// tests/test_docs_pages.py:
+//   1. the short evidence header        -> section "headers", another way to ask
+//   2. evidence from a model provider   -> section "provider", and "limits" on evidence.astro
+//   3. encryption by the client         -> a page of its own in docs.ts, linked from evidence.astro
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import Text from '../../components/docs/Text.astro';
+import { proofCoverage } from '../../data/api-facts';
+
+const toc = {
+  endpoint: 'Get the evidence',
+  order: 'What to check',
+  connection: 'Check first, then send',
+  proof: 'Signed answers',
+  headers: 'Evidence with an answer',
+  provider: 'Who ran the model',
+  published: 'What we publish',
+  limits: 'Limits and errors',
+};
+const spec = 'https://github.com/KubeTEE-AI/kubetee-subnet/blob/main/docs/ATTESTATION-SPEC-v2.md';
+
+const fields = [
+  ['nonce', 'Your number, in lower case'],
+  ['evidence.snp', 'The report signed by the processor, and the AMD certificates'],
+  ['evidence.vm_config', 'The start-up file of the TEE, in `initdata_toml`'],
+  ['keyset', 'The public key of the copy of the gateway that answered'],
+  ['bindings', 'The exact text that ties your number to that key, in `report_data_statement`'],
+  ['key_possession', 'A signature made with that key'],
+];
+const statement = [
+  ['request_anchor', 'Your number, or the digest of your request if you sent `1`'],
+  ['response_digest', 'The digest of the answer or, for `request-bound`, of the request'],
+  ['response_input', 'How that digest is made. `jcs` is JSON in the fixed form of RFC 8785'],
+  ['backend_endpoint', 'The address of the service that ran the model'],
+  ['keyset_digest', 'The digest of the key set without its part `phase6_key_attestation`. It is not the digest in the evidence, so do not compare the two'],
+  ['issued_at', 'The time of the signature'],
+];
+const headers = [
+  ['X-KubeTEE-Attestation-SNP', 'The report and the certificates: JSON, written as base64url. About 26 KB'],
+  ['X-KubeTEE-Attestation-Report-Data', 'The 64 bytes that tie the report to your number and the key, as base64'],
+  ['X-KubeTEE-Binding-Statement', 'The same text as `report_data_statement`'],
+  ['X-KubeTEE-Binding-Keyset-Digest', 'The digest of the key set. The key set itself is not in the headers'],
+  ['X-KubeTEE-Key-Possession-Signature', 'The signature made with the key of the gateway'],
+];
+const published = [
+  ['/.well-known/tee-measurements.json', 'The signed list of releases. An entry of `release_measurements` must match the report'],
+  ['/.well-known/tee-measurements-signing-key-2026.json', 'The public key for that signature. The verifier has it built in'],
+];
+const settings = [
+  ['store_prompts_in_spend_logs: false', 'The usage records do not keep your prompts or the answers'],
+  ['turn_off_message_logging: true', 'Prompts and answers are left out of what the gateway hands to logging'],
+  ['disable_requester_ip_address_logging: true', 'The usage records do not keep your IP address'],
+  ['cache: false', 'Answers are not kept to be used again'],
+  ['success_callback: [] and failure_callback: []', 'No logging service is named here'],
+];
+const errors = [
+  ['/v1/attestation', '422', 'The `nonce` is missing from the address'],
+  ['/v1/attestation', '400', 'The nonce is not 64 hex characters'],
+  ['/v1/attestation', '502', 'The gateway could not make evidence. Try again later'],
+  ['X-KubeTEE-Nonce', '400', 'The nonce is not 64 hex characters. The model does not run'],
+  ['X-KubeTEE-Nonce', '429', 'More than once a minute with one key. The model does not run. `Retry-After` gives the seconds to wait'],
+  ['X-KubeTEE-Nonce', '`X-KubeTEE-Attestation-Error`', 'With status 200: the model ran, but there is no evidence with this answer'],
+  ['X-KubeTEE-Proof', '`X-KubeTEE-Proof-Error`', 'With status 200: the model ran, but the answer has no proof'],
+];
+---
+
+<DocsLayout slug="evidence-reference" toc={toc}>
+  <p slot="intro">
+    For people who build their own client. To check KubeTEE once, by hand, read <a href="/docs/evidence">Check KubeTEE yourself</a>.
+    The exact rules are in the <a href={spec} rel="noopener">protocol specification</a>.
+  </p>
+
+  <H id="endpoint" toc={toc} />
+  <p>
+    <code>GET /v1/attestation</code> returns the evidence as JSON. It needs no key and costs nothing. You send a random number of your
+    own, called a nonce: 64 hex characters. Use a new one each time.
+  </p>
+  <CodeBlock id="evidence-curl" />
+  <table>
+    <thead><tr><th scope="col">Part</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>{fields.map(([name, text]) => <tr><th scope="row"><code class="whole">{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
+  </table>
+  <p>Keep the answer exactly as it came. The checks need the same bytes.</p>
+
+  <H id="order" toc={toc} />
+  <ol>
+    <li><strong>The number.</strong> <code>nonce</code> is the one you sent. Only your program can check this: the verifier does not know your number.</li>
+    <li><strong>The processor.</strong> The report is signed by an AMD processor, and its certificates lead to AMD.</li>
+    <li><strong>The binding.</strong> <code>report_data</code> in the report holds your number and the key of the gateway.</li>
+    <li>
+      <strong>The release.</strong> <code>measurement</code> and <code>host_data</code> in the report match one entry of our signed list, and
+      the signature on the list is ours.
+    </li>
+    <li><strong>The settings of the TEE.</strong> Debugging is off, and the firmware is not older than the minimum in the list.</li>
+    <li><strong>The connection.</strong> The certificate of the connection that brought the evidence has the key from the evidence.</li>
+  </ol>
+  <p>
+    The verifier does points 2 to 6. It ends with exit code 0 for a pass and 1 for a fail. It skips a list it cannot read and can still
+    say <code>VERDICT PASS</code>, so also look for the line <code>PASS reference-measurement</code>.
+  </p>
+  <p>
+    A pass does not cover the text of <code>initdata_toml</code>. Before you rely on that file, compare it with <code>host_data</code> in the
+    report, as the program under <a href="#published">What we publish</a> does.
+  </p>
+  <p>
+    An older list with a good signature passes too. To refuse one, save the version from the line
+    <code>reference-anti-rollback</code>, and give it to the next check with <code>--min-reference-version</code>.
+  </p>
+
+  <H id="connection" toc={toc} />
+  <p>
+    The gateway runs in several copies, each with its own key. Evidence from one connection says nothing about the next one. So keep the
+    connection open: ask for evidence, check it, and send your request over the same connection.
+  </p>
+  <p>
+    This program does that, and then checks the signature on the answer. Run it in the folder where you
+    <a href="/docs/evidence#run">built the verifier</a>. It needs one more package:
+  </p>
+  <CodeBlock id="install-cryptography" />
+  <CodeBlock id="attested-request" />
+
+  <H id="proof" toc={toc} />
+  <p>
+    Add the header <code>X-KubeTEE-Proof</code> to a request. The gateway then signs the request, and for some answers the answer too. The
+    value is a new random number of 64 hex characters, or <code>1</code>. There is no limit: you can ask on every request.
+  </p>
+  <CodeBlock id="proof-curl" />
+  <CodeBlock id="proof-answer" />
+  <p><code>X-KubeTEE-Proof-Mode</code> says what was signed:</p>
+  <table>
+    <thead><tr><th scope="col">Kind of answer</th><th scope="col">Mode</th><th scope="col">The proof covers</th></tr></thead>
+    <tbody>
+      {
+        proofCoverage.map((p) => (
+          <tr><th scope="row"><Text text={p.what} /></th><td data-label="Mode"><code class="whole">{p.mode}</code></td><td data-label="It covers">{p.covers}</td></tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    On other addresses, such as <code>/v1/responses</code> and embeddings, the request works as usual and the answer has <code>X-KubeTEE-Proof-Error</code>
+    instead of a proof.
+  </p>
+  <p>
+    The signed text is in <code>X-KubeTEE-Proof-Statement</code>. Check the signature over exactly that text, with the key of the
+    connection. <code>X-KubeTEE-Proof-Signature</code> is ES256: 64 bytes, first r and then s, as base64. The text holds:
+  </p>
+  <table>
+    <thead><tr><th scope="col">Part</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>{statement.map(([name, text]) => <tr><th scope="row"><code class="whole">{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
+  </table>
+  <p>
+    The gateway signs, not the processor. A proof shows that this gateway sent this answer. It does not show which model wrote it.
+  </p>
+
+  <H id="headers" toc={toc} />
+  <p>
+    Add the header <code>X-KubeTEE-Nonce</code> with 64 hex characters to a model request, and new evidence comes back in the headers of
+    the answer. A key can ask for this once a minute.
+  </p>
+  <table class="routes">
+    <thead><tr><th scope="col">Header</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>{headers.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
+  </table>
+  <p>
+    These headers are long, and some programs need a higher limit for them. The verifier cannot read this form for now. For a complete
+    check use <code>GET /v1/attestation</code>.
+  </p>
+  {/* The short evidence header goes here, once it is live in production. */}
+
+  <H id="provider" toc={toc} />
+  <ul>
+    <li><code>X-KubeTEE-Provider</code> comes with every model answer. It names the service that ran the model.</li>
+    <li>
+      <code>X-KubeTEE-Backend</code> comes when you send a nonce or ask for a proof. It names the model that answered, for example when
+      you asked for <code>kubetee/auto-tee</code>.
+    </li>
+  </ul>
+  <p>Both are statements of the gateway. They are not evidence about that service or that model.</p>
+  {/* Evidence from a model provider goes here, once it is live in production. */}
+
+  <H id="published" toc={toc} />
+  <ul>
+    {published.map(([path, text]) => <li><a href={path}><code>{path}</code></a>: <Text text={text} />.</li>)}
+    <li>
+      <code>/.well-known/tee-gateway-configs/</code>: the start-up file and the configuration of each release, in a folder named after its
+      <code>host_data</code>.
+    </li>
+  </ul>
+  <p>
+    So you can also read how the gateway you checked is set up. After a pass, this program fetches the two files and compares them with
+    the evidence:
+  </p>
+  <CodeBlock id="config-check" />
+  <p>These lines of <code>config.yaml</code> are about your privacy:</p>
+  <table>
+    <thead><tr><th scope="col">Line</th><th scope="col">What it means</th></tr></thead>
+    <tbody>{settings.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td>{text}</td></tr>)}</tbody>
+  </table>
+  <p>
+    The files do not show everything. The list of models and the keys are in a database, and the files do not tell what the gateway writes
+    down when a request fails.
+  </p>
+  <p>
+    The usage records do keep the model, the time, the cost, the <code>User-Agent</code> (the name your program sends), the field
+    <code>user</code> of a request, a session id, and the names of the tools you call.
+  </p>
+
+  <H id="limits" toc={toc} />
+  <table>
+    <thead><tr><th scope="col">Where</th><th scope="col">What you get</th><th scope="col">Why</th></tr></thead>
+    <tbody>
+      {errors.map(([where, what, why]) => <tr><th scope="row"><code class="whole">{where}</code></th><td data-label="You get"><Text text={what} /></td><td data-label="Why"><Text text={why} /></td></tr>)}
+    </tbody>
+  </table>
+  <p>
+    If you asked for a nonce or a proof and a stream breaks after it has started, the gateway does not continue it with another provider.
+    The stream ends with an error that names <code>kubetee_verified_stream_not_continued</code>. If you send the request again, you can be charged twice.
+  </p>
+  <p>The errors of the models themselves are on the page <a href="/docs/errors">Errors</a>.</p>
+</DocsLayout>

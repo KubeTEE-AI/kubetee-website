@@ -5,7 +5,7 @@
 //
 // To add a feature that has just gone live in production (client encryption,
 // evidence from a model provider, the short evidence header): add its section
-// to the page named in `src/pages/docs/evidence.astro`, or a page to this list,
+// to the page named in `src/pages/docs/evidence-reference.astro`, or a page to this list,
 // and its examples to docs-examples.ts.
 
 import apiRoutes from './api-routes.json' with { type: 'json' };
@@ -48,7 +48,8 @@ export const docsPages: DocsPage[] = [
   { slug: 'models', title: 'Models and auto routing', label: 'Models and auto routing', group: 'Models and tools', summary: 'Every model name with its price, and one name that chooses for you.', routes: ['GET /v1/models'] },
   { slug: 'tools', title: 'Tools for agents (MCP)', label: 'Tools (MCP)', group: 'Models and tools', summary: 'Web search, web pages, social media and chain data for your agent, and who sees each call.', routes: [] },
   { slug: 'skills', title: 'Skills Hub', label: 'Skills Hub', group: 'Models and tools', summary: 'Scanned instructions that teach an agent one KubeTEE service each.', routes: [] },
-  { slug: 'evidence', title: 'Evidence that the gateway runs in a TEE', label: 'Evidence', group: 'Trust', summary: 'Ask for evidence, check it yourself, and know what it does not cover.', routes: [] },
+  { slug: 'evidence', title: 'Check KubeTEE yourself', label: 'Check it yourself', group: 'Trust', summary: 'See for yourself that the gateway runs in a TEE, and know what a check does not prove.', routes: [] },
+  { slug: 'evidence-reference', title: 'Evidence reference', label: 'Evidence reference', group: 'Trust', summary: 'For people who build their own client: the endpoint, the headers, signed answers, limits and errors.', routes: [] },
   { slug: 'errors', title: 'Errors', label: 'Errors', group: 'Help', summary: 'What each error means, and when it is safe to send a request again.', routes: [] },
 ];
 
@@ -57,7 +58,7 @@ export const urlOf = (slug: string) => (slug ? `/docs/${slug}` : '/docs');
 /** Addresses that are not in the schema, with the page that explains each. */
 export const moreRoutes = [
   { method: 'POST', path: '/mcp', summary: 'The MCP gateway: list and call tools', page: 'tools' },
-  { method: 'GET', path: '/v1/attestation', summary: 'Evidence that the gateway runs in a TEE. No key needed', page: 'evidence' },
+  { method: 'GET', path: '/v1/attestation', summary: 'Evidence that the gateway runs in a TEE. No key needed', page: 'evidence-reference' },
   { method: 'GET', path: '/gamma/pricing.json', summary: 'The live price list. No key needed', page: 'models' },
   { method: 'GET', path: '/public/model_hub', summary: 'What each model supports. No key needed', page: 'models' },
   { method: 'GET', path: '/public/skill_hub', summary: 'The catalog of the Skills Hub. No key needed', page: 'skills' },
