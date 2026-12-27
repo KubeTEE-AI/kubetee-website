@@ -5,9 +5,11 @@ These tests need no build. tests/test_docs_pages.py checks the built pages.
 
 import ast
 import json
+import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -191,6 +193,37 @@ class DocsDataTest(unittest.TestCase):
         # The verifier skips a reference it cannot read and still says VERDICT PASS.
         self.assertIn("json.loads(reference)", fetch)
         self.assertLess(fetch.rindex("assert "), fetch.index("write_bytes"))
+
+    def test_a_program_that_checks_first_sends_nothing_before_the_verifier_passes(self):
+        code = self.examples["attested-request"]["code"]
+        steps = [code.index(s) for s in ('"GET", "/v1/attestation', '["nonce"] == nonce', "getpeercert", "auto_open = 0",
+                                         "json.loads(reference)", "subprocess.run(", "returncode == 0", '"POST"', ".verify(",
+                                         "response_digest", "print(")]
+        self.assertEqual(steps, sorted(steps))
+        self.assertEqual(code.count("HTTPSConnection("), 1)  # evidence and request use one connection
+        self.assertNotIn("assert ", code)  # python -O would skip it
+
+    def test_the_configuration_check_accepts_the_published_files_and_refuses_changed_ones(self):
+        folder = next(d for d in sorted((ROOT / "public/.well-known/tee-gateway-configs").iterdir()) if d.is_dir())
+        good = {f: (folder / f).read_bytes() for f in ("initdata.toml", "config.yaml")}
+        fake = ("import io, os, urllib.request\n"
+                "def urlopen(url, timeout=None):\n"
+                "    folder, name = url.split('/tee-gateway-configs/')[1].split('/')\n"
+                "    assert folder == os.environ['FOLDER']\n"
+                "    return io.BytesIO(open(os.path.join('served', name), 'rb').read())\n"
+                "urllib.request.urlopen = urlopen\n")
+        for changed in (None, "initdata.toml", "config.yaml"):
+            with tempfile.TemporaryDirectory() as d:
+                report = {"host_data": list(bytes.fromhex(folder.name))}
+                (Path(d) / "evidence.json").write_text(json.dumps({"evidence": {"snp": {"attestation_report": report}}}))
+                (Path(d) / "served").mkdir()
+                for name, content in good.items():
+                    (Path(d) / "served" / name).write_bytes(content + (b"\n# changed" if name == changed else b""))
+                r = subprocess.run([sys.executable, "-c", fake + self.examples["config-check"]["code"]], cwd=d,
+                                   env={**os.environ, "FOLDER": folder.name}, capture_output=True, text=True, timeout=30)
+                self.assertEqual(r.returncode, 1 if changed else 0, r.stderr)
+                self.assertEqual("STOP" in r.stderr, bool(changed), r.stderr)
+                self.assertEqual((Path(d) / "config.yaml").exists(), not changed)
 
 
 if __name__ == "__main__":

@@ -568,11 +568,11 @@ x-litellm-complexity-router-tier: SIMPLE` },
 
   // Evidence
   {
-    id: 'evidence-curl', page: 'evidence', lang: 'bash', label: 'curl', kind: 'request',
+    id: 'evidence-curl', page: 'evidence-reference', lang: 'bash', label: 'curl', kind: 'request',
     code: 'curl "https://llm.kubetee.ai/v1/attestation?nonce=$(openssl rand -hex 32)"',
   },
   {
-    id: 'proof-curl', page: 'evidence', lang: 'bash', label: 'curl', kind: 'request',
+    id: 'proof-curl', page: 'evidence-reference', lang: 'bash', label: 'curl', kind: 'request',
     code: `curl -sS -o answer.json -D - https://llm.kubetee.ai/v1/chat/completions \\
   -H "Authorization: Bearer $KUBETEE_API_KEY" \\
   -H "X-KubeTEE-Proof: 1" \\
@@ -582,7 +582,7 @@ ${json}  -d '{
     "messages": [{"role": "user", "content": "What is 17 + 25?"}]
   }' | grep -i x-kubetee-proof`,
   },
-  { id: 'proof-answer', page: 'evidence', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `x-kubetee-proof-spec: kubetee.proof.v1
+  { id: 'proof-answer', page: 'evidence-reference', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `x-kubetee-proof-spec: kubetee.proof.v1
 x-kubetee-proof-mode: response-bound
 x-kubetee-proof-response-input: sha256(utf8(jcs({content,model})))
 x-kubetee-proof-response-digest: sha256:f8aa8fe0649907996552dcefa63a826bebda2e65ea986953eb2ec9b97f542bd7
@@ -637,6 +637,104 @@ PASS reference-measurement signed release entry ...
 PASS tls-key-custody the connection key is the quote-bound per-boot key
 VERDICT PASS
 keyset_digest sha256:...` },
+  { id: 'install-cryptography', page: 'evidence-reference', lang: 'bash', label: 'Terminal', kind: 'setup', code: 'pip install --upgrade cryptography' },
+  {
+    id: 'attested-request', page: 'evidence-reference', lang: 'python', label: 'Python: check first, then send, on one connection', kind: 'request',
+    code: `import base64, hashlib, http.client, json, os, secrets, ssl, subprocess, urllib.request
+from pathlib import Path
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec, utils
+
+def must(true, otherwise):
+    if not true:
+        raise SystemExit("STOP: " + otherwise)
+
+# 1. Ask for evidence, over a connection that stays open
+context = ssl.create_default_context()
+context.minimum_version = ssl.TLSVersion.TLSv1_3
+connection = http.client.HTTPSConnection("llm.kubetee.ai", context=context, timeout=120)
+nonce = secrets.token_hex(32)
+connection.request("GET", "/v1/attestation?nonce=" + nonce)
+answer = connection.getresponse()
+evidence = answer.read()
+must(answer.status == 200, "no evidence")
+must(json.loads(evidence)["nonce"] == nonce, "this evidence is not for our number")
+must(connection.sock, "the connection did not stay open")
+certificate = connection.sock.getpeercert(binary_form=True)
+connection.auto_open = 0  # never open another connection without a new check
+
+# 2. Let the verifier decide
+reference = urllib.request.urlopen(
+    "https://kubetee.ai/.well-known/tee-measurements.json", timeout=60).read()
+json.loads(reference)  # stops here if the published values did not arrive whole
+Path("evidence.json").write_bytes(evidence)
+Path("certificate.der").write_bytes(certificate)
+Path("reference.json").write_bytes(reference)
+check = subprocess.run([
+    "verifier/bin/kubetee-attestation-verifier", "verify",
+    "--evidence", "evidence.json", "--kds=false", "--reference", "reference.json",
+    "--tls-leaf", "certificate.der", "--tls-domain", "llm.kubetee.ai",
+], capture_output=True, text=True)
+must(check.returncode == 0 and "PASS reference-measurement" in check.stdout,
+     check.stdout + check.stderr)
+
+# 3. Send the request over the same connection, and ask for a signed answer
+number = secrets.token_hex(32)
+connection.request("POST", "/v1/chat/completions", json.dumps({
+    "model": "${auto}",
+    "max_tokens": 1000,
+    "messages": [{"role": "user", "content": "What is 17 + 25?"}],
+}), {
+    "Authorization": "Bearer " + os.environ["KUBETEE_API_KEY"],
+    "Content-Type": "application/json",
+    "X-KubeTEE-Proof": number,
+})
+answer = connection.getresponse()
+body = json.loads(answer.read())
+must(answer.status == 200, str(body))
+
+# 4. Check the signature with the key of this connection
+statement = answer.getheader("X-KubeTEE-Proof-Statement")
+must(statement, "no proof: " + str(answer.getheader("X-KubeTEE-Proof-Error")))
+raw = base64.b64decode(answer.getheader("X-KubeTEE-Proof-Signature"))
+signature = utils.encode_dss_signature(
+    int.from_bytes(raw[:32], "big"), int.from_bytes(raw[32:], "big"))
+key = x509.load_der_x509_certificate(certificate).public_key()
+key.verify(signature, statement.encode(), ec.ECDSA(hashes.SHA256()))  # or an error
+
+# 5. Check that the signature is about our request and this answer
+signed = json.loads(statement)
+text = body["choices"][0]["message"]["content"]
+content = json.dumps({"content": text, "model": body["model"]},
+                     sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+must(signed["purpose"] == "kubetee.proof.v1", "this is another kind of statement")
+must(signed["request_anchor"] == {"kind": "nonce", "value": number},
+     "not our request")
+must(signed["response_mode"] == "response-bound", "the answer itself is not signed")
+digest = "sha256:" + hashlib.sha256(content.encode()).hexdigest()
+must(signed["response_digest"] == digest, "the answer is not the signed one")
+print("Checked:", text)`,
+  },
+  {
+    id: 'config-check', page: 'evidence-reference', lang: 'python', label: 'Python: fetch the configuration of the gateway you checked', kind: 'request',
+    code: `import hashlib, json, re, urllib.request
+from pathlib import Path
+
+evidence = json.loads(Path("evidence.json").read_bytes())  # the file that passed
+host_data = bytes(evidence["evidence"]["snp"]["attestation_report"]["host_data"])
+folder = "https://kubetee.ai/.well-known/tee-gateway-configs/" + host_data.hex() + "/"
+start = urllib.request.urlopen(folder + "initdata.toml", timeout=60).read()
+config = urllib.request.urlopen(folder + "config.yaml", timeout=60).read()
+
+if hashlib.sha384(start).digest()[:32] != host_data:
+    raise SystemExit("STOP: this gateway did not start with this file")
+named = re.findall(rb'"KUBETEE_CONFIG_SHA256=([0-9a-f]{64})"', start)
+if named != [hashlib.sha256(config).hexdigest().encode()]:
+    raise SystemExit("STOP: the start-up file names another configuration")
+Path("config.yaml").write_bytes(config)
+print("config.yaml is the configuration this gateway started with")`,
+  },
 
   // Keys and credit
   {
