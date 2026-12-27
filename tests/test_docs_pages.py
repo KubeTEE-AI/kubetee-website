@@ -9,6 +9,7 @@ import os
 import re
 import subprocess
 import unittest
+from decimal import Decimal
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import unquote, urldefrag, urljoin
@@ -19,6 +20,7 @@ from test_docs import NODE, ROOT, load  # noqa: E402
 
 DIST = Path(os.environ.get("DOCS_DIST") or ROOT / "dist").resolve()
 SITE = "https://kubetee.ai"
+CLIP = r"(\d+) seconds \$(\d+\.\d+)"
 FACTS = """
 const root = process.argv[1] + '/src/data/';
 const s = await import(root + 'services.ts');
@@ -223,8 +225,17 @@ class DocsPagesTest(unittest.TestCase):
     def test_every_price_comes_from_the_price_data(self):
         known = {f for m in self.facts["prices"] for f in m["figures"]}
         for slug, page in self.pages.items():
-            for figure in re.findall(r"\$\d[\d.,]*\d", page.flat):
+            # The video guide also shows what whole clips cost: the next test checks those sums.
+            flat = re.sub(CLIP, " ", page.flat) if slug == "video" else page.flat
+            for figure in re.findall(r"\$\d[\d.,]*\d", flat):
                 self.assertIn(figure, known, slug)
+
+    def test_the_cost_of_a_clip_is_its_length_times_the_price(self):
+        price = next(m["figures"][0] for m in self.facts["prices"] if m["unit"] == "per second of video")
+        clips = re.findall(CLIP, self.pages["video"].flat)
+        self.assertGreaterEqual(len(clips), 3)
+        for seconds, cost in clips:
+            self.assertEqual(Decimal(cost), int(seconds) * Decimal(price.lstrip("$")), seconds)
 
     # True, and only what is live
 
@@ -249,6 +260,21 @@ class DocsPagesTest(unittest.TestCase):
     def test_the_video_page_names_no_field_the_model_does_not_take(self):
         for field in ("aspect_ratio", "input_reference", "video_reference", "audio_reference", "extra_params"):
             self.assertNotIn(field, self.pages["video"].flat)
+
+    def test_the_video_guide_says_what_a_buyer_must_know_before_the_first_job(self):
+        flat = self.pages["video"].flat
+        for needle in ("Not in a TEE", "cannot be listed", "cannot be cancelled", "expires_at", "one hour",
+                       "when the job is accepted", "can still be charged", "you may pay for two videos",
+                       "X-KubeTEE-Proof-Error"):
+            self.assertIn(needle, flat)
+        self.assertIn("/docs/evidence", self.pages["video"].links)
+        self.assertIn("/docs/errors", self.pages["video"].links)
+
+    def test_the_video_guide_claims_nothing_of_the_server_we_no_longer_run(self):
+        flat = self.pages["video"].flat
+        for old in (r"minimax-h3-tee", r"0\.056", r"(?i)\b2K\b", r"2560", r"long.video", r"(?i)encrypted memory",
+                    r"(?i)frame grid|24 fps", r"(?i)X-KubeTEE-Backend"):
+            self.assertNotRegex(flat, old)
 
     def test_the_two_decision_routes_keep_their_own_type_names(self):
         flat = self.pages["decisions"].flat
