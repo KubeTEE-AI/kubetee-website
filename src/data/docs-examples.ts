@@ -495,7 +495,7 @@ video = client.post("/videos", cast_to=Video, body={
     "size": "1344x768",
     "image_reference": json.dumps([
         picture("first.jpg", "first_frame"),
-        picture("last.jpg", "last_frame"),  # leave this line out to give a first picture only
+        picture("last.jpg", "last_frame"),  # you can leave this out
     ]),
 })
 print("job", video.id)  # keep this id: jobs cannot be listed`,
