@@ -478,6 +478,29 @@ with open("blue.jpg", "wb") as f:
   -F seconds=6`,
   },
   {
+    id: 'video-pictures', page: 'video', lang: 'python', label: 'Python, start the job with a first and a last picture', kind: 'video',
+    code: `import base64
+import json
+from openai.types import Video
+${openai(once)}
+def picture(file, role):
+    with open(file, "rb") as f:
+        data = base64.b64encode(f.read()).decode()
+    return {"image_url": "data:image/jpeg;base64," + data, "role": role}
+
+video = client.post("/videos", cast_to=Video, body={
+    "model": "${video}",
+    "prompt": "the day turns into night, [static]",
+    "seconds": "4",
+    "size": "1344x768",
+    "image_reference": json.dumps([
+        picture("first.jpg", "first_frame"),
+        picture("last.jpg", "last_frame"),  # you can leave this out
+    ]),
+})
+print("job", video.id)  # keep this id: jobs cannot be listed`,
+  },
+  {
     id: 'video-status', page: 'video', lang: 'bash', label: 'curl, look at the job', kind: 'video',
     code: `VIDEO_ID="the id from the answer"
 
