@@ -468,6 +468,10 @@ with open("blue.jpg", "wb") as f:
 
   // Video
   {
+    id: 'video-prompt', page: 'video', lang: 'text', label: 'A description', kind: 'setup',
+    code: 'A foggy pine forest at dawn, [pan] slowly to the left. Birds sing.',
+  },
+  {
     id: 'video-curl', page: 'video', lang: 'bash', label: 'curl, start the job', kind: 'video',
     code: `${post('/v1/videos')}  -F model=${video} \\
   -F "prompt=a paper boat on a calm lake at sunrise" \\
