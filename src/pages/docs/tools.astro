@@ -1,0 +1,74 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { gateway } from '../../data/docs';
+import { mcpServices } from '../../data/services';
+
+const toc = {
+  connect: 'Connect your agent',
+  who: 'Who sees a call',
+  services: 'The services',
+  call: 'Call a tool yourself',
+};
+---
+
+<DocsLayout slug="tools" toc={toc}>
+  <p slot="intro">
+    Your agent can search the web, read pages, follow social media and look up chain data through one address. It uses MCP, an
+    open standard for connecting agents to tools.
+  </p>
+
+  <H id="connect" toc={toc} />
+  <p>
+    The <a href="/docs/quickstart#key">onboarding</a> does this for Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code. In
+    another agent, add a remote MCP server with these values:
+  </p>
+  <dl class="facts">
+    <dt>Address</dt>
+    <dd><code>{gateway}/mcp</code></dd>
+    <dt>Kind</dt>
+    <dd>Streamable HTTP</dd>
+    <dt>Header</dt>
+    <dd><code>Authorization: Bearer</code>, then your <code>sk-</code> key</dd>
+    <dt>Charge</dt>
+    <dd>
+      Some services are free, others are charged per call or by use. The prices are under <code>mcp_servers</code> in the
+      <a href={`${gateway}/gamma/pricing.json`}>live price list</a>.
+    </dd>
+  </dl>
+
+  <H id="who" toc={toc} />
+  <p class="note warn">
+    <strong>A tool call leaves the TEE.</strong> The service behind the tool, or the public website it reads, sees what you send. Keep
+    private content out of tool calls.
+  </p>
+  <p>
+    Treat what a tool returns as untrusted. A web page can contain text that tries to give your agent orders: the agent should
+    read it as information, not follow it.
+  </p>
+
+  <H id="services" toc={toc} />
+  {
+    mcpServices.map((t) => (
+      <>
+        <h3>{t.name} <span class={t.inside ? 'tag' : 'tag off'}>{t.by}</span></h3>
+        <p>{t.does}</p>
+        <p><strong>Who sees it:</strong> {t.confidentiality}</p>
+      </>
+    ))
+  }
+  <p>
+    Your agent can list more services than these. Treat each one as an outside service that sees what you send. Examples of use
+    are on <a href="/agent-tools">Agent Tools</a>.
+  </p>
+
+  <H id="call" toc={toc} />
+  <p>
+    An agent does this for you. To look for yourself, list the tools of your key. A name starts with its service, for example
+    <code>firecrawl-firecrawl_search</code>.
+  </p>
+  <CodeBlock id="tools-list" />
+  <CodeBlock id="tools-call" />
+  <p>Both types in the <code>Accept</code> header are needed. Without them the answer is an error, 406.</p>
+</DocsLayout>

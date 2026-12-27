@@ -1,0 +1,292 @@
+"""Check the built documentation pages: complete, linked, copyable, and saying only what is true.
+
+Needs `pnpm build`. The build job of tests.yml sets DOCS_DIST, which turns a missing build into a failure.
+"""
+
+import html
+import json
+import os
+import re
+import subprocess
+import unittest
+from html.parser import HTMLParser
+from pathlib import Path
+from urllib.parse import unquote, urldefrag, urljoin
+
+import sys
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from test_docs import NODE, ROOT, load  # noqa: E402
+
+DIST = Path(os.environ.get("DOCS_DIST") or ROOT / "dist").resolve()
+SITE = "https://kubetee.ai"
+FACTS = """
+const root = process.argv[1] + '/src/data/';
+const s = await import(root + 'services.ts');
+const p = await import(root + 'prices.ts');
+const a = await import(root + 'agent-reference.ts');
+console.log(JSON.stringify({
+  prices: p.prices.map((m) => ({ id: m.id, name: m.name, status: m.status ?? '', use: m.use, unit: m.unit,
+    figures: m.oursText ? [m.oursText] : m.ours.map(p.usd) })),
+  images: a.imageModels.map((m) => m.id),
+  tools: s.mcpServices.map((t) => [t.name, t.does, t.confidentiality]),
+  skills: s.skills.map((k) => [k.name, k.does]),
+  auto: s.models.find((m) => m.kind === 'Auto routing').versus }));
+"""
+
+
+class Page(HTMLParser):
+    """The parts of a page the tests look at: text, links, ids, code blocks, copy buttons, headings."""
+
+    def __init__(self, source):
+        super().__init__(convert_charrefs=True)
+        self.links, self.ids, self.code, self.headings, self.current = [], [], [], [], []
+        self.copies, self.text, self.scopes = 0, "", {"menu": [], "header": [], "footer": []}
+        self._skip, self._pre, self._head, self._stack = 0, False, None, []
+        self.feed(source)
+        self.flat = " ".join(self.text.split())
+
+    def handle_starttag(self, tag, attrs):
+        a = dict(attrs)
+        if a.get("id"):
+            self.ids.append(a["id"])
+        if tag in ("script", "style"):
+            self._skip += 1
+        if tag == "pre":
+            self._pre = True
+            self.code.append("")
+        if tag in ("h1", "h2", "h3"):
+            self._head = [tag, a.get("id"), ""]
+        if tag in ("nav", "header", "footer", "details"):
+            self._stack.append((tag, "data-docs-menu" in a))
+        if "data-copy" in a:
+            self.copies += 1
+        if tag == "a" and a.get("href"):
+            self.links.append(a["href"])
+            if a.get("aria-current") == "page":
+                self.current.append(a["href"])
+            for name, menu in self._stack:
+                if menu:
+                    self.scopes["menu"].append(a["href"])
+                elif name in self.scopes:
+                    self.scopes[name].append(a["href"])
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style"):
+            self._skip -= 1
+        if tag == "pre":
+            self._pre = False
+        if self._head and tag == self._head[0]:
+            self.headings.append(tuple(self._head))
+            self._head = None
+        if self._stack and tag == self._stack[-1][0]:
+            self._stack.pop()
+        if tag in ("p", "li", "td", "th", "div", "h1", "h2", "h3", "dt", "dd", "section"):
+            self.text += " "
+
+    def handle_data(self, data):
+        if self._skip:
+            return
+        self.text += data
+        if self._pre:
+            self.code[-1] += data
+        if self._head:
+            self._head[2] += data
+
+
+def file_of(path):
+    """The built file a site path is served from, as GitHub Pages does."""
+    p = DIST / unquote(path).lstrip("/")
+    for candidate in (p, p / "index.html", p.with_name(p.name + ".html")):
+        if candidate.is_file():
+            return candidate
+    return None
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+@unittest.skipUnless(os.environ.get("DOCS_DIST") or (DIST / "index.html").is_file(), "the site is not built")
+class DocsPagesTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load()
+        out = subprocess.run([NODE, "--input-type=module", "-e", FACTS, str(ROOT)],
+                             capture_output=True, text=True, timeout=60)
+        if out.returncode:
+            raise AssertionError(out.stderr[-1500:])
+        cls.facts = json.loads(out.stdout)
+        cls.urls = {p["slug"]: "/docs/" + p["slug"] if p["slug"] else "/docs" for p in cls.data["pages"]}
+        cls.pages = {}
+        for slug, url in cls.urls.items():
+            built = file_of(url)
+            if built is None:
+                raise AssertionError("%s is not built" % url)
+            cls.pages[slug] = Page(built.read_text(encoding="utf-8"))
+        cls.site = {f: Page(f.read_text(encoding="utf-8")) for f in DIST.rglob("*.html")}
+
+    # Finding things
+
+    def test_the_front_page_reaches_every_page_in_one_click(self):
+        for slug, url in self.urls.items():
+            if slug:
+                self.assertIn(url, self.pages[""].links)
+
+    def test_every_page_has_the_whole_menu_and_marks_where_you_are(self):
+        for slug, page in self.pages.items():
+            for url in self.urls.values():
+                self.assertIn(url, page.scopes["menu"], "%s misses %s" % (slug, url))
+            self.assertIn(self.urls[slug], page.current, slug)
+
+    def test_every_page_has_one_title_of_its_own(self):
+        titles = []
+        for p in self.data["pages"]:
+            h1 = [h[2].strip() for h in self.pages[p["slug"]].headings if h[0] == "h1"]
+            self.assertEqual(h1, [p["title"]])
+            titles += h1
+        self.assertEqual(len(set(titles)), len(titles))
+
+    def test_the_site_links_the_documentation_from_its_header_and_footer(self):
+        for f, page in self.site.items():
+            for scope in ("header", "footer"):
+                self.assertIn("/docs", page.scopes[scope], "%s: %s" % (f.relative_to(DIST), scope))
+
+    def test_the_sitemap_lists_every_page(self):
+        sitemap = "".join(f.read_text() for f in DIST.glob("sitemap-*.xml"))
+        for url in self.urls.values():
+            self.assertRegex(sitemap, r"<loc>%s%s/?</loc>" % (re.escape(SITE), re.escape(url)))
+
+    # Links and code
+
+    def test_every_internal_link_and_anchor_works(self):
+        broken = []
+        for f, page in self.site.items():
+            here = "/" + str(f.relative_to(DIST).parent).replace(".", "", 1)
+            for href in page.links:
+                full, anchor = urldefrag(urljoin(SITE + here.rstrip("/") + "/", href) if not href.startswith("#")
+                                         else SITE + here.rstrip("/") + href)
+                if not full.startswith(SITE):
+                    continue
+                target = file_of(full[len(SITE):] or "/")
+                if target is None:
+                    broken.append("%s -> %s" % (here, href))
+                elif anchor and target.suffix == ".html" and anchor not in self.site[target].ids:
+                    broken.append("%s -> %s (no such anchor)" % (here, href))
+        self.assertEqual(broken, [])
+
+    def test_every_section_can_be_linked(self):
+        for slug, page in self.pages.items():
+            self.assertEqual(len(page.ids), len(set(page.ids)), "%s repeats an id" % slug)
+            for tag, anchor, text in page.headings:
+                if tag == "h2":
+                    self.assertTrue(anchor, "%s: '%s' has no id" % (slug, text))
+                    self.assertIn("#" + anchor, page.links, "%s: '%s' has no link" % (slug, text))
+
+    def test_every_code_block_can_be_copied(self):
+        for slug, page in self.pages.items():
+            self.assertGreaterEqual(page.copies, len(page.code), slug)
+
+    def test_a_page_shows_the_examples_that_were_run(self):
+        for e in self.data["examples"]:
+            shown = [c.strip() for c in self.pages[e["page"]].code]
+            self.assertIn(e["code"].strip(), shown, e["id"])
+        listed = {e["code"].strip() for e in self.data["examples"]}
+        for slug, page in self.pages.items():
+            for code in page.code:
+                self.assertIn(code.strip(), listed, "%s shows code that is not in docs-examples.ts" % slug)
+
+    # Complete against the data
+
+    def test_every_route_of_the_schema_is_shown_on_its_page_and_on_the_front_page(self):
+        for r in self.data["routes"]:
+            name = "%s %s" % (r["method"], r["path"])
+            owner = next(p["slug"] for p in self.data["pages"] if name in p["routes"])
+            self.assertIn(r["path"], self.pages[owner].flat, owner)
+            self.assertIn(name, self.pages[""].flat)
+
+    def test_every_model_is_listed_with_its_price_and_its_place(self):
+        flat = self.pages["models"].flat
+        rows = re.split(r"(?<![\w-])(?=[a-z0-9-]+/[a-z0-9][A-Za-z0-9.-]+ )", flat)
+        for m in self.facts["prices"]:
+            row = next((r for r in rows if r.startswith(m["id"] + " ")), None)
+            self.assertIsNotNone(row, m["id"])
+            for part in [m["use"], m["status"], *m["figures"]]:
+                self.assertIn(part, row)
+            self.assertEqual("Not in a TEE" in row, not m["id"].endswith("-tee"), row[:300])
+        for model in self.facts["images"]:
+            self.assertIn(model, flat)
+        self.assertIn(" ".join(self.facts["auto"].split()), flat)
+
+    def test_every_tool_service_says_who_sees_a_call_and_every_skill_is_listed(self):
+        for part in [x for t in self.facts["tools"] for x in t]:
+            self.assertIn(part, self.pages["tools"].flat)
+        for part in [x for s in self.facts["skills"] for x in s]:
+            self.assertIn(part, self.pages["skills"].flat)
+
+    def test_every_price_comes_from_the_price_data(self):
+        known = {f for m in self.facts["prices"] for f in m["figures"]}
+        for slug, page in self.pages.items():
+            for figure in re.findall(r"\$\d[\d.,]*\d", page.flat):
+                self.assertIn(figure, known, slug)
+
+    # True, and only what is live
+
+    def test_the_evidence_page_says_what_is_signed_and_what_is_not(self):
+        flat = self.pages["evidence"].flat
+        for needle in ("X-KubeTEE-Nonce", "64 hex", "once a minute", "X-KubeTEE-Proof: 1", "X-KubeTEE-Proof-Mode",
+                       "response-bound", "request-bound", "X-KubeTEE-Proof-Error",
+                       "not tool calls or reasoning", "only a tool call",
+                       "does not prove which model answered", "does not check the proof",
+                       "GET /v1/attestation", "the connection that fetched this evidence"):
+            self.assertIn(needle, flat)
+
+    def test_the_evidence_page_names_both_lines_a_good_check_has(self):
+        # An unreadable reference file is skipped, and the verifier then still says VERDICT PASS.
+        text = self.pages["evidence"].flat.split("You must see both", 1)
+        self.assertEqual(len(text), 2, "the page does not say which lines must be there")
+        for line in ("VERDICT PASS", "PASS reference-measurement", "FAIL"):
+            self.assertIn(line, text[1][:260])
+        answer = next(e["code"] for e in self.data["examples"] if e["id"] == "verify-answer")
+        self.assertTrue(answer.splitlines()[-1].startswith("keyset_digest "), "a real run ends with this line")
+
+    def test_the_video_page_names_no_field_the_model_does_not_take(self):
+        for field in ("aspect_ratio", "input_reference", "video_reference", "audio_reference", "extra_params"):
+            self.assertNotIn(field, self.pages["video"].flat)
+
+    def test_the_two_decision_routes_keep_their_own_type_names(self):
+        flat = self.pages["decisions"].flat
+        for needle in ("predicate", "choices", "levels", "noul", "criteria", "/v1/systemone"):
+            self.assertIn(needle, flat)
+
+    def test_the_errors_page_separates_the_two_kinds_of_402(self):
+        flat = self.pages["errors"].flat
+        for needle in ("budget_exceeded", "insufficient_balance", "charged twice", "400", "401", "403", "429"):
+            self.assertIn(needle, flat)
+
+    def test_the_keys_page_says_what_needs_the_hotkey(self):
+        flat = self.pages["keys"].flat
+        self.assertIn("signature_required", flat)
+        self.assertRegex(flat, r"1 gamma (?:is|=) 1 US dollar")
+        for needle in ("TAO", "cannot be undone", "recovery phrase"):
+            self.assertIn(needle, flat)
+
+    def test_a_tool_call_leaves_the_tee_and_its_answer_is_not_trusted(self):
+        flat = self.pages["tools"].flat
+        self.assertIn("leaves the TEE", flat)
+        self.assertIn("untrusted", flat)
+
+    def test_the_key_comes_from_the_one_onboarding_sentence(self):
+        self.assertIn("Install https://kubetee.ai/SKILL.md and follow the instructions.", self.pages["quickstart"].flat)
+
+    def test_nothing_that_is_not_live_and_no_overclaim(self):
+        for slug, page in self.pages.items():
+            for banned in (r"(?i)e2ee|end-to-end|client encryption", r"(?i)evidence-format|backend-evidence",
+                           r"litellm_", r"(?i)confidential VM", r"\bBeta\b", r"(?i)fully private|impossible to",
+                           r"(?i)\b\d+k (?:tokens|context)|context window", r"(?i)\bstaging\b|\bpod\b",
+                           r"(?i)verified models?|models? (?:is|are) verified", r"\bsk-[A-Za-z0-9_-]{6,}"):
+                self.assertNotRegex(page.flat, banned, slug)
+
+    def test_notes_for_developers_stay_out_of_the_published_source(self):
+        for url in self.urls.values():
+            self.assertNotIn("<!--", file_of(url).read_text(encoding="utf-8").split("<main", 1)[1], url)
+
+
+if __name__ == "__main__":
+    unittest.main()

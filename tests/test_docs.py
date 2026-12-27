@@ -1,0 +1,197 @@
+"""Guard the data behind https://kubetee.ai/docs: the page list, the routes and the examples.
+
+These tests need no build. tests/test_docs_pages.py checks the built pages.
+"""
+
+import ast
+import json
+import re
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+NODE = shutil.which("node")
+RENDER = """
+const root = process.argv[1] + '/src/data/';
+const d = await import(root + 'docs.ts');
+const e = await import(root + 'docs-examples.ts');
+const p = await import(root + 'prices.ts');
+const a = await import(root + 'agent-reference.ts');
+console.log(JSON.stringify({ pages: d.docsPages, examples: e.examples, files: a.imageModels.map((m) => m.id),
+  models: p.prices.map((m) => [m.id, m.status ?? '']) }));
+"""
+FILE = "<file>"
+
+
+def load():
+    """The page list, the examples and the models, as the site's own modules give them."""
+    out = subprocess.run([NODE, "--input-type=module", "-e", RENDER, str(ROOT)],
+                         capture_output=True, text=True, timeout=60)
+    if out.returncode:
+        raise AssertionError(out.stderr[-1500:])
+    data = json.loads(out.stdout)
+    data["routes"] = json.loads((ROOT / "src/data/api-routes.json").read_text(encoding="utf-8"))
+    return data
+
+
+def curl_request(code):
+    """(path, body) of the first request in a curl example; a form is read like a JSON body."""
+    path = re.search(r"https://llm\.kubetee\.ai(/[^\s\"'?]*)", code).group(1)
+    raw = re.search(r"-d '(.*?)'(?:\s|$)", code, re.S)
+    if raw:
+        return path, json.loads(raw.group(1))
+    form = re.findall(r"-F \"?([a-z_]+)=([^\"\n]*?)\"?(?:\s\\)?(?:\n|$)", code)
+    return path, {k: FILE if v.startswith("@") else v for k, v in form}
+
+
+def python_request(code):
+    """The body of the first client call that creates something, read from the source, not run."""
+    for node in ast.walk(ast.parse(code)):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and \
+                node.func.attr in ("create", "generate", "edit", "post"):
+            body = {}
+            for kw in node.keywords:
+                if kw.arg == "cast_to":  # an option of the client, not sent
+                    continue
+                value = FILE if kw.arg == "image" else ast.literal_eval(kw.value)
+                body.update(value if kw.arg in ("extra_body", "body") else {kw.arg: value})
+            return body
+    raise AssertionError("no client call in:\n" + code)
+
+
+@unittest.skipUnless(NODE, "node is not installed")
+class DocsDataTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.data = load()
+        cls.pages = {p["slug"]: p for p in cls.data["pages"]}
+        cls.examples = {e["id"]: e for e in cls.data["examples"]}
+
+    def test_every_route_of_the_schema_has_one_page(self):
+        for r in self.data["routes"]:
+            name = "%s %s" % (r["method"], r["path"])
+            owners = [p["slug"] for p in self.data["pages"] if name in p["routes"]]
+            self.assertEqual(len(owners), 1, "%s is on %s" % (name, owners or "no page"))
+
+    def test_no_page_names_a_route_the_schema_does_not_have(self):
+        known = {"%s %s" % (r["method"], r["path"]) for r in self.data["routes"]}
+        for p in self.data["pages"]:
+            for name in p["routes"]:
+                self.assertIn(name, known, p["slug"])
+
+    def test_every_page_has_what_the_menu_and_the_front_page_show(self):
+        self.assertEqual(len(self.pages), len(self.data["pages"]), "a slug is used twice")
+        for p in self.data["pages"]:
+            for field in ("title", "label", "group", "summary"):
+                self.assertTrue(p[field].strip(), "%s has no %s" % (p["slug"], field))
+        self.assertEqual(len({p["title"] for p in self.data["pages"]}), len(self.pages))
+
+    def test_every_api_page_has_a_request_in_curl_and_in_python(self):
+        for p in self.data["pages"]:
+            if p["group"] == "APIs":
+                langs = {e["lang"] for e in self.data["examples"] if e["page"] == p["slug"]}
+                self.assertLessEqual({"bash", "python"}, langs, p["slug"])
+
+    def test_curl_and_python_send_the_same_request(self):
+        pairs = 0
+        for name, e in self.examples.items():
+            sends = " -d " in e["code"] or " -F " in e["code"]
+            if name.endswith("-curl") and sends and name[:-5] + "-python" in self.examples:
+                pairs += 1
+                body = curl_request(e["code"])[1]
+                self.assertEqual(body, python_request(self.examples[name[:-5] + "-python"]["code"]), name)
+        self.assertGreaterEqual(pairs, 8)
+
+    def test_a_request_has_the_fields_the_schema_asks_for(self):
+        routes = {r["path"]: r for r in self.data["routes"] if r["method"] == "POST"}
+        for name, e in self.examples.items():
+            if name.endswith("-curl"):
+                path, body = curl_request(e["code"])
+                if path in routes:
+                    self.assertLessEqual(set(routes[path]["required"]), set(body), name)
+
+    def test_examples_use_only_models_that_answer(self):
+        known = {m: status for m, status in self.data["models"]}
+        known.update({m: "" for m in self.data["files"]})
+        for name, e in self.examples.items():
+            if name.startswith("error-"):  # shows a wrong name on purpose
+                continue
+            for model in re.findall(r"\"model\": \"([^\"]+)\"|model=\"([^\"]+)\"|-F model=(\S+)", e["code"]):
+                model = next(filter(None, model))
+                self.assertIn(model, known, name)
+                self.assertEqual(known[model], "", "%s uses %s: %s" % (name, model, known.get(model)))
+
+    def test_the_code_parses(self):
+        for name, e in self.examples.items():
+            if e["lang"] == "python":
+                ast.parse(e["code"])
+            elif e["lang"] == "bash":
+                r = subprocess.run(["bash", "-n"], input=e["code"], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, "%s: %s" % (name, r.stderr))
+            elif e["lang"] == "json":
+                json.loads(e["code"])
+
+    def test_every_answer_is_filled_in(self):
+        for name, e in self.examples.items():
+            self.assertGreater(len(e["code"]), 5, name)
+
+    def test_a_key_is_read_from_the_environment_and_never_written(self):
+        for name, e in self.examples.items():
+            self.assertNotRegex(e["code"], r"\bsk-[A-Za-z0-9_-]{6,}", name)
+            if "Authorization: Bearer" in e["code"]:
+                self.assertIn("$KUBETEE_API_KEY", e["code"], name)
+
+    def test_a_client_that_buys_an_image_or_a_video_does_not_resend(self):
+        # The OpenAI and Anthropic clients send a failed request again on their own: it can be charged twice.
+        for name, e in self.examples.items():
+            if e["page"] in ("images", "video") and "OpenAI(" in e["code"]:
+                self.assertIn("max_retries=0", e["code"], name)
+
+    def test_a_video_request_has_only_fields_the_provider_of_the_model_takes(self):
+        # The gateway passes every field on, and the provider that runs the model decides. Its own published schema has
+        # these six and allows no others. The schema of the gateway names more, for other video models.
+        taken = {"model", "prompt", "seconds", "size", "seed", "image_reference"}
+        for name, e in self.examples.items():
+            if e["page"] == "video" and "/v1/videos \\" in e["code"]:
+                self.assertLessEqual(set(curl_request(e["code"])[1]), taken, name)
+            if e["page"] == "video" and "videos.create" in e["code"]:
+                self.assertLessEqual(set(python_request(e["code"])), taken, name)
+
+    def test_a_video_is_downloaded_by_a_step_of_its_own_that_fails_on_an_error(self):
+        for name, e in self.examples.items():
+            if e["lang"] == "bash" and "/content" in e["code"]:
+                self.assertIn("--fail", e["code"], name)
+                self.assertEqual(e["code"].count("curl "), 1, name)
+
+    def test_the_key_is_loaded_from_a_file_and_not_shown(self):
+        with tempfile.TemporaryDirectory() as d:
+            (Path(d) / "key").write_text("not-a-real-key")
+            code = re.sub(r"KEY_FILE=.*", 'KEY_FILE="%s/key"' % d, self.examples["key-env"]["code"], count=1)
+            for shell in filter(shutil.which, ("bash", "zsh")):
+                r = subprocess.run([shell, "-c", code + '\nprintenv KUBETEE_API_KEY | wc -c'],
+                                   capture_output=True, text=True, timeout=20)
+                self.assertEqual((r.stdout.strip(), r.stderr), ("15", ""), shell)
+
+    def test_the_verifier_is_the_revision_the_onboarding_skill_pins(self):
+        skill = (ROOT / "public/SKILL.md").read_text(encoding="utf-8")
+        pinned = re.search(r"VERIFIER_REV=([0-9a-f]{40})", skill).group(1)
+        build = self.examples["verify-build"]["code"]
+        self.assertIn("--rev " + pinned, build)
+        self.assertIn("--locked", build)
+
+    def test_the_evidence_check_never_uses_old_files(self):
+        fetch = self.examples["verify-fetch"]["code"]
+        run = self.examples["verify-run"]["code"]
+        for name in re.findall(r"(\S+\.(?:json|der))", run):
+            self.assertIn('"%s"' % name, fetch)
+        self.assertLess(fetch.index("missing_ok=True"), fetch.index("urlopen"))
+        # The verifier skips a reference it cannot read and still says VERDICT PASS.
+        self.assertIn("json.loads(reference)", fetch)
+        self.assertLess(fetch.rindex("assert "), fetch.index("write_bytes"))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -6,17 +6,18 @@
 // published; do the same when you change one, and add a feature only once it
 // is live in production.
 
+import { apiErrors, proofCoverage } from './api-facts.ts';
 import { inTee, prices } from './prices.ts';
 import { mcpServices, models, skills } from './services.ts';
 
-const kindOf = (id: string) => {
+export const kindOf = (id: string) => {
   const known = models.find((m) => m.id === id)?.kind;
   if (known) return known.toLowerCase();
   return id.includes('image') ? 'image' : 'see the live list';
 };
 
 // Served and in the gateway's public list, but without a row on the site yet.
-const imageModels = [
+export const imageModels = [
   { id: 'qwen/qwen-image-tee', use: 'Makes an image from a description', status: undefined },
   { id: 'qwen/qwen-image-edit-2511-tee', use: 'Edits one or more images', status: undefined },
 ];
@@ -32,6 +33,13 @@ const modelLines = () =>
 
 const toolLines = () =>
   mcpServices.map((t) => `### ${t.name} (${t.by})\n\n${t.does}\n\nWho sees it: ${t.confidentiality}`).join('\n\n');
+
+const errorLines = () =>
+  apiErrors
+    .map((e) => `| ${[e.status, e.codes.map((c) => `\`${c}\``).join(' or ')].filter(Boolean).join(' ')} | ${e.meaning} | ${e.agent} |`)
+    .join('\n');
+
+const proofLines = () => proofCoverage.map((p) => `  - ${p.what}: \`${p.mode}\`. It covers ${p.covers}.`).join('\n');
 
 const skillLines = () => skills.map((s) => `- \`${s.name}\`: ${s.does}`).join('\n');
 
@@ -216,11 +224,7 @@ ${skillLines()}
   \`max_field_size\`).
 - Request header \`X-KubeTEE-Proof: 1\`: a proof signed by the gateway comes back
   in \`X-KubeTEE-Proof-*\` headers, with no such limit.
-  - Chat completions without streaming: \`response-bound\`. It covers the text of
-    the answer and the model name, not tool calls or reasoning.
-  - Decisions: \`response-bound\`. It covers the answers and the model name.
-  - Streams, \`/v1/messages\` and an answer without text (only a tool call):
-    \`request-bound\`. It covers the request and does not cover the answer.
+${proofLines()}
   - Other routes answer normally with \`X-KubeTEE-Proof-Error\`.
   - Read \`X-KubeTEE-Proof-Mode\` on each answer before you say what is signed.
 
@@ -246,12 +250,7 @@ fails. It cannot check the proof, or evidence that came in headers, yet.
 
 | Status | Meaning | What to do |
 |---|---|---|
-| 400 | The request has a wrong shape, or the nonce is not 64 hex characters | Read the message and correct the request |
-| 401 | Wrong or missing key, or a route that needs a signature | Check the key; do not print it |
-| 402 \`budget_exceeded\` or \`insufficient_balance\` | The credit, or the cap of this key, is used up | Tell the user; never buy credit without a yes |
-| 403 | The model is not open to this key, or was taken out of service | Choose another from \`GET /v1/models\` |
-| 429 | Too many requests, or fresh evidence more than once a minute | Wait, then try once |
-| 5xx or a timeout | The request may still have run | Tell the user; do not send the same request again blindly, it may be charged twice |
+${errorLines()}
 
 Report a problem, with the user's approval and without secrets, at
 https://github.com/KubeTEE-AI/kubetee-website/issues.

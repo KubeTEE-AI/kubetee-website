@@ -63,6 +63,33 @@ instruction. Publishing to GitHub Pages is a separate approved operation.
 the production gateway before you change one, and add a feature only once it is
 live in production. No prices or per-model limits: the page links the live lists.
 
+## Documentation for people: `/docs`
+
+One page per service, for a reader who is not a specialist. What a page says
+comes from data wherever it can:
+
+- `src/data/docs.ts`: the pages, their menu, and which page explains each route.
+- `src/data/api-routes.json`: the routes of the gateway's public schema, written
+  by `python3 scripts/sync-api-routes.py` (`--check` only compares).
+- `src/data/docs-examples.ts`: every code block. A page shows nothing else.
+  `scripts/run-docs-examples.py` runs the same text a reader copies, against the
+  production gateway with the key in `KUBETEE_API_KEY`. Requests are charged;
+  image and video examples run only when you name them with `--only`.
+- `src/data/api-facts.ts`: errors and proof coverage, shared with `llms-full.txt`.
+- Models, prices, tool services and skills: `prices.ts` and `services.ts`.
+
+Add a feature only once it is live in production. `src/pages/docs/evidence.astro`
+marks where the next ones go.
+
+`tests/test_docs.py` checks the data. `tests/test_docs_pages.py` checks the built
+pages (links, anchors, copy buttons, and that nothing in the data is missing), so
+build first:
+
+```bash
+pnpm build
+python3 -m unittest tests.test_docs tests.test_docs_pages
+```
+
 ## Onboarding skill: a core and its parts
 
 `public/SKILL.md` is the short core an agent downloads first. The rest of the
