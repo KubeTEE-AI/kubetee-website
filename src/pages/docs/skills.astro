@@ -1,0 +1,41 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { gateway } from '../../data/docs';
+import { scanner, skills } from '../../data/services';
+
+const toc = { list: 'The skills', get: 'Get them', catalog: 'Read the catalog' };
+---
+
+<DocsLayout slug="skills" toc={toc}>
+  <p slot="intro">
+    A skill is a file of instructions for an AI agent. Each skill in the Skills Hub teaches your agent one KubeTEE service, so
+    you can ask for the result in your own words.
+  </p>
+
+  <H id="list" toc={toc} />
+  <table>
+    <thead><tr><th scope="col">Skill</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      {skills.map((s) => <tr><th scope="row"><code>{s.name}</code></th><td>{s.does}</td></tr>)}
+    </tbody>
+  </table>
+
+  <H id="get" toc={toc} />
+  <p>
+    The <a href="/docs/quickstart#key">onboarding</a> installs them all and keeps them current. Then ask your agent, for example
+    “use KubeTEE to make an image of a red cube”.
+  </p>
+  <p>
+    Each skill is scanned with <a href={scanner.link} rel="noopener">{scanner.name}</a>, a security scanner for agent skills. More on the scan and
+    on each skill: <a href="/skills-hub">Skills Hub</a>.
+  </p>
+
+  <H id="catalog" toc={toc} />
+  <p>
+    The <a href={`${gateway}/public/skill_hub`}>catalog</a> is public. It gives the address of each file and its SHA-256, a
+    fingerprint that shows whether the file you got is the published one. To download a file, send your key: without it the answer is 401.
+  </p>
+  <CodeBlock id="skills-catalog" />
+</DocsLayout>

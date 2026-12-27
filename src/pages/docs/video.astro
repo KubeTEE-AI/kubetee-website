@@ -1,0 +1,48 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { priceOf } from '../../data/docs';
+import { inTee } from '../../data/prices';
+import { models } from '../../data/services';
+
+const toc = { steps: 'How it works', request: 'Start, follow and download', charge: 'When you pay' };
+const mine = models.filter((m) => m.kind === 'Video');
+const outside = mine.filter((m) => !inTee(m.id));
+---
+
+<DocsLayout slug="video" toc={toc}>
+  <p slot="intro">Describe a short clip and get a video file with sound. It takes minutes, so you start a job and come back for it.</p>
+  {outside.map((m) => <p class="note warn"><strong>{m.name}:</strong> {m.about}</p>)}
+  <ApiFacts slug="video">
+    <dt>{mine.length > 1 ? 'Models' : 'Model'}</dt>
+    <dd>{mine.map((m) => <><code>{m.id}</code>, {priceOf(m.id)}. </>)}</dd>
+    <dt>Charge</dt>
+    <dd>For the seconds you ask for, when the job is accepted.</dd>
+  </ApiFacts>
+
+  <H id="steps" toc={toc} />
+  <ol>
+    <li>Start the job. The answer has an <code>id</code>. <strong>Keep it</strong>: jobs cannot be listed.</li>
+    <li>Ask for the job until <code>status</code> is <code>completed</code> or <code>failed</code>. Once every 15 seconds is enough.</li>
+    <li>Download the file as soon as the job is completed. It is not kept for long: <code>expires_at</code> says until when, as a Unix time.</li>
+  </ol>
+
+  <H id="request" toc={toc} />
+  <p><code>seconds</code> is the length you ask for and pay for: a whole number, 4 or more.</p>
+  <CodeBlock id="video-curl" />
+  <CodeBlock id="video-answer" />
+  <p>Put the <code>id</code> in the next request, and repeat it until <code>status</code> is <code>completed</code>:</p>
+  <CodeBlock id="video-status" />
+  <CodeBlock id="video-download" />
+  <p>The Python program does all of this. It needs a recent version of the <code>openai</code> package.</p>
+  <CodeBlock id="video-python" />
+
+  <H id="charge" toc={toc} />
+  <p>
+    You pay when the job is accepted, not when you download the file. If the first request ends in a timeout, do not send it
+    again blindly: you may pay for two videos. The Python example uses <code>max_retries=0</code>, so the client does not repeat it on
+    its own.
+  </p>
+</DocsLayout>

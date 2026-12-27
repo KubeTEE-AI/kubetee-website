@@ -1,0 +1,68 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import Text from '../../components/docs/Text.astro';
+import { apiErrors } from '../../data/api-facts';
+
+const toc = {
+  read: 'Read an error',
+  list: 'What each error means',
+  again: 'When to send a request again',
+  other: 'Other problems',
+  report: 'Report a problem',
+};
+---
+
+<DocsLayout slug="errors" toc={toc}>
+  <p slot="intro">An error has a status number and a message. The message usually says what to correct.</p>
+
+  <H id="read" toc={toc} />
+  <p>This request asks for a model that does not exist:</p>
+  <CodeBlock id="error-curl" />
+  <CodeBlock id="error-answer" />
+
+  <H id="list" toc={toc} />
+  <table>
+    <thead><tr><th scope="col">Status</th><th scope="col">Meaning</th><th scope="col">What to do</th></tr></thead>
+    <tbody>
+      {
+        apiErrors.map((e) => (
+          <tr>
+            <th scope="row">{e.status}</th>
+            <td>{e.meaning}.</td>
+            <td><Text text={e.person} /></td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+
+  <H id="again" toc={toc} />
+  <ul>
+    <li><strong>400, 401, 402 and 403:</strong> the same request fails again. Correct the cause first.</li>
+    <li><strong>429:</strong> wait a minute, then try once.</li>
+    <li>
+      <strong>5xx or a timeout:</strong> the model may have done the work although you did not get the answer. If you send the request
+      again, you can be charged twice. For a chat question that is a small amount. For an image, a video or a long task, think first.
+    </li>
+  </ul>
+  <p>
+    The Python clients of OpenAI and Anthropic send a failed request again on their own, up to two times. Create the client with
+    <code>max_retries=0</code> to decide yourself.
+  </p>
+
+  <H id="other" toc={toc} />
+  <ul>
+    <li><strong>“Protocol version” error:</strong> your program cannot use TLS 1.3. Use a newer version of it.</li>
+    <li><strong>An empty answer:</strong> the model used all of <code>max_tokens</code> to think. <a href="/docs/chat#answer">Give it more</a>.</li>
+    <li><strong>404 for a video:</strong> the id is wrong, or the file has expired.</li>
+    <li><strong>406 on <code>/mcp</code>:</strong> the <code>Accept</code> header must name <a href="/docs/tools#call">both types</a>.</li>
+  </ul>
+
+  <H id="report" toc={toc} />
+  <p>
+    Open an issue on <a href="https://github.com/KubeTEE-AI/kubetee-website/issues" rel="noopener">GitHub</a>. Say what you sent, the time and
+    the status. Issues are public: leave out your key and private content.
+  </p>
+</DocsLayout>

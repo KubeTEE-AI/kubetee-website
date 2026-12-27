@@ -1,0 +1,117 @@
+---
+// Header of the service pages and the documentation. A wide screen shows every
+// page; a narrow one shows Services and Docs, where six links do not fit.
+import { servicePages } from '../data/site-pages';
+
+interface Props {
+  current: 'overview' | 'models' | 'tools' | 'skills' | 'docs';
+}
+
+const { current } = Astro.props;
+const here = (key: string) => (key === current ? 'page' : undefined);
+---
+
+<header>
+  <div class="container header-inner">
+    <a href="/" class="brand" aria-label="KubeTEE home">
+      <img src="/brand/logos/svg/Logo-7.svg" alt="KubeTEE" width="200" height="43" />
+    </a>
+    <nav aria-label="Primary">
+      <a href="/" class="nav-roomy">Home</a>
+      {
+        servicePages.map((p) => (
+          <a href={p.href} class="nav-wide" aria-current={here(p.key)}>{p.label}</a>
+        ))
+      }
+      <a href="/services" class="nav-narrow" aria-current={here('overview')}>Services</a>
+      <a href="/docs" aria-current={here('docs')}>Docs</a>
+      <a
+        href="https://github.com/KubeTEE-AI"
+        class="nav-github"
+        rel="noopener"
+        target="_blank"
+      >
+        GitHub
+      </a>
+    </nav>
+  </div>
+</header>
+
+<style>
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    background: rgba(14, 17, 22, 0.85);
+    backdrop-filter: blur(12px);
+    -webkit-backdrop-filter: blur(12px);
+    border-bottom: 1px solid var(--border);
+  }
+
+  .header-inner {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    height: 64px;
+  }
+
+  nav {
+    display: flex;
+    align-items: center;
+    gap: 28px;
+    font-size: 15px;
+    color: var(--text-muted);
+  }
+
+  nav a:hover,
+  nav a[aria-current='page'] {
+    color: var(--text);
+  }
+
+  .nav-github {
+    color: var(--accent);
+  }
+
+  .nav-narrow {
+    display: none;
+  }
+
+  @media (max-width: 900px) {
+    .nav-wide {
+      display: none;
+    }
+
+    .nav-narrow {
+      display: inline;
+    }
+  }
+
+  @media (max-width: 640px) {
+    /* The logo already links home, so the Home link goes on a phone. */
+    .brand {
+      flex-shrink: 0;
+    }
+
+    .brand img {
+      width: 124px;
+      height: auto;
+    }
+
+    .nav-roomy {
+      display: none;
+    }
+
+    nav {
+      gap: 14px;
+      font-size: 14px;
+    }
+  }
+
+  /* The footer has the GitHub link too. */
+  @media (max-width: 350px) {
+    .nav-github {
+      display: none;
+    }
+  }
+</style>

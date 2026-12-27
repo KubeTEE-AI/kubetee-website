@@ -1,0 +1,13 @@
+---
+// A section heading with an address of its own. `toc` is the page's list of
+// sections, id to title, which the layout shows under "On this page".
+interface Props {
+  id: string;
+  toc: Record<string, string>;
+}
+
+const { id, toc } = Astro.props;
+if (!toc[id]) throw new Error(`"${id}" is not in the page's list of sections`);
+---
+
+<h2 id={id}>{toc[id]}<a class="anchor" href={`#${id}`} aria-label={`Link to the section ${toc[id]}`}></a></h2>

@@ -71,6 +71,7 @@ const coming = [
         <a href="/agent-tools" class="nav-wide">Agent Tools</a>
         <a href="/skills-hub" class="nav-wide">Skills Hub</a>
         <a href="/services" class="nav-narrow">Services</a>
+        <a href="/docs">Docs</a>
         <a href="#coming" class="nav-roomy">Coming</a>
         <a
           href="https://github.com/KubeTEE-AI"
@@ -273,6 +274,7 @@ const coming = [
         <a href="/models">Models</a>
         <a href="/agent-tools">Agent Tools</a>
         <a href="/skills-hub">Skills Hub</a>
+        <a href="/docs">Docs</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/KUeXm9XQG4" rel="noopener">Discord</a>
@@ -286,6 +288,8 @@ const coming = [
 </Layout>
 
 <script>
+  import { copyText } from '../scripts/copy';
+
   // A dated offer leaves the page by itself once its last day is over.
   for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
     const until = Date.parse(offer.dataset.until ?? '');
@@ -295,22 +299,7 @@ const coming = [
   for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
     const state = box.querySelector('.install-box-state');
     box.addEventListener('click', async () => {
-      const text = box.dataset.copy ?? '';
-      let ok = true;
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Older browsers and non-secure pages: copy through a hidden field.
-        const field = document.createElement('textarea');
-        field.value = text;
-        field.setAttribute('readonly', '');
-        field.style.position = 'fixed';
-        field.style.opacity = '0';
-        document.body.appendChild(field);
-        field.select();
-        ok = document.execCommand('copy');
-        field.remove();
-      }
+      const ok = await copyText(box.dataset.copy ?? '');
       if (state) {
         state.textContent = ok ? 'Copied' : 'Copy failed';
         setTimeout(() => (state.textContent = 'Copy'), 2000);
@@ -975,6 +964,13 @@ const coming = [
 
     .price-cut .price-none {
       font-size: 12.5px;
+    }
+  }
+
+  /* The footer has the GitHub link too. */
+  @media (max-width: 350px) {
+    .nav-github {
+      display: none;
     }
   }
 </style>

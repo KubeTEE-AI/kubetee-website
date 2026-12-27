@@ -1,0 +1,111 @@
+---
+// Say here only what is live in production. Three features are to come. When
+// one is live, add its key to `toc` and its section at the place marked below,
+// its examples to docs-examples.ts, and remove its words from the list of what
+// is not live in tests/test_docs_pages.py:
+//   1. the short evidence header        -> section "ask", a fourth way to ask
+//   2. evidence from a model provider   -> section "limits", and a new section after "proof"
+//   3. encryption by the client         -> a page of its own in docs.ts, linked from "limits"
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import Text from '../../components/docs/Text.astro';
+import { proofCoverage } from '../../data/api-facts';
+
+const toc = {
+  ask: 'Ask for evidence',
+  proof: 'Ask for a signed answer',
+  check: 'Check the evidence yourself',
+  limits: 'What it does not prove',
+};
+---
+
+<DocsLayout slug="evidence" toc={toc}>
+  <Fragment slot="intro">
+    <p>
+      The gateway is the program that receives your requests. It runs in a TEE of an AMD processor (SEV-SNP), and the processor
+      signs a statement about what runs inside. You can ask for that statement and check it, so you do not have to take our word.
+    </p>
+  </Fragment>
+
+  <H id="ask" toc={toc} />
+  <p>
+    You send a random number of your own, called a nonce: 64 hex characters. It comes back inside the signed evidence, so you
+    know the evidence was made for you now. There are two ways to ask.
+  </p>
+  <h3>On its own</h3>
+  <p><code>GET /v1/attestation</code> returns the evidence as JSON. It needs no key and costs nothing.</p>
+  <CodeBlock id="evidence-curl" />
+  <h3>With an answer</h3>
+  <p>
+    Add the header <code>X-KubeTEE-Nonce</code> with your 64 hex characters to a model request. The same evidence comes back in the
+    headers of the answer.
+  </p>
+  <ul>
+    <li>A key can ask for this once a minute. Above that the answer is 429, and the model does not run.</li>
+    <li>A nonce in another form gives 400.</li>
+    <li>These headers are long, about 26 KB. Some programs need a higher limit for headers.</li>
+  </ul>
+  {/* The short evidence header goes here, once it is live in production. */}
+
+  <H id="proof" toc={toc} />
+  <p>
+    Add the header <code>X-KubeTEE-Proof: 1</code> to a request. The gateway then signs the request, and for some answers the answer
+    too. The proof comes back in headers that start with <code>X-KubeTEE-Proof-</code>. You can ask for it on every request.
+  </p>
+  <CodeBlock id="proof-curl" />
+  <CodeBlock id="proof-answer" />
+  <p>Read <code>X-KubeTEE-Proof-Mode</code> on each answer. It says what was signed:</p>
+  <table>
+    <thead><tr><th scope="col">Kind of answer</th><th scope="col">Mode</th><th scope="col">The proof covers</th></tr></thead>
+    <tbody>
+      {
+        proofCoverage.map((p) => (
+          <tr><th scope="row"><Text text={p.what} /></th><td data-label="Mode"><code class="whole">{p.mode}</code></td><td data-label="It covers">{p.covers}</td></tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    On other addresses, such as <code>/v1/responses</code> and embeddings, the request works as usual and the answer has <code>X-KubeTEE-Proof-Error</code>
+    instead of a proof.
+  </p>
+  {/* Evidence from a model provider goes here, once it is live in production. */}
+
+  <H id="check" toc={toc} />
+  <p>
+    Our <a href="https://github.com/KubeTEE-AI/kubetee-attestation-verifier" rel="noopener">verifier</a> is a program with public
+    source code that runs on your computer. The easy way is to ask your agent: the onboarding installs it, and the skill
+    <code>kubetee-attestation-verification</code> uses it. To do it by hand:
+  </p>
+  <CodeBlock id="verify-build" />
+  <CodeBlock id="verify-fetch" />
+  <CodeBlock id="verify-run" />
+  <CodeBlock id="verify-answer" />
+  <p>It checks that:</p>
+  <ul>
+    <li>the signature comes from a real AMD processor;</li>
+    <li>the evidence was made for your random number;</li>
+    <li>what runs in the TEE matches the <a href="/.well-known/tee-measurements.json">measurements we published</a>, and their signature is ours;</li>
+    <li>the connection that fetched this evidence ended inside that TEE: its key is part of the evidence.</li>
+  </ul>
+  <p>
+    You must see both <code>VERDICT PASS</code> and <code>PASS reference-measurement signed release entry</code>. If one is missing, or a
+    line starts with <code>FAIL</code>, do not send private content, and <a href="/docs/errors#report">report it</a>.
+  </p>
+
+  <H id="limits" toc={toc} />
+  <ul>
+    <li>The evidence is about the gateway. It does not prove which model answered.</li>
+    <li>
+      The gateway runs in several copies, each with its own key. A later connection can reach another copy than the one you checked.
+    </li>
+    <li>We publish the measurements. A pass shows that the gateway runs that release, not that the release has no faults.</li>
+    <li>It also does not prove that the model behind the gateway runs in a TEE.</li>
+    <li>
+      The verifier checks the JSON of <code>GET /v1/attestation</code>. For now it does not check the proof, or evidence that came in
+      headers.
+    </li>
+    <li>A <a href="/docs/tools#who">tool call</a> leaves the TEE, whatever the evidence says.</li>
+  </ul>
+</DocsLayout>

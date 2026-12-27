@@ -1,0 +1,95 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { imageModels, kindOf } from '../../data/agent-reference';
+import { gateway } from '../../data/docs';
+import { checked, inTee, prices, usd } from '../../data/prices';
+import { models } from '../../data/services';
+
+const toc = {
+  'auto-routing': 'Auto routing: one name that chooses',
+  models: 'Every model and its price',
+  tee: 'In a TEE or not',
+  live: 'The live lists',
+};
+const auto = models.find((m) => m.kind === 'Auto routing')!;
+const headings: Record<string, string> = {
+  'auto routing': 'Chosen for you',
+  chat: 'Chat',
+  decisions: 'Decisions',
+  embeddings: 'Embeddings',
+  image: 'Images',
+  video: 'Video',
+};
+const rows = [
+  ...prices.map((p) => ({ ...p, figure: p.oursText ?? p.ours.map(usd).join(' / '), per: p.oursText ? '' : p.unit })),
+  ...imageModels
+    .filter((i) => !prices.some((p) => p.id === i.id))
+    .map((i) => ({ ...i, figure: 'Per image', per: 'see the live price list' })),
+];
+// A kind without a heading here still gets its own table, under its own name.
+const kinds = [...new Set([...Object.keys(headings), ...rows.map((r) => kindOf(r.id))])].filter((k) =>
+  rows.some((r) => kindOf(r.id) === k),
+);
+---
+
+<DocsLayout slug="models" toc={toc}>
+  <p slot="intro">
+    Put one of these names in the field <code>model</code> of a request. What each model is good at, with test results, is on
+    <a href="/models">Models</a>.
+  </p>
+
+  <H id="auto-routing" toc={toc} />
+  <p>{auto.about} The name is <code>{auto.id}</code>.</p>
+  <p>{auto.versus}</p>
+  <p>This request shows the tier and the cost, and saves the answer in <code>answer.json</code>:</p>
+  <CodeBlock id="auto-tier" />
+  <CodeBlock id="auto-tier-answer" />
+  <p>In the answer, the field <code>model</code> stays <code>{auto.id}</code>.</p>
+
+  <H id="models" toc={toc} />
+  <p>
+    Prices are in US dollars, read on {checked}. The <a href={`${gateway}/gamma/pricing.json`}>live price list</a> decides.
+    Next to each maker's own price: <a href="/models#prices">price comparison</a>.
+  </p>
+  {
+    kinds.map((k) => (
+      <>
+        <h3>{headings[k] ?? k}</h3>
+        <table class="even">
+          <thead><tr><th scope="col">Model</th><th scope="col">Good for</th><th scope="col">Price</th></tr></thead>
+          <tbody>
+            {rows.filter((r) => kindOf(r.id) === k).map((r) => (
+              <tr>
+                <th scope="row">
+                  <code>{r.id}</code>{' '}
+                  {inTee(r.id) ? <span class="tag">TEE</span> : <span class="tag off">Not in a TEE</span>}
+                </th>
+                <td>{r.use}{r.status && <>. <strong>{r.status}</strong></>}</td>
+                <td class="price">{r.figure} {r.per && <small>{r.per}</small>}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </>
+    ))
+  }
+
+  <H id="tee" toc={toc} />
+  <p>
+    A model whose name ends in <code>-tee</code> runs in a TEE. The evidence you can check yourself covers the gateway, not the model:
+    see <a href="/docs/evidence#limits">what it does not prove</a>. A model with any other name is run by an outside provider, not in a TEE: send it
+    only what you could publish.
+  </p>
+
+  <H id="live" toc={toc} />
+  <p>The models change. These lists always show what is there now:</p>
+  <ul>
+    <li><code>GET /v1/models</code>: the names your key can use.</li>
+    <li><a href={`${gateway}/gamma/pricing.json`}><code>GET /gamma/pricing.json</code></a>: the prices of models and tools. It needs no key.</li>
+    <li><a href={`${gateway}/public/model_hub`}><code>GET /public/model_hub</code></a>: what each model supports, for example images as input or tool calls. For <code>{auto.id}</code> it shows neither, although it accepts both. It needs no key.</li>
+  </ul>
+  <CodeBlock id="models-curl" />
+  <CodeBlock id="models-python" />
+</DocsLayout>

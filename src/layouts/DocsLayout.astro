@@ -1,0 +1,570 @@
+---
+// Frame of the documentation pages: site header, menu of all pages, the text,
+// links to the page before and after, footer. A page gives its slug; its title
+// and its place in the menu come from src/data/docs.ts.
+import Layout from './Layout.astro';
+import SiteHeader from '../components/SiteHeader.astro';
+import SiteFooter from '../components/SiteFooter.astro';
+import { docsPages, groups, urlOf } from '../data/docs';
+
+interface Props {
+  slug: string;
+  /** Sections of the page, id to title, for "On this page". */
+  toc?: Record<string, string>;
+}
+
+const { slug, toc = {} } = Astro.props;
+const index = docsPages.findIndex((p) => p.slug === slug);
+const page = docsPages[index];
+const before = docsPages[index - 1];
+const after = docsPages[index + 1];
+const sections = Object.entries(toc);
+const title = slug ? `${page.title} — KubeTEE documentation` : 'KubeTEE documentation: APIs and services';
+---
+
+<Layout title={title} description={page.summary} path={urlOf(slug)}>
+  <SiteHeader current="docs" />
+
+  <div class="container docs">
+    <aside>
+      <nav aria-label="Documentation" data-docs-menu>
+        {
+          groups.map((g) => (
+            <>
+              <p class="group">{g}</p>
+              <ul>
+                {docsPages.filter((p) => p.group === g).map((p) => (
+                  <li><a href={urlOf(p.slug)} aria-current={p.slug === slug ? 'page' : undefined}>{p.label}</a></li>
+                ))}
+              </ul>
+            </>
+          ))
+        }
+      </nav>
+    </aside>
+
+    <main>
+      <details class="phone-menu">
+        <summary><span class="where">Documentation menu</span></summary>
+        <nav aria-label="Documentation" data-docs-menu>
+          {
+            groups.map((g) => (
+              <>
+                <p class="group">{g}</p>
+                <ul>
+                  {docsPages.filter((p) => p.group === g).map((p) => (
+                    <li><a href={urlOf(p.slug)} aria-current={p.slug === slug ? 'page' : undefined}>{p.label}</a></li>
+                  ))}
+                </ul>
+              </>
+            ))
+          }
+        </nav>
+      </details>
+
+      <p class="group">{page.group}</p>
+      <h1>{page.title}</h1>
+      <div class="intro"><slot name="intro" /></div>
+
+      {
+        sections.length > 1 && (
+          <nav class="toc" aria-label="On this page">
+            <p>On this page</p>
+            <ul>
+              {sections.map(([id, text]) => <li><a href={`#${id}`}>{text}</a></li>)}
+            </ul>
+          </nav>
+        )
+      }
+
+      <article><slot /></article>
+
+      <nav class="turn" aria-label="Previous and next page">
+        {before && <a href={urlOf(before.slug)}><span>Previous</span>{before.label}</a>}
+        {after && <a class="next" href={urlOf(after.slug)}><span>Next</span>{after.label}</a>}
+      </nav>
+    </main>
+  </div>
+
+  <SiteFooter />
+</Layout>
+
+<script>
+  import { copyText } from '../scripts/copy';
+
+  for (const button of document.querySelectorAll<HTMLButtonElement>('button[data-copy]')) {
+    button.addEventListener('click', async () => {
+      // A button carries its own text, or copies the code block it belongs to.
+      const ok = await copyText(button.dataset.copy || button.closest('figure')?.querySelector('pre')?.textContent || '');
+      button.textContent = ok ? 'Copied' : 'Failed';
+      setTimeout(() => (button.textContent = 'Copy'), 2000);
+    });
+  }
+</script>
+
+<style is:global>
+  /* The header stays on top: keep a linked section below it. */
+  html {
+    scroll-padding-top: 84px;
+  }
+
+  .docs {
+    display: grid;
+    grid-template-columns: 210px minmax(0, 1fr);
+    gap: 56px;
+    padding-top: 40px;
+    padding-bottom: 40px;
+  }
+
+  .docs main {
+    max-width: 760px;
+  }
+
+  /* Menu */
+  .docs aside nav {
+    position: sticky;
+    top: 88px;
+    max-height: calc(100vh - 104px);
+    overflow-y: auto;
+  }
+
+  .docs .group {
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--accent);
+  }
+
+  .docs [data-docs-menu] .group {
+    margin: 22px 0 6px;
+    color: var(--text-muted);
+  }
+
+  .docs [data-docs-menu] .group:first-child {
+    margin-top: 0;
+  }
+
+  .docs [data-docs-menu] ul {
+    list-style: none;
+  }
+
+  .docs [data-docs-menu] a {
+    display: block;
+    padding: 5px 12px;
+    border-left: 2px solid var(--border);
+    font-size: 14.5px;
+    color: var(--text-muted);
+  }
+
+  .docs [data-docs-menu] a:hover {
+    color: var(--text);
+    border-color: var(--text-faint);
+  }
+
+  .docs [data-docs-menu] a[aria-current='page'] {
+    color: var(--accent);
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+
+  .docs .phone-menu {
+    display: none;
+  }
+
+  /* Text */
+  .docs h1 {
+    margin: 6px 0 14px;
+    font-size: clamp(28px, 5vw, 38px);
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+  }
+
+  .docs .intro {
+    display: grid;
+    gap: 12px;
+    font-size: 17.5px;
+    color: var(--text-muted);
+  }
+
+  .docs article h2 {
+    margin: 48px 0 12px;
+    font-size: 24px;
+  }
+
+  .docs article h3 {
+    margin: 30px 0 8px;
+    font-size: 18px;
+  }
+
+  .docs article > p,
+  .docs article > ul,
+  .docs article > ol {
+    margin: 12px 0;
+    color: var(--text-muted);
+  }
+
+  .docs article li + li {
+    margin-top: 6px;
+  }
+
+  .docs article > ul,
+  .docs article > ol {
+    padding-left: 22px;
+  }
+
+  .docs strong {
+    color: var(--text);
+  }
+
+  .docs article a:not(.card, .anchor),
+  .docs .intro a {
+    color: var(--accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .docs code {
+    font-family: var(--font-mono);
+    font-size: 0.9em;
+    color: var(--text);
+    overflow-wrap: anywhere;
+  }
+
+  .docs pre code {
+    overflow-wrap: normal;
+  }
+
+  .docs .anchor {
+    margin-left: 10px;
+    color: var(--text-faint);
+    font-weight: 400;
+    opacity: 0;
+  }
+
+  .docs .anchor::before {
+    content: '#';
+  }
+
+  .docs h2:hover .anchor,
+  .docs .anchor:focus-visible {
+    opacity: 1;
+  }
+
+  /* A device without a pointer cannot hover: always show the mark. */
+  @media (hover: none) {
+    .docs .anchor {
+      opacity: 1;
+    }
+  }
+
+  .docs .toc {
+    margin-top: 28px;
+    padding: 14px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    font-size: 14.5px;
+  }
+
+  .docs .toc p {
+    font-weight: 600;
+  }
+
+  .docs .toc ul {
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 20px;
+    margin-top: 4px;
+  }
+
+  .docs .toc a {
+    display: inline-block;
+    padding: 4px 0;
+    color: var(--accent);
+  }
+
+  .docs .toc a:hover {
+    text-decoration: underline;
+  }
+
+  .docs .note {
+    margin: 20px 0;
+    padding: 14px 18px;
+    border: 1px solid var(--accent-border);
+    border-radius: 10px;
+    background: var(--accent-subtle);
+    color: var(--text-muted);
+    font-size: 15px;
+  }
+
+  .docs .note.warn {
+    border-color: rgba(224, 168, 88, 0.4);
+    background: rgba(224, 168, 88, 0.08);
+  }
+
+  .docs .tag {
+    display: inline-block;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .docs .tag.off {
+    border-color: rgba(217, 164, 65, 0.45);
+    color: #e0b354;
+  }
+
+  /* Facts and tables */
+  .docs .facts {
+    display: grid;
+    grid-template-columns: max-content minmax(0, 1fr);
+    gap: 10px 24px;
+    margin-top: 28px;
+    padding: 18px 20px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-elevated);
+    font-size: 15px;
+  }
+
+  .docs .facts dt {
+    font-weight: 600;
+  }
+
+  .docs .facts dd {
+    color: var(--text-muted);
+  }
+
+  .docs .facts ul {
+    list-style: none;
+  }
+
+  .docs .facts .needs {
+    margin-left: 8px;
+    font-size: 14px;
+  }
+
+  .docs table {
+    width: 100%;
+    margin: 20px 0;
+    border-collapse: collapse;
+    font-size: 15px;
+  }
+
+  .docs th,
+  .docs td {
+    padding: 11px 14px 11px 0;
+    border-bottom: 1px solid var(--border);
+    text-align: left;
+    vertical-align: top;
+    color: var(--text-muted);
+  }
+
+  .docs thead th {
+    font-size: 13px;
+    font-weight: 600;
+  }
+
+  .docs tbody th {
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  /* Do not cut an address in two where there is room for it. */
+  @media (min-width: 641px) {
+    .docs .routes tbody th code,
+    .docs .whole {
+      white-space: nowrap;
+    }
+
+    /* Tables that follow each other keep the same columns. */
+    .docs .even {
+      table-layout: fixed;
+    }
+
+    .docs .even th:first-child {
+      width: 45%;
+    }
+
+    .docs .even th:last-child {
+      width: 26%;
+    }
+  }
+
+  .docs td .tag,
+  .docs th .tag {
+    margin-top: 4px;
+  }
+
+  .docs .price {
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .docs .price small {
+    display: block;
+    color: var(--text-muted);
+    font-size: 13px;
+  }
+
+  /* Cards */
+  .docs .cards {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 14px;
+    margin: 18px 0 8px;
+  }
+
+  .docs .card {
+    display: block;
+    padding: 16px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg-card);
+    font-size: 14.5px;
+    color: var(--text-muted);
+  }
+
+  .docs .card strong {
+    display: block;
+    margin-bottom: 4px;
+    font-size: 16px;
+  }
+
+  .docs .card:hover,
+  .docs .card:focus-visible {
+    border-color: var(--accent);
+  }
+
+  /* Previous and next */
+  .docs .turn {
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    margin-top: 56px;
+  }
+
+  .docs .turn a {
+    padding: 12px 18px;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    font-weight: 600;
+  }
+
+  .docs .turn a:hover {
+    border-color: var(--accent);
+  }
+
+  .docs .turn span {
+    display: block;
+    font-size: 13px;
+    font-weight: 400;
+    color: var(--text-muted);
+  }
+
+  .docs .turn .next {
+    margin-left: auto;
+    text-align: right;
+  }
+
+  @media (max-width: 860px) {
+    .docs {
+      display: block;
+      padding-top: 20px;
+    }
+
+    .docs aside {
+      display: none;
+    }
+
+    .docs main {
+      max-width: none;
+    }
+
+    .docs .phone-menu {
+      display: block;
+      margin-bottom: 28px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--bg-elevated);
+    }
+
+    .docs .phone-menu summary {
+      padding: 12px 16px;
+      font-size: 15px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .docs .phone-menu nav {
+      padding: 4px 16px 16px;
+    }
+
+    .docs .phone-menu a {
+      padding: 8px 12px;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .docs .facts {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 2px;
+    }
+
+    .docs .facts dd {
+      margin-bottom: 12px;
+    }
+
+    .docs .facts .needs {
+      display: block;
+      margin-left: 0;
+    }
+
+    /* A row becomes a block: nothing to scroll sideways. */
+    .docs table,
+    .docs tbody,
+    .docs tr,
+    .docs th,
+    .docs td {
+      display: block;
+    }
+
+    .docs thead {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+
+    .docs tbody tr {
+      padding: 14px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .docs th,
+    .docs td {
+      padding: 2px 0;
+      border: 0;
+    }
+
+    /* Without the row of headings, a cell says itself which column it is. */
+    .docs td[data-label]::before {
+      content: attr(data-label) ': ';
+      font-size: 14px;
+      color: var(--text-muted);
+    }
+
+    .docs .price small {
+      display: inline;
+      margin-left: 6px;
+    }
+  }
+</style>

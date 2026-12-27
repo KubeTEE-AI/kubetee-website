@@ -1,0 +1,74 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { apiRoutes, docsPages } from '../../data/docs';
+
+const toc = {
+  credit: 'How credit works',
+  cost: 'What a request costs',
+  safe: 'Keep a key safe',
+  manage: 'Balance and keys: signed by your wallet',
+};
+const mine = docsPages.find((p) => p.slug === 'keys')!.routes;
+const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
+---
+
+<DocsLayout slug="keys" toc={toc}>
+  <p slot="intro">You pay from a prepaid balance. A key lets one program or agent spend from it.</p>
+
+  <H id="credit" toc={toc} />
+  <ul>
+    <li>Credit is called gamma. <strong>1 gamma is 1 US dollar</strong> of credit.</li>
+    <li>Credit belongs to a hotkey, which is a part of your Bittensor wallet. There is no account, email or card.</li>
+    <li>All keys of one hotkey spend from the same balance.</li>
+    <li>You buy credit with TAO, the coin of the Bittensor network, from your own wallet. <strong>A purchase cannot be undone.</strong></li>
+    <li>The onboarding agent does the first purchase with you. To add more, ask it again: it shows the exact purchase and waits for your yes.</li>
+    <li>Back up the recovery phrase of the wallet offline, for example on paper. It is the only way back if the computer is lost.</li>
+  </ul>
+
+  <H id="cost" toc={toc} />
+  <p>
+    An answer without streaming carries its cost in US dollars in the header <code>x-litellm-response-cost</code>.
+    This request shows only that header, and saves the answer in <code>answer.json</code>:
+  </p>
+  <CodeBlock id="cost-curl" />
+  <CodeBlock id="cost-answer" />
+  <p>
+    <code>1.9412e-05</code> is a small number in scientific notation: 0.000019412 dollars. Read the
+    <a href="/docs/models#models">price of every model</a>.
+  </p>
+  <p>
+    A stream has no cost header. Add <code>{'"stream_options": {"include_usage": true}'}</code> to a chat request: the last part of the
+    stream then has <code>usage</code>, with the number of tokens and the <code>cost</code>.
+  </p>
+
+  <H id="safe" toc={toc} />
+  <ul>
+    <li>A key starts with <code>sk-</code>. Whoever has it can spend your credit.</li>
+    <li>Keep it out of prompts, logs, screenshots and shared files.</li>
+    <li>Use one key for each program or agent.</li>
+    <li>A key can have its own cap in dollars (<code>max_budget</code>) and an end date (<code>duration</code>). Ask for them when the key is created.</li>
+    <li>Has a key leaked? Block it at once, then create a new one.</li>
+  </ul>
+
+  <H id="manage" toc={toc} />
+  <p>
+    An <code>sk-</code> key can only use the services. It cannot read the balance or change keys: those requests must be signed
+    by your hotkey. With an <code>sk-</code> key the answer is 401 with <code>signature_required</code>.
+  </p>
+  <table class="routes">
+    <thead><tr><th scope="col">Address</th><th scope="col">What it does</th></tr></thead>
+    <tbody>
+      {
+        routes.map((r) => (
+          <tr><th scope="row"><code>{r.method} {r.path}</code></th><td>{r.summary}</td></tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    You do not have to sign anything by hand. Ask your agent, for example “show my KubeTEE balance” or “block the key of my
+    website”. The commands it uses are in Step 5 of the <a href="/SKILL.md">onboarding skill</a>.
+  </p>
+</DocsLayout>

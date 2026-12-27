@@ -1,0 +1,40 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { imageModels } from '../../data/agent-reference';
+
+const toc = { make: 'Make an image', answer: 'Read the answer', edit: 'Change an image' };
+---
+
+<DocsLayout slug="images" toc={toc}>
+  <p slot="intro">Describe an image and get it as a file, or send an image and say what to change.</p>
+  <ApiFacts slug="images">
+    <dt>Models</dt>
+    <dd><ul>{imageModels.map((m) => <li><code>{m.id}</code>: {m.use.toLowerCase()}</li>)}</ul></dd>
+    <dt>Charge</dt>
+    <dd>Per image. The price is in the <a href="https://llm.kubetee.ai/gamma/pricing.json">live price list</a>.</dd>
+  </ApiFacts>
+
+  <H id="make" toc={toc} />
+  <p>Both examples save the image as <code>cube.jpg</code>.</p>
+  <CodeBlock id="images-curl" />
+  <CodeBlock id="images-python" />
+  <p class="note">
+    The clients for Python repeat a failed request on their own, and you could pay for two images.
+    <code>max_retries=0</code> turns that off.
+  </p>
+
+  <H id="answer" toc={toc} />
+  <CodeBlock id="images-answer" />
+  <p>
+    The image itself is in <code>b64_json</code>, written as text (base64). It can be a JPEG or a PNG. Most programs open it whatever
+    the name of the file says.
+  </p>
+
+  <H id="edit" toc={toc} />
+  <p>Send the image as a file, in PNG, JPEG or WebP. These examples turn the red cube blue.</p>
+  <CodeBlock id="images-edit-curl" />
+  <CodeBlock id="images-edit-python" />
+</DocsLayout>

@@ -1,0 +1,117 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { gateway, onboarding } from '../../data/docs';
+
+const toc = {
+  key: '1. Get a key',
+  store: '2. Give the key to your terminal',
+  connect: '3. Set the base URL',
+  request: '4. Send your first request',
+  next: 'Where to go next',
+};
+---
+
+<DocsLayout slug="quickstart" toc={toc}>
+  <p slot="intro">You need a key, one address and a few lines of code.</p>
+
+  <H id="key" toc={toc} />
+  <p>
+    There is no sign-up form. An AI agent on your computer does the setup with you: a wallet, credit, a key, and the
+    agent itself. It asks for your yes before it spends anything. Give your agent this sentence:
+  </p>
+  <figure class="say">
+    <p>{onboarding}</p>
+    <button type="button" data-copy={onboarding} aria-label="Copy the sentence for your agent">Copy</button>
+  </figure>
+  <p>
+    No agent yet? Install <a href="https://hermesagent.com/#downloads" rel="noopener">Hermes Agent</a> first, then give it the
+    sentence.
+  </p>
+  <p>
+    Do you want to call KubeTEE from your own program? Ask the agent to create one more key for it, and to tell you
+    which file holds the key. With a key for each program you can stop one without stopping the others.
+  </p>
+
+  <H id="store" toc={toc} />
+  <p>
+    The examples in this documentation read the key from <code>KUBETEE_API_KEY</code>. Your agent never shows a key: it saves it in a
+    file. Put the name of that file in the first line. The key itself does not appear on the screen.
+  </p>
+  <CodeBlock id="key-env" />
+  <p>This holds for the terminal window you are in. Do it again in a new one.</p>
+
+  <H id="connect" toc={toc} />
+  <p>Every request carries the key in the header <code>Authorization: Bearer</code>. OpenAI and Anthropic clients send the key for you.</p>
+  <table>
+    <thead><tr><th scope="col">You use</th><th scope="col">Base URL</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">An OpenAI client</th><td><code>{gateway}/v1</code></td></tr>
+      <tr><th scope="row">An Anthropic client</th><td><code>{gateway}</code></td></tr>
+      <tr><th scope="row">An agent that connects to MCP servers</th><td><code>{gateway}/mcp</code></td></tr>
+    </tbody>
+  </table>
+  <p>
+    The gateway accepts TLS 1.3 only. If your program reports a “protocol version” error, it is too old: the Python that
+    comes with macOS is one example. Use a newer version of the program.
+  </p>
+
+  <H id="request" toc={toc} />
+  <p>
+    The model <code>kubetee/auto-tee</code> chooses a model for you, so you do not have to pick one now.
+  </p>
+  <CodeBlock id="first-curl" />
+  <p>In Python, install the OpenAI client once:</p>
+  <CodeBlock id="install-python" />
+  <CodeBlock id="first-python" />
+  <p>The program prints the answer. The words can differ each time.</p>
+  <CodeBlock id="first-answer" />
+
+  <H id="next" toc={toc} />
+  <ul>
+    <li><a href="/docs/chat">Chat completions</a>: streaming, images, JSON answers and tools.</li>
+    <li><a href="/docs/models">Models and auto routing</a>: every model name and its price.</li>
+    <li><a href="/docs/keys">Keys and credit</a>: what a request costs, and how to cap or stop a key.</li>
+    <li><a href="/docs/evidence">Evidence</a>: check for yourself that the gateway runs in a TEE.</li>
+  </ul>
+</DocsLayout>
+
+<style>
+  .say {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    margin: 20px 0;
+    padding: 14px 14px 14px 18px;
+    border: 1px solid var(--accent-border);
+    border-radius: 10px;
+    background: var(--accent-subtle);
+    font-family: var(--font-mono);
+    font-size: 14.5px;
+  }
+
+  .say p {
+    overflow-wrap: anywhere;
+  }
+
+  .say button {
+    flex-shrink: 0;
+    min-width: 76px;
+    min-height: 40px;
+    border: 0;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--bg);
+    font: 600 14px var(--font-sans, inherit);
+    cursor: pointer;
+  }
+
+  @media (max-width: 480px) {
+    .say {
+      flex-direction: column;
+      align-items: stretch;
+    }
+  }
+</style>
