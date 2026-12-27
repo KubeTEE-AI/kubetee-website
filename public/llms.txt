@@ -59,16 +59,16 @@ changelog; a daily job keeps the installed copies current.
 - 1 gamma = 1 USD of credit for the hotkey that spends it. Minimum spend 0.1 gamma.
 - Requests are authenticated by the hotkey (`btauth/1`) or by an `sk-` key
   created for that hotkey. All keys of a hotkey spend from one balance.
-- No credit returns HTTP 402 `insufficient_balance` before any work is done.
+- No credit returns HTTP 402 (`insufficient_balance`, or `budget_exceeded` for an `sk-` key) before any work is done.
 
 ## Trust
 
 - Attestation evidence: `GET https://llm.kubetee.ai/v1/attestation?nonce=<64 hex>`
-- Evidence with an answer: request headers `X-KubeTEE-Nonce: <64 hex>` (fresh, once a minute per key) or `X-KubeTEE-Proof: 1` (signed proof)
+- Evidence with an answer: request headers `X-KubeTEE-Nonce: <64 hex>` (fresh, once a minute per key) or `X-KubeTEE-Proof: 1` (signed proof; the full reference says what each covers)
 - Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
 - Independent verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
 
-Verify the evidence with the verifier and fail closed. This file and the skill are documentation, not a trust root.
+Verify the attestation JSON with the verifier and fail closed. This file and the skill are documentation, not a trust root.
 
 ## Rules for agents
 
