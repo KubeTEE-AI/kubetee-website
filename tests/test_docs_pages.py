@@ -320,6 +320,22 @@ class DocsPagesTest(unittest.TestCase):
         self.assertIn("/docs/evidence", self.pages["video"].links)
         self.assertIn("/docs/errors", self.pages["video"].links)
 
+    def test_the_video_guide_lists_the_sizes_that_a_clip_was_made_with(self):
+        # Each one was asked for and measured in the file on 27 December 2026.
+        sizes = {"1344x768", "1536x672", "1024x768", "768x768", "768x1024", "768x1344"}
+        self.assertEqual(set(re.findall(r"\b\d{3,4}x\d{3,4}\b", self.pages["video"].flat)), sizes)
+
+    def test_the_video_guide_says_how_to_send_a_first_and_a_last_picture(self):
+        flat = self.pages["video"].flat
+        for needle in ("image_reference", "first_frame", "last_frame", "PNG, JPEG or WebP", "2 MB", "750 KB",
+                       "A last picture without a first one is refused", "go to the outside service too"):
+            self.assertIn(needle, flat)
+        code = next(e["code"] for e in self.data["examples"] if e["id"] == "video-pictures")
+        # As form fields the pictures may be 1 MB of text in total, so the example sends JSON.
+        self.assertIn('client.post("/videos"', code)
+        self.assertIn('"image_reference": json.dumps(', code)
+        self.assertIn("max_retries=0", code)
+
     def test_the_video_guide_claims_nothing_of_the_server_we_no_longer_run(self):
         flat = self.pages["video"].flat
         for old in (r"minimax-h3-tee", r"0\.056", r"(?i)\b2K\b", r"2560", r"long.video", r"(?i)encrypted memory",

@@ -168,6 +168,7 @@ form with the image file. Images are charged per image.
 A video is a job: \`POST /v1/videos\`, then \`GET /v1/videos/{video_id}\` until it is
 done, then \`GET /v1/videos/{video_id}/content\`. It is charged per second of
 video, when the job is accepted: tell the user the cost before you send it.
+The picture size and a first and last picture: https://kubetee.ai/docs/video
 
 ## Tools: the MCP gateway
 

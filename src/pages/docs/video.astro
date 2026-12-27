@@ -1,7 +1,7 @@
 ---
-// The video guide. It promises only what works with the live model today.
-// `size` and a first or last image are not here: no test clip has used them
-// yet. Add a field when one has shown that it works.
+// The video guide. It promises only what works with the live model today: a
+// test clip was made with every size and with both kinds of picture on
+// 27 December 2026. `seed` is not here: no test clip has used it yet.
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import ApiFacts from '../../components/docs/ApiFacts.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
@@ -14,6 +14,8 @@ const toc = {
   steps: 'How it works',
   fields: 'What you send',
   describe: 'Describe your clip',
+  size: 'Choose a size',
+  pictures: 'Start or end with a picture',
   request: 'Start, follow and download',
   charge: 'What it costs',
   problems: 'When something goes wrong',
@@ -23,6 +25,14 @@ const mine = models.filter((m) => m.kind === 'Video');
 const outside = mine.filter((m) => !inTee(m.id));
 const perSecond = prices.find((p) => p.id === mine[0].id)!.ours[0];
 const lengths = [4, 6, 10];
+const sizes = [
+  ['1344x768', 'Landscape'],
+  ['1536x672', 'Extra wide'],
+  ['1024x768', 'Landscape, less wide'],
+  ['768x768', 'Square'],
+  ['768x1024', 'Portrait'],
+  ['768x1344', 'Tall portrait, for a phone'],
+];
 ---
 
 <DocsLayout slug="video" toc={toc}>
@@ -53,9 +63,11 @@ const lengths = [4, 6, 10];
       <tr><td><code>model</code></td><td>The name of the video model: <code>{mine[0].id}</code></td></tr>
       <tr><td><code>prompt</code></td><td>What the clip shows, in your own words</td></tr>
       <tr><td><code>seconds</code></td><td>The length you ask for and pay for: a whole number, 4 or more</td></tr>
+      <tr><td><code>size</code></td><td>If you want: the <a href="#size">size of the picture</a>. Without it you get a landscape clip</td></tr>
+      <tr><td><code>image_reference</code></td><td>If you want: <a href="#pictures">a picture</a> the clip starts with, and one it ends with</td></tr>
     </tbody>
   </table>
-  <p>Send them as form fields, as the examples do. You get an MP4 file with sound, in landscape format.</p>
+  <p>Send them as form fields or as JSON. You get an MP4 file with sound.</p>
 
   <H id="describe" toc={toc} />
   <p>
@@ -65,8 +77,33 @@ const lengths = [4, 6, 10];
   <CodeBlock id="video-prompt" />
   <p>
     MiniMax shows <a href="https://platform.minimax.io/docs/guides/video-prompt" rel="noopener">more descriptions with their clips</a>.
-    Many of those also use images, video or sound as input. This guide covers clips made from a description only.
+    Many of those also use pictures, video or sound as input. Here you can give a first and a last picture, and nothing else.
   </p>
+
+  <H id="size" toc={toc} />
+  <table>
+    <thead><tr><th><code>size</code></th><th>Shape</th></tr></thead>
+    <tbody>{sizes.map(([size, shape]) => <tr><td><code>{size}</code></td><td>{shape}</td></tr>)}</tbody>
+  </table>
+  <p>The price is the same for every size.</p>
+
+  <H id="pictures" toc={toc} />
+  <p>
+    Give the picture the clip starts with, or the first and the last one: the model films the way between them. A last picture without a
+    first one is refused.
+  </p>
+  <p class="note warn">Your pictures go to the outside service too. Do not send a private one.</p>
+  <CodeBlock id="video-pictures" />
+  <p>Then follow the job and download the clip, as in the examples below.</p>
+  <ul>
+    <li>A picture is a PNG, JPEG or WebP file of up to 2 MB. For another type than JPEG, change <code>image/jpeg</code> too.</li>
+    <li>Use pictures in the shape of the <code>size</code> you ask for.</li>
+    <li><code>image_reference</code> is a text: the list written as JSON, which is what <code>json.dumps</code> does.</li>
+    <li>
+      The example sends the request as JSON. In a form, as <code>client.videos.create</code> sends it, there is only room for about 750 KB
+      of pictures in total.
+    </li>
+  </ul>
 
   <H id="request" toc={toc} />
   <CodeBlock id="video-curl" />
@@ -92,6 +129,10 @@ const lengths = [4, 6, 10];
     <li>
       <strong>The first request ends in a timeout or a 5xx error.</strong> Do not send it again blindly: you may pay for two videos. The
       Python example uses <code>max_retries=0</code>, so the client does not repeat it on its own.
+    </li>
+    <li>
+      <strong>You get a 400.</strong> A field was refused, for example a size that is not in the list. <code>param</code> in the answer names
+      the field. No job was started, and you do not pay.
     </li>
     <li><strong>The job says <code>failed</code>.</strong> <code>error</code> in the answer gives the reason, if there is one.</li>
     <li><strong>You lost the <code>id</code>.</strong> The clip cannot be found without it.</li>

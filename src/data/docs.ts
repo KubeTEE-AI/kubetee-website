@@ -44,7 +44,7 @@ export const docsPages: DocsPage[] = [
   { slug: 'embeddings', title: 'Embeddings', label: 'Embeddings', group: 'APIs', summary: 'Search your own texts by meaning.', routes: ['POST /v1/embeddings'] },
   { slug: 'decisions', title: 'Decisions', label: 'Decisions', group: 'APIs', summary: 'Yes or no, a choice or a score about a text, each with a probability.', routes: ['POST /v1/decisions', 'POST /v1/systemone'] },
   { slug: 'images', title: 'Images', label: 'Images', group: 'APIs', summary: 'Make an image from a description, or change one you have.', routes: ['POST /v1/images/generations', 'POST /v1/images/edits'] },
-  { slug: 'video', title: 'Video', label: 'Video', group: 'APIs', summary: 'Make a short clip with sound from a description.', routes: ['POST /v1/videos', 'GET /v1/videos/{video_id}', 'GET /v1/videos/{video_id}/content'] },
+  { slug: 'video', title: 'Video', label: 'Video', group: 'APIs', summary: 'Make a short clip with sound from a description, and from a first and a last picture if you like.', routes: ['POST /v1/videos', 'GET /v1/videos/{video_id}', 'GET /v1/videos/{video_id}/content'] },
   { slug: 'models', title: 'Models and auto routing', label: 'Models and auto routing', group: 'Models and tools', summary: 'Every model name with its price, and one name that chooses for you.', routes: ['GET /v1/models'] },
   { slug: 'tools', title: 'Tools for agents (MCP)', label: 'Tools (MCP)', group: 'Models and tools', summary: 'Web search, web pages, social media and chain data for your agent, and who sees each call.', routes: [] },
   { slug: 'skills', title: 'Skills Hub', label: 'Skills Hub', group: 'Models and tools', summary: 'Scanned instructions that teach an agent one KubeTEE service each.', routes: [] },

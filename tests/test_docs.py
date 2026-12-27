@@ -161,6 +161,8 @@ class DocsDataTest(unittest.TestCase):
                 self.assertLessEqual(set(curl_request(e["code"])[1]), taken, name)
             if e["page"] == "video" and "videos.create" in e["code"]:
                 self.assertLessEqual(set(python_request(e["code"])), taken, name)
+        body = re.search(r'client\.post\("/videos".*?body=\{(.*?)\n\}\)', self.examples["video-pictures"]["code"], re.S).group(1)
+        self.assertEqual(set(re.findall(r'^    "(\w+)":', body, re.M)), taken - {"seed"})
 
     def test_a_video_is_downloaded_by_a_step_of_its_own_that_fails_on_an_error(self):
         for name, e in self.examples.items():
