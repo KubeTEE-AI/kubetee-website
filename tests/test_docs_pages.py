@@ -30,6 +30,7 @@ console.log(JSON.stringify({
   prices: p.prices.map((m) => ({ id: m.id, name: m.name, status: m.status ?? '', use: m.use, unit: m.unit,
     figures: m.oursText ? [m.oursText] : m.ours.map(p.usd) })),
   images: a.imageModels.map((m) => m.id),
+  cached: Object.entries(p.cachedInput).map(([id, n]) => [id, p.usd(n)]),
   tools: s.mcpServices.map((t) => [t.name, t.does, t.confidentiality]),
   skills: s.skills.map((k) => [k.name, k.does]),
   auto: s.models.find((m) => m.kind === 'Auto routing').versus }));
@@ -223,7 +224,7 @@ class DocsPagesTest(unittest.TestCase):
             self.assertIn(part, self.pages["skills"].flat)
 
     def test_every_price_comes_from_the_price_data(self):
-        known = {f for m in self.facts["prices"] for f in m["figures"]}
+        known = {f for m in self.facts["prices"] for f in m["figures"]} | {f for _, f in self.facts["cached"]}
         for slug, page in self.pages.items():
             # The video guide also shows what whole clips cost: the next test checks those sums.
             flat = re.sub(CLIP, " ", page.flat) if slug == "video" else page.flat
@@ -287,7 +288,7 @@ class DocsPagesTest(unittest.TestCase):
             "Key-Possession-Input", "Key-Possession-Alg", "Key-Possession-Signature", "Backend", "Proof", "Proof-Spec",
             "Proof-Mode", "Proof-Response-Input", "Proof-Response-Digest", "Proof-Anchor-Kind", "Proof-Anchor-Value",
             "Proof-Keyset-Digest", "Proof-Issued-At", "Proof-Statement", "Proof-Signature", "Proof-Signature-Alg",
-            "Proof-Error", "Attestation-Error", "RateLimit-Alternative")}
+            "Proof-Error", "Attestation-Error", "RateLimit-Alternative", "Backend-Endpoint", "Backend-Attested")}
         for slug in ("evidence", "evidence-reference"):
             named = {h.rstrip("-") for h in re.findall(r"X-KubeTEE-[A-Za-z0-9-]+(?!\w)", self.pages[slug].flat)}
             self.assertLessEqual({h.lower() for h in named} - {"x-kubetee-proof"}, {h.lower() for h in sent}, slug)
@@ -370,11 +371,26 @@ class DocsPagesTest(unittest.TestCase):
 
     def test_nothing_that_is_not_live_and_no_overclaim(self):
         for slug, page in self.pages.items():
-            for banned in (r"(?i)e2ee|end-to-end|client encryption", r"(?i)backend-evidence",
+            for banned in (r"(?i)end-to-end", r"(?i)backend-evidence",
                            r"litellm_", r"(?i)confidential VM", r"\bBeta\b", r"(?i)fully private|impossible to",
                            r"(?i)\b\d+k (?:tokens|context)|context window", r"(?i)\bstaging\b|\bpod\b",
                            r"(?i)verified models?|models? (?:is|are) verified", r"\bsk-[A-Za-z0-9_-]{6,}"):
                 self.assertNotRegex(page.flat, banned, slug)
+
+    def test_client_encryption_is_described_up_to_the_gateway_and_no_further(self):
+        flat = self.pages["client-encryption"].flat
+        for needle in ("It ends at the gateway", "Chat completions only", "Your server still sends the page",
+                       "says nothing about the way from the gateway to the model", "It never sends the request without encryption",
+                       "x-litellm-model-group", "to within 256 bytes"):
+            self.assertIn(needle, flat)
+        self.assertIn("/docs/client-encryption", self.pages["evidence"].links)
+
+    def test_the_cached_price_is_next_to_the_price_of_the_model(self):
+        flat = self.pages["models"].flat
+        self.assertTrue(self.facts["cached"])
+        for model, figure in self.facts["cached"]:
+            row = flat[flat.index(model + " "):][:300]
+            self.assertIn("cached input " + figure, row, model)
 
     def test_notes_for_developers_stay_out_of_the_published_source(self):
         for url in self.urls.values():

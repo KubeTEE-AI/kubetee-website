@@ -9,6 +9,7 @@ const toc = {
   answer: 'Read the answer',
   stream: 'Show the answer while it is written',
   image: 'Ask about an image',
+  video: 'Ask about a video',
   json: 'Get an answer as JSON',
   tools: 'Let the model call your functions',
 };
@@ -50,6 +51,13 @@ const toc = {
     is good for on <a href="/models">Models</a>.
   </p>
   <CodeBlock id="chat-image" />
+
+  <H id="video" toc={toc} />
+  <p>
+    <code>qwen/qwen4-35b-a3b-tee</code> also reads video. Send a short clip inside the message, as <code>video_url</code>. To make a video,
+    see <a href="/docs/video">Video</a>.
+  </p>
+  <CodeBlock id="chat-video" />
 
   <H id="json" toc={toc} />
   <p>Describe the fields you want, and the answer has that shape. Your program can then read it directly.</p>

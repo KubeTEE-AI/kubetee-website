@@ -20,8 +20,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # They read a file: cube.jpg is made by images-python, photo.jpg is yours, evidence.json comes from verify-fetch.
-# verify-run and attested-request also need the verifier in verifier/bin: see verify-build.
-SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "verify-run", "config-check")
+# verify-run and attested-request also need the verifier in verifier/bin: see verify-build. chat-video reads clip.mp4,
+# which is yours, and e2ee-ask needs the folder kubetee-e2ee: see e2ee-install.
+SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "chat-video", "verify-run", "config-check")
 READ = "const e = await import(process.argv[1]); console.log(JSON.stringify(e.examples));"
 
 
@@ -41,6 +42,9 @@ def main():
     def run(e):
         command = [sys.executable, "-c", e["code"]] if e["lang"] == "python" else \
             ["bash", "-o", "pipefail", "-c", e["code"].replace("curl ", "curl --fail-with-body ")]
+        if e["lang"] == "javascript":
+            Path(e["id"] + ".mjs").write_text(e["code"], encoding="utf-8")
+            command = ["node", e["id"] + ".mjs"]
         if e["id"].startswith("error-"):  # shows an error on purpose
             command = ["bash", "-c", e["code"]]
         start = time.monotonic()

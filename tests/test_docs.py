@@ -121,7 +121,7 @@ class DocsDataTest(unittest.TestCase):
         for name, e in self.examples.items():
             if name.startswith("error-"):  # shows a wrong name on purpose
                 continue
-            for model in re.findall(r"\"model\": \"([^\"]+)\"|model=\"([^\"]+)\"|-F model=(\S+)", e["code"]):
+            for model in re.findall(r"\"model\": \"([^\"]+)\"|model=\"([^\"]+)\"|-F model=(\S+)|\bmodel: \"([^\"]+)\"", e["code"]):
                 model = next(filter(None, model))
                 self.assertIn(model, known, name)
                 self.assertEqual(known[model], "", "%s uses %s: %s" % (name, model, known.get(model)))
@@ -135,6 +135,12 @@ class DocsDataTest(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, "%s: %s" % (name, r.stderr))
             elif e["lang"] == "json":
                 json.loads(e["code"])
+            elif e["lang"] == "javascript":
+                with tempfile.TemporaryDirectory() as d:
+                    file = Path(d) / "example.mjs"
+                    file.write_text(e["code"], encoding="utf-8")
+                    r = subprocess.run([NODE, "--check", str(file)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, "%s: %s" % (name, r.stderr))
 
     def test_every_answer_is_filled_in(self):
         for name, e in self.examples.items():
@@ -185,6 +191,9 @@ class DocsDataTest(unittest.TestCase):
         build = self.examples["verify-build"]["code"]
         self.assertIn("--rev " + pinned, build)
         self.assertIn("--locked", build)
+
+    def test_the_encryption_library_is_copied_from_one_fixed_commit(self):
+        self.assertRegex(self.examples["e2ee-install"]["code"], r"checkout --quiet [0-9a-f]{40}\n")
 
     def test_the_evidence_check_never_uses_old_files(self):
         fetch = self.examples["verify-fetch"]["code"]
