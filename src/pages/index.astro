@@ -4,12 +4,12 @@ import { prices, usd, saving, inTee, checked, ourSource } from '../data/prices';
 
 const title = 'KubeTEE — The Confidential AI Factory';
 const description =
-  'Decentralized GPU clusters turned into a secure factory for SOTA AI services — inference, agents, and batch jobs running inside hardware-secured Trusted Execution Environments.';
+  'Open AI models, tools for agents and a Skills Hub, behind one gateway that runs in a hardware-secured Trusted Execution Environment.';
 
 const what = [
   {
     line: 'The AI factory of Bittensor',
-    body: 'Decentralized GPU clusters, turned into one confidential service for AI models, retrieval and agents.',
+    body: 'Open AI models, web and data tools, and skills for AI agents, behind one confidential gateway paid with gamma.',
   },
   {
     line: 'Protected in use and in transit',
@@ -17,7 +17,7 @@ const what = [
   },
   {
     line: 'Built on open source',
-    body: 'Built on Kata Containers and Confidential Containers. Our patches are public and go back upstream; our own code is public and source-available under PolyForm Shield 1.0.0.',
+    body: 'Built on Kata Containers and Confidential Containers. Our patches are public and go back upstream; the code of our gateway, our verifier, our subnet validator and our skills is public and source-available under PolyForm Shield 1.0.0.',
   },
 ];
 
@@ -27,12 +27,8 @@ const pillars = [
     body: 'Hardware-isolated Trusted Execution Environments on a FIPS-validated Kubernetes baseline, with remote attestation so the exact code running on your data can be verified.',
   },
   {
-    title: 'Multi-cluster scheduling',
-    body: 'One multi-cluster scheduler across decentralized GPU clusters — fair-use queuing, gang scheduling, and preemption, so large jobs place without starving the fleet.',
-  },
-  {
     title: 'SOTA AI services',
-    body: 'NVIDIA NeMo microservices, NIM models, and AI Blueprints as first-class confidential services — plus Bittensor subnet integrations where the NVIDIA stack falls short.',
+    body: 'Open models for chat, decisions, embeddings and images in a TEE, through the OpenAI and Anthropic formats, plus tools for AI agents, among them social data from Bittensor subnet 22.',
   },
   {
     title: 'Decentralized, built on open source',
@@ -96,15 +92,15 @@ const coming = [
         <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
           <strong>Until 31 December 2026</strong>
           <span>
-            Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
-            $500 of bonus.
+            Double your credits: the Gamma you spend at KubeTEE until then is doubled, up to $500 of
+            bonus for each hotkey.
           </span>
         </p>
         <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
-          Decentralized GPU clusters turned into a secure factory for SOTA AI
-          services — inference, agents, and batch jobs inside hardware-secured
-          Trusted Execution Environments.
+          Open AI models, tools and skills for your AI agents, behind one
+          gateway that runs in a hardware-secured Trusted Execution
+          Environment.
         </p>
         <div class="hero-cta">
           <button
@@ -224,7 +220,7 @@ const coming = [
     <section id="pillars" class="pillars">
       <div class="container">
         <span class="section-label">How it's built</span>
-        <h2>Four pillars</h2>
+        <h2>Three pillars</h2>
         <div class="pillar-grid">
           {
             pillars.map((p) => (
