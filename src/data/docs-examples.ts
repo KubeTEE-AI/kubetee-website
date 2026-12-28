@@ -32,7 +32,7 @@ const image = imageModels[0].id;
 const imageEdit = imageModels[1].id;
 
 /** The commit of the public verifier repository that the client encryption page copies the library from. */
-const libraryRevision = 'dbd17791b13a219a5823d7306e99c0ff67180d32';
+const libraryRevision = '09c404e8659486eff7a1d22ec160a6f505dedcdf';
 
 const openai = (extra = '') => `import os
 from openai import OpenAI
@@ -752,7 +752,9 @@ export async function ask(question, show) {
     });
     if (!answer.stream) return show("KubeTEE refused: " + (await answer.text()));
     for await (const event of answer.events()) {
-      show(JSON.parse(event).choices[0]?.delta?.content ?? "");
+      const part = JSON.parse(event);
+      if (part.error) return show("The model stopped: " + part.error.message);
+      show(part.choices[0]?.delta?.content ?? "");
     }
   } catch (error) {
     if (!(error instanceof KubeTeeE2eeError)) throw error;
