@@ -280,10 +280,11 @@ class DocsPagesTest(unittest.TestCase):
                       self.pages["evidence-reference"].links)
 
     def test_the_reference_names_only_headers_the_gateway_sends(self):
-        # Read from production answers on 27 December 2026. X-KubeTEE-Attestation-Error and the stream code are in its source.
+        # Read from production answers on 27 and 28 December 2026. X-KubeTEE-Attestation-Error and the stream code are in its source.
         sent = {"X-KubeTEE-" + h for h in (
             "Provider", "Nonce", "Attestation-Tee", "Runtime-Class", "Report-Data-Input", "Attestation-Report-Data",
-            "Attestation-SNP", "Attestation-SNP-Encoding", "Binding-Version", "Binding-Statement", "Binding-Keyset-Digest",
+            "Attestation-SNP", "Attestation-SNP-Encoding", "Evidence-Format", "Attestation-SNP-Report",
+            "Attestation-SNP-Certs", "Attestation-SNP-Cert-1", "Binding-Version", "Binding-Statement", "Binding-Keyset-Digest",
             "Key-Possession-Input", "Key-Possession-Alg", "Key-Possession-Signature", "Backend", "Proof", "Proof-Spec",
             "Proof-Mode", "Proof-Response-Input", "Proof-Response-Digest", "Proof-Anchor-Kind", "Proof-Anchor-Value",
             "Proof-Keyset-Digest", "Proof-Issued-At", "Proof-Statement", "Proof-Signature", "Proof-Signature-Alg",

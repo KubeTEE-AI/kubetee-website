@@ -2,7 +2,7 @@
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
 import H from '../../components/docs/Heading.astro';
-import { imageModels, kindOf } from '../../data/agent-reference';
+import { kindOf } from '../../data/agent-reference';
 import { gateway } from '../../data/docs';
 import { cachedInput, checked, inTee, prices, usd } from '../../data/prices';
 import { models } from '../../data/services';
@@ -23,12 +23,7 @@ const headings: Record<string, string> = {
   image: 'Images',
   video: 'Video',
 };
-const rows = [
-  ...prices.map((p) => ({ ...p, figure: p.oursText ?? p.ours.map(usd).join(' / '), per: p.oursText ? '' : p.unit })),
-  ...imageModels
-    .filter((i) => !prices.some((p) => p.id === i.id))
-    .map((i) => ({ ...i, figure: 'Per image', per: 'see the live price list' })),
-];
+const rows = prices.map((p) => ({ ...p, figure: p.oursText ?? p.ours.map(usd).join(' / '), per: p.oursText ? '' : p.unit }));
 // A kind without a heading here still gets its own table, under its own name.
 const kinds = [...new Set([...Object.keys(headings), ...rows.map((r) => kindOf(r.id))])].filter((k) =>
   rows.some((r) => kindOf(r.id) === k),

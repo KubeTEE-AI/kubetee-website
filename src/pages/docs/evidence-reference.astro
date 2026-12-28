@@ -1,11 +1,9 @@
 ---
 // The page for people who build their own client. Say here only what is live in
-// production. Two features are to come. When one is live, add its key to
-// `toc` and its section at the place marked below, its examples to
-// docs-examples.ts, and remove its words from the list of what is not live in
-// tests/test_docs_pages.py:
-//   1. the short evidence header        -> section "headers", another way to ask
-//   2. evidence from a model provider   -> section "provider", and "limits" on evidence.astro
+// production. One feature is to come. When it is live, add its key to `toc` and
+// its section at the place marked below, its examples to docs-examples.ts, and
+// remove its words from the list of what is not live in tests/test_docs_pages.py:
+//   evidence from a model provider   -> section "provider", and "limits" on evidence.astro
 // Encryption by the client has its own page: client-encryption.astro.
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
@@ -48,6 +46,11 @@ const headers = [
   ['X-KubeTEE-Binding-Keyset-Digest', 'The digest of the key set. The key set itself is not in the headers'],
   ['X-KubeTEE-Key-Possession-Signature', 'The signature made with the key of the gateway'],
 ];
+const compact = [
+  ['X-KubeTEE-Attestation-SNP-Report', 'The report, as base64url'],
+  ['X-KubeTEE-Attestation-SNP-Certs', 'The names of the certificates, in order: `VCEK,ASK,ARK`'],
+  ['X-KubeTEE-Attestation-SNP-Cert-1', 'The first certificate, as base64url. The others are in `-Cert-2` and `-Cert-3`'],
+];
 const published = [
   ['/.well-known/tee-measurements.json', 'The signed list of releases. An entry of `release_measurements` must match the report'],
   ['/.well-known/tee-measurements-signing-key-2026.json', 'The public key for that signature. The verifier has it built in'],
@@ -64,6 +67,7 @@ const errors = [
   ['/v1/attestation', '400', 'The nonce is not 64 hex characters'],
   ['/v1/attestation', '502', 'The gateway could not make evidence. Try again later'],
   ['X-KubeTEE-Nonce', '400', 'The nonce is not 64 hex characters. The model does not run'],
+  ['X-KubeTEE-Evidence-Format', '400', 'The value is not `compact`. The model does not run'],
   ['X-KubeTEE-Nonce', '429', 'More than once a minute with one key. The model does not run. `Retry-After` gives the seconds to wait'],
   ['X-KubeTEE-Nonce', '`X-KubeTEE-Attestation-Error`', 'With status 200: the model ran, but there is no evidence with this answer'],
   ['X-KubeTEE-Proof', '`X-KubeTEE-Proof-Error`', 'With status 200: the model ran, but the answer has no proof'],
@@ -101,8 +105,9 @@ const errors = [
     <li><strong>The connection.</strong> The certificate of the connection that brought the evidence has the key from the evidence.</li>
   </ol>
   <p>
-    The verifier does points 2 to 6. It ends with exit code 0 for a pass and 1 for a fail. It skips a list it cannot read and can still
-    say <code>VERDICT PASS</code>, so also look for the line <code>PASS reference-measurement</code>.
+    The verifier does points 2 to 6. It ends with exit code 0 for a pass and 1 for a fail. Any other code, for example 2 when a file is
+    missing, means that nothing was checked: treat it as a fail. A list that is there but cannot be read is skipped, and the verifier can
+    still say <code>VERDICT PASS</code>, so also look for the line <code>PASS reference-measurement</code>.
   </p>
   <p>
     A pass does not cover the text of <code>initdata_toml</code>. Before you rely on that file, compare it with <code>host_data</code> in the
@@ -162,17 +167,23 @@ const errors = [
   <H id="headers" toc={toc} />
   <p>
     Add the header <code>X-KubeTEE-Nonce</code> with 64 hex characters to a model request, and new evidence comes back in the headers of
-    the answer. A key can ask for this once a minute.
+    the answer. Count on once a minute for each key. Each copy of the gateway counts for itself, so a second request can also succeed.
   </p>
   <table class="routes">
     <thead><tr><th scope="col">Header</th><th scope="col">What it holds</th></tr></thead>
     <tbody>{headers.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
   </table>
   <p>
-    These headers are long, and some programs need a higher limit for them. The verifier cannot read this form for now. For a complete
-    check use <code>GET /v1/attestation</code>.
+    The first of these headers is long, and some programs refuse it. Add <code>X-KubeTEE-Evidence-Format: compact</code> to get the same
+    evidence in values of at most 6,000 characters. These headers then replace <code>X-KubeTEE-Attestation-SNP</code>:
   </p>
-  {/* The short evidence header goes here, once it is live in production. */}
+  <table class="routes">
+    <thead><tr><th scope="col">Header</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>{compact.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
+  </table>
+  <p>
+    The verifier version on these pages reads neither form. For a complete check use <code>GET /v1/attestation</code>.
+  </p>
 
   <H id="provider" toc={toc} />
   <ul>
