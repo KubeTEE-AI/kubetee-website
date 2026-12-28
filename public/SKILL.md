@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.15
+version: 2.2.16
 author: KubeTEE AI
 license: PolyForm-Shield-1.0.0
 metadata:
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.15"
+THIS_COPY = "2.2.16"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.15"
+THIS_COPY = "2.2.16"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -490,7 +490,9 @@ in the order. Report anything that needs a decision in Pause 3.
 
 - **Confidential profile: a new confidential KubeTEE agent** (stored as policy `strict`), created for
   every agent the user chose. It uses only KubeTEE's provider, models whose
-  id ends in `-tee` (a hard rule: every block refuses any other id), and
+  id ends in `-tee` (every setup block refuses any other id; `--model` in
+  Claude Code and Codex, and `/model` in Claude Code, are not checked: use only
+  `-tee` ids there), and
   KubeTEE's MCP server and skills, with telemetry, update checks and tools
   that send content elsewhere off where the agent allows it. Its privacy
   fixes are part of that choice, so they are applied with no separate question. Where a path cannot be closed, the
@@ -1048,6 +1050,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | Privacy check after a Hermes update: `FINDING: plugin google (catalog:…) is on` (or `qqbot`, `weixin`) | Hermes 1.0.0 and later: the update installed and turned on new plugins in a profile that allows it | Run the privacy check block of Step 4: `kubetee-tee` switches them off; elsewhere ask in Pause 3 |
 | `FINDING: copies of .env left by a Hermes update hold the KubeTEE key` | Hermes 1.0.0 and later: the update migrated the profile's settings and kept `.env.bak-<date>` copies (mode 600) | Ask the user; on a yes, run the printed `rm` line |
 | `Waiting for the default plugin install to finish…` | Hermes 1.0.0 and later: `plugins disable` waits (up to 2 minutes) for Hermes's background plugin install | Wait; the privacy check block runs `--apply` again until nothing is left to fix |
+| `429` `all_deployments_in_cooldown` | The model is paused for a few seconds after an error | Wait the seconds the message names, then try once more; if it stays, use the next row |
 | Any other error from KubeTEE (`5xx`, a model that stops answering, credit that does not arrive, an MCP tool that fails), or a response not in this table | A problem on the KubeTEE side or in this skill | Stop; offer a GitHub issue (Issues and suggestions) |
 | `provider '<name>' is disabled in config`, or `installed but disabled`, in `kubetee-tee` | The strict privacy check disabled that provider or its plugin | Expected: `kubetee-tee` uses only KubeTEE |
 

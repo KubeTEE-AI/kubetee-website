@@ -3009,7 +3009,10 @@ class SimpleFlowTest(unittest.TestCase):
         self.assertNotIn("Apply all", self.doc)
         self.assertNotIn("which ones?", self.doc)
         setups = " ".join(self.doc.split("### The two setups", 1)[1].split("#### Agent key", 1)[0].split())
-        self.assertIn("a hard rule: every block refuses any other id", setups)
+        self.assertIn("every setup block refuses any other id", setups)
+        # The launchers pass --model through, and Claude Code's /model lists every id of the key.
+        self.assertIn("are not checked: use only `-tee` ids there", setups)
+        self.assertNotIn("a hard rule", setups)
         self.assertIn("only together with the KubeTEE agent, never on its own", setups)
         self.assertIn("It may use every KubeTEE chat model, `-tee` or not.", setups)
         # User-facing text no longer names a "relaxed" policy (the record keeps the value).
@@ -3849,9 +3852,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.15 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.15 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.15 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.16 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.16 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.16 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3880,7 +3883,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.15 codex")
+        launcher = self.block("kubetee-launcher 2.2.16 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3915,7 +3918,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.15 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.16 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4225,7 +4228,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.15 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.16 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4631,6 +4634,39 @@ class RustToolchainTest(unittest.TestCase):
         self.assertIn("follow **Rust for the verifier** in `parts/hub-skills.md`: it asks the user before it installs "
                       "or updates Rust, and never changes the pin above.", core)
         self.assertIn("rustup stable Rust is updated only on your yes", changelog_entry("2.2.5")["summary"])
+
+
+class ProductionCheckCorrectionsTest(unittest.TestCase):
+    """2.2.16: sentences that did not match what the launchers, the CLIs and the gateway do."""
+
+    @staticmethod
+    def part(name):
+        return " ".join((skill_parts.PARTS_DIR / name).read_text().split())
+
+    def test_the_launcher_texts_name_the_model_options_that_are_not_checked(self):
+        claude, codex = self.part("claude-code.md"), self.part("codex.md")
+        self.assertIn("`--model` and `/model` are not checked, so choose only an id that ends in `-tee` there", claude)
+        self.assertIn("The list can hold ids without `-tee`: do not choose those here.", claude)
+        self.assertIn("`-m` and `--model` are not checked, so give them only an id that ends in `-tee`", codex)
+        for text in (claude, codex):
+            self.assertIn("KubeTEE makes no TEE claim for any other id", text)
+
+    def test_opencode_2_is_not_supported_yet(self):
+        text = self.part("opencode.md")
+        self.assertIn("OpenCode 2 (npm package `@opencode/cli`) is not supported yet", text)
+        self.assertIn("If `opencode --version` prints 2 or higher, stop and tell the user.", text)
+
+    def test_a_paused_model_is_not_reported_as_a_fault(self):
+        core = (ROOT / "SKILL.md").read_text()
+        paused, other = core.index("| `429` `all_deployments_in_cooldown` |"), core.index("| Any other error from KubeTEE")
+        self.assertLess(paused, other)
+        self.assertEqual(core[paused:other].count("\n"), 1, "the 429 row must stand right above the row it names")
+
+    def test_claude_code_installs_on_node_18(self):
+        text = (skill_parts.PARTS_DIR / "coding-clis.md").read_text()
+        self.assertRegex(text, r'"@anthropic-ai/claude-code", "[0-9.]+", \(18, 0\)\)')
+        self.assertIn("Claude Code also asks the gateway for its `/model` list; the other CLIs do not.",
+                      " ".join(text.split()))
 
 
 class KimiCheckWaitsForMcpTest(unittest.TestCase):
