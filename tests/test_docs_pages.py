@@ -249,8 +249,8 @@ class DocsPagesTest(unittest.TestCase):
         self.assertIn("/docs/evidence-reference", self.pages["evidence"].links)
 
     def test_each_line_a_customer_reads_is_a_line_the_verifier_prints(self):
-        # The lines of a good run of the pinned verifier on the production gateway, 27 December 2026.
-        printed = {"protocol-label", "amd-chain", "trustee-ear", "request-binding", "deployment-config", "reference-signature",
+        # The lines of a good run of the pinned verifier on the production gateway, 28 December 2026.
+        printed = {"protocol-label", "amd-chain", "amd-signing-key", "amd-revocation", "trustee-ear", "request-binding", "deployment-config", "reference-signature",
                    "reference-anti-rollback", "reference-measurement", "snp-machine-identity", "snp-guest-policy", "snp-vmpl",
                    "snp-tcb-minimum", "key-possession", "tls-key-custody"}
         source = file_of("/docs/evidence").read_text(encoding="utf-8")
@@ -264,10 +264,16 @@ class DocsPagesTest(unittest.TestCase):
         for word in ("model", "cost", "User-Agent", "user", "session", "tools"):
             self.assertIn(word, kept[1][:260])
 
-    def test_no_page_says_that_a_pass_covers_the_start_up_file_in_the_evidence(self):
-        # The pinned verifier compares that text with an unsigned field: a changed file with a changed digest still passes.
-        self.assertNotIn("deployment-config", self.pages["evidence"].flat)
-        self.assertIn("A pass does not cover the text of initdata_toml", self.pages["evidence-reference"].flat)
+    def test_the_reference_says_what_the_pinned_verifier_covers(self):
+        # Tried with the pinned verifier on production evidence, 28 December 2026: a changed start-up file fails, also when
+        # the digest beside it is changed to fit; the headers pass in both forms with exit code 3.
+        flat = self.pages["evidence-reference"].flat
+        self.assertIn("A pass also covers the text of initdata_toml", flat)
+        self.assertIn("PASS deployment-config", flat)
+        self.assertIn("verify-headers of the verifier checks both forms", flat)
+        self.assertIn("ends with exit code 3", flat)
+        self.assertNotIn("neither form", flat)
+        self.assertIn("FAIL amd-revocation: no AMD CRL", self.pages["evidence"].flat)
 
     def test_the_reference_says_what_is_signed_and_what_is_not(self):
         flat = self.pages["evidence-reference"].flat

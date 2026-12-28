@@ -68,7 +68,8 @@ class AgentReferenceTest(unittest.TestCase):
                        "X-KubeTEE-Proof-Mode", "not tool calls or reasoning"):
             self.assertIn(needle, self.flat)
         self.assertIn("It does not prove which model answered, nor that the model behind the gateway runs in a TEE", self.flat)
-        self.assertIn("It cannot check the proof, or evidence that came in headers, yet", self.flat)
+        self.assertIn("Its command `verify-headers` checks evidence that came in headers: exit code 3 means that no check failed", self.flat)
+        self.assertIn("It cannot check the proof.", self.flat)
 
     def test_the_two_decision_routes_have_their_own_types(self):
         for needle in ("`predicate`", "`choices`", "`levels`", "`noul`", "`criteria`"):

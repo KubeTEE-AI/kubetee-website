@@ -643,7 +643,7 @@ x-kubetee-proof-signature-alg: ES256` },
     id: 'verify-build', page: 'evidence', lang: 'bash', label: '1. Build the verifier (needs Rust 1.88 or later)', kind: 'setup',
     code: `cargo install --locked --root verifier \\
   --git https://github.com/KubeTEE-AI/kubetee-attestation-verifier \\
-  --rev a91c52f11e38e06113ec723d10282d4e845c8eb5 \\
+  --rev 4475bc780d5f5aa047d53ebb069c8810acb864d8 \\
   kubetee-attestation-verifier`,
   },
   {
@@ -680,8 +680,10 @@ for f, content in zip(files, [evidence, certificate, reference]):
   --reference reference.json \\
   --tls-leaf certificate.der --tls-domain llm.kubetee.ai`,
   },
-  { id: 'verify-answer', page: 'evidence', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `PASS amd-chain ark->ask->vcek + report-signature
+  { id: 'verify-answer', page: 'evidence', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `PASS amd-chain ark->ask->vcek + report-signature (Genoa, signing key VCEK)
+PASS amd-revocation ARK-Genoa CRL number 13 ...: ARK 020000 and ASK 020002 not revoked
 PASS request-binding report_data = SHA-384(tag||framed(pkix,nonce,context))||16-zeros
+PASS deployment-config sha384(vm_config.initdata_toml)[..32] is HOST_DATA of the SNP report
 PASS reference-signature ed25519
 PASS reference-measurement signed release entry ...
 PASS tls-key-custody the connection key is the quote-bound per-boot key
