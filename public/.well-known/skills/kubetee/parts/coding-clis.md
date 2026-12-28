@@ -1,6 +1,6 @@
 # KubeTEE onboarding: what the coding CLIs share
 
-Part of the KubeTEE onboarding skill, version 2.2.15 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.16 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -226,7 +226,7 @@ python3 - "$CLI" "$UPDATE" <<'EOF'
 import json, os, re, shutil, subprocess, sys
 cli, update = sys.argv[1], sys.argv[2]
 # command, npm package, the version this skill was tested with, oldest Node.js it is known to run on
-PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code", "2.1.332", (22, 0)),
+PKG = {"claude-code": ("claude", "@anthropic-ai/claude-code", "2.1.332", (18, 0)),
        "codex": ("codex", "@openai/codex", "0.177.1", (18, 0)),
        "opencode": ("opencode", "opencode-ai", "1.19.6", (18, 0)),
        "kimi-code": ("kimi", "@moonshot-ai/kimi-code", "2.9.0", (22, 19))}
@@ -543,8 +543,9 @@ OpenCode it also writes `<CLI>.fast`. To change any choice later, ask the user
 again, run this block with the answers, then the CLI's setup part.
 
 **Refresh the model list.** The saved list is a copy made by this block: a
-model published later is not in it, and a CLI does not ask the gateway by
-itself. To refresh it ("refresh the KubeTEE model list"), run this block with
+model published later is not in it. Claude Code also asks the gateway for its
+`/model` list; the other CLIs do not. To refresh the saved list ("refresh the
+KubeTEE model list"), run this block with
 `MODEL`, `EFFORT` and `FAST` empty, then the CLI's setup part. The key, the
 model and the effort stay as they are, and the block prints a `model list:`
 line when ids were added or removed: tell the user that line. If the stored
@@ -580,7 +581,7 @@ else
   cat > "$HOME/.config/kubetee/kubetee-record.py" <<'EOF'
 """Record a coding CLI setup in ~/.config/kubetee/installed.json: kubetee-record.py <cli> <mode> <skills dir>"""
 import json, os, sys
-VERSION = "2.2.15"
+VERSION = "2.2.16"
 cli, mode, skills = sys.argv[1:4]
 if mode not in ("default", "kubetee"):
     sys.exit("MODE must be default or kubetee")
