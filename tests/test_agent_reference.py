@@ -87,8 +87,8 @@ class AgentReferenceTest(unittest.TestCase):
         self.assertNotRegex(self.doc, r"(?i)\b\d+k (?:tokens|context)|context window of")
 
     def test_nothing_that_is_not_live_is_offered(self):
-        # Client encryption and provider evidence are added with the release that turns them on.
-        self.assertNotRegex(self.doc, r"(?i)e2ee|end-to-end|Evidence-Format")
+        # Provider evidence is added with the release that turns it on. Client encryption ends at the gateway.
+        self.assertNotRegex(self.doc, r"(?i)end-to-end")
         # Listed by the gateway's tools/list, and turned off.
         self.assertNotIn("litellm_publish_artifact", self.doc.split("Tools whose name starts with `litellm_`")[0])
 

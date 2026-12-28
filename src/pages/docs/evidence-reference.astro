@@ -1,12 +1,12 @@
 ---
 // The page for people who build their own client. Say here only what is live in
-// production. Three features are to come. When one is live, add its key to
+// production. Two features are to come. When one is live, add its key to
 // `toc` and its section at the place marked below, its examples to
 // docs-examples.ts, and remove its words from the list of what is not live in
 // tests/test_docs_pages.py:
 //   1. the short evidence header        -> section "headers", another way to ask
 //   2. evidence from a model provider   -> section "provider", and "limits" on evidence.astro
-//   3. encryption by the client         -> a page of its own in docs.ts, linked from evidence.astro
+// Encryption by the client has its own page: client-encryption.astro.
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
 import H from '../../components/docs/Heading.astro';
@@ -181,8 +181,13 @@ const errors = [
       <code>X-KubeTEE-Backend</code> comes when you send a nonce or ask for a proof. It names the model that answered, for example when
       you asked for <code>kubetee/auto-tee</code>.
     </li>
+    <li><code>X-KubeTEE-Backend-Endpoint</code> comes with it. It is the address the gateway sent the request to.</li>
+    <li>
+      <code>X-KubeTEE-Backend-Attested</code> comes with it too. It says whether the gateway has evidence about that service for this
+      answer. <code>not available</code> means that it has none.
+    </li>
   </ul>
-  <p>Both are statements of the gateway. They are not evidence about that service or that model.</p>
+  <p>These are statements of the gateway. They are not evidence about that service or that model.</p>
   {/* Evidence from a model provider goes here, once it is live in production. */}
 
   <H id="published" toc={toc} />

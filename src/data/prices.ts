@@ -114,10 +114,26 @@ export const prices: PriceRow[] = [
 ];
 
 export const usd = (n: number) => {
-  const [whole, frac = ''] = n.toFixed(4).replace(/0+$/, '').split('.');
+  const [whole, frac = ''] = n.toFixed(7).replace(/0+$/, '').split('.');
   return `$${whole}.${frac.padEnd(2, '0')}`;
 };
 
 /** Whole percent below the maker's price, rounded down; 0 when equal. */
 export const saving = (ours: number, theirs: number) =>
   Math.floor(((theirs - ours) / theirs) * 100 + 1e-9);
+
+/**
+ * Our price per 1M input tokens that the model has just read in an earlier request (cache_read_input_token_cost of
+ * the public price list). A model without a figure here has no such price.
+ */
+export const cachedInput: Record<string, number> = {
+  'moonshotai/kimi-k3.1-pro-tee': 0.12,
+  'z-ai/glm-5.3-tee': 0.245,
+  'z-ai/glm-5.3-flash-tee': 0.03,
+  'deepseek/deepseek-v4.1-flash-1214-tee': 0.006,
+  'amazon/ergo-1.0-tee': 0.032725,
+  'tencent/hy4.1-flash-tee': 0.015,
+  'qwen/qwen4-35b-a3b-tee': 0.0018,
+  'thinkingmachines/inkling-2-mini-tee': 0.02838,
+  'google/gemma-4-31b-turbo-tee': 0.0708,
+};
