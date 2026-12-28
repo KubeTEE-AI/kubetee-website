@@ -4,6 +4,7 @@ import ApiFacts from '../../components/docs/ApiFacts.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
 import H from '../../components/docs/Heading.astro';
 import { imageModels } from '../../data/agent-reference';
+import { priceOf } from '../../data/docs';
 
 const toc = { make: 'Make an image', answer: 'Read the answer', edit: 'Change an image' };
 ---
@@ -12,9 +13,9 @@ const toc = { make: 'Make an image', answer: 'Read the answer', edit: 'Change an
   <p slot="intro">Describe an image and get it as a file, or send an image and say what to change.</p>
   <ApiFacts slug="images">
     <dt>Models</dt>
-    <dd><ul>{imageModels.map((m) => <li><code>{m.id}</code>: {m.use.toLowerCase()}</li>)}</ul></dd>
+    <dd><ul>{imageModels.map((m) => <li><code>{m.id}</code>: {m.use.toLowerCase()}, {priceOf(m.id)}</li>)}</ul></dd>
     <dt>Charge</dt>
-    <dd>Per image. The price is in the <a href="https://llm.kubetee.ai/gamma/pricing.json">live price list</a>.</dd>
+    <dd>Per image. The <a href="https://llm.kubetee.ai/gamma/pricing.json">live price list</a> decides.</dd>
   </ApiFacts>
 
   <H id="make" toc={toc} />

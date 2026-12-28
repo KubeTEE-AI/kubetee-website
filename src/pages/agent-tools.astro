@@ -63,10 +63,11 @@ const description =
         </div>
         <p class="body-text after">
           A simple rule for your teams: a model marked TEE reads your
-          confidential content in confidential computing, but a tool sends
-          its question to the service behind it. Keep confidential content
-          out of tool searches unless the tool is marked as running in
-          confidential computing.
+          confidential content in confidential computing, but a tool call
+          leaves it. Even when we run the tool ourselves in a TEE, as with
+          Firecrawl, the public websites and search engines it contacts see
+          the address or the search words. Keep confidential content out of
+          every tool call.
         </p>
     </div>
   </section>

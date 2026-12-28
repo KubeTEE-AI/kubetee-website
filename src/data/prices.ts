@@ -77,6 +77,8 @@ export const prices: PriceRow[] = [
   { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
+  { id: 'qwen/qwen-image-tee', name: 'Qwen Image', maker: 'Alibaba', use: 'Makes an image from a description', unit: 'per image', ours: [0.0119375], note: 'We read no maker price for this exact model.' },
+  { id: 'qwen/qwen-image-edit-2511-tee', name: 'Qwen Image Edit 2511', maker: 'Alibaba', use: 'Edits one or more images', unit: 'per image', ours: [0.008875], note: 'We read no maker price for this exact model.' },
   {
     id: 'minimaxai/minimax-h3',
     name: 'MiniMax H3, video',
@@ -108,13 +110,13 @@ export const prices: PriceRow[] = [
     ours: [0.041],
     theirs: [0.041],
     src: 'https://decisionmodels.io/pricing',
-    note: "The maker's price for its EU tier, read on 16 December 2026. Output is free, at the maker and here.",
+    note: "The maker's price for a text request, read on 28 December 2026. Output is free, at the maker and here.",
   },
   { id: 'qwen/qwen3-embedding-8b-tee', name: 'Qwen3 Embedding 8B, embeddings', maker: 'Alibaba', use: 'Search in many languages, in code and in long texts', unit: 'per 1M input tokens', ours: [0.01], note: 'We read no maker price for this exact model.' },
 ];
 
 export const usd = (n: number) => {
-  const [whole, frac = ''] = n.toFixed(4).replace(/0+$/, '').split('.');
+  const [whole, frac = ''] = n.toFixed(7).replace(/0+$/, '').split('.');
   return `$${whole}.${frac.padEnd(2, '0')}`;
 };
 
