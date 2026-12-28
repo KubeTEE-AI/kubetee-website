@@ -32,7 +32,7 @@ const image = imageModels[0].id;
 const imageEdit = imageModels[1].id;
 
 /** The commit of the public verifier repository that the client encryption page copies the library from. */
-const libraryRevision = '09c404e8659486eff7a1d22ec160a6f505dedcdf';
+const libraryRevision = '9fea1c264d79be0d3d225a3b81b801b9b95214ba';
 
 const openai = (extra = '') => `import os
 from openai import OpenAI
