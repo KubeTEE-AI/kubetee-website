@@ -1,0 +1,23 @@
+# Files that need a review by the owner before a merge into main.
+# GitHub reads this file from main, so a pull request cannot change its own rules.
+
+# Signed release records, and the files agents and clients read
+/public/.well-known/          @pamanseau
+/public/SKILL.md              @pamanseau
+/public/llms.txt              @pamanseau
+/public/CNAME                 @pamanseau
+/src/pages/llms-full.txt.ts   @pamanseau
+/src/data/agent-reference.ts  @pamanseau
+
+# Inputs of the signed records
+/entries/                     @pamanseau
+/measurements-entries/        @pamanseau
+/captures/                    @pamanseau
+
+# Release code, tests and workflows
+/scripts/                     @pamanseau
+/tests/                       @pamanseau
+/.github/                     @pamanseau
+
+# Files at the root: build configuration, dependencies and lock files, licence
+/*                            @pamanseau
