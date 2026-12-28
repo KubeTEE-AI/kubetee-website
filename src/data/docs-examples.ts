@@ -12,7 +12,7 @@ export interface Example {
   id: string;
   /** Slug of the page that shows it. */
   page: string;
-  lang: 'bash' | 'python' | 'json' | 'text';
+  lang: 'bash' | 'python' | 'javascript' | 'json' | 'text';
   /** Heading of the code block. */
   label: string;
   code: string;
@@ -30,6 +30,9 @@ const decision = pick('Decisions');
 const video = pick('Video');
 const image = imageModels[0].id;
 const imageEdit = imageModels[1].id;
+
+/** The commit of the public verifier repository that the client encryption page copies the library from. */
+const libraryRevision = '4475bc780d5f5aa047d53ebb069c8810acb864d8';
 
 const openai = (extra = '') => `import os
 from openai import OpenAI
@@ -142,6 +145,26 @@ answer = client.chat.completions.create(
         "content": [
             {"type": "text", "text": "What is in this picture?"},
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + photo}},
+        ],
+    }],
+)
+print(answer.choices[0].message.content)`,
+  },
+  {
+    id: 'chat-video', page: 'chat', lang: 'python', label: 'Python', kind: 'request',
+    code: `import base64
+${openai()}
+with open("clip.mp4", "rb") as f:
+    clip = base64.b64encode(f.read()).decode()
+
+answer = client.chat.completions.create(
+    model="qwen/qwen4-35b-a3b-tee",
+    max_tokens=1000,
+    messages=[{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What happens in this clip?"},
+            {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + clip}},
         ],
     }],
 )
@@ -664,6 +687,77 @@ PASS reference-measurement signed release entry ...
 PASS tls-key-custody the connection key is the quote-bound per-boot key
 VERDICT PASS
 keyset_digest sha256:...` },
+  {
+    id: 'e2ee-install', page: 'client-encryption', lang: 'bash', label: '1. Get the library', kind: 'setup',
+    code: `git clone https://github.com/KubeTEE-AI/kubetee-attestation-verifier library-source
+git -C library-source checkout --quiet ${libraryRevision}
+cp -R library-source/js kubetee-e2ee
+cp library-source/LICENSE kubetee-e2ee/`,
+  },
+  {
+    id: 'e2ee-ask', page: 'client-encryption', lang: 'javascript', label: '2. Try it: ask.mjs', kind: 'request',
+    code: `import { createClient } from "./kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai",
+  headers: { Authorization: \`Bearer \${process.env.KUBETEE_API_KEY}\` },
+});
+
+// Checks the gateway. It stops here with an error when a check fails.
+const gateway = await kubetee.verify();
+console.log("Checked:", gateway.domain, "runs", gateway.imageRef);
+
+const answer = await kubetee.chat({
+  model: "${auto}",
+  max_tokens: 1000,
+  messages: [{ role: "user", content: "Say hello in one short sentence." }],
+});
+if (!answer.ok) throw new Error(\`\${answer.status}: \${await answer.text()}\`);
+console.log((await answer.json()).choices[0].message.content);`,
+  },
+  {
+    id: 'e2ee-server', page: 'client-encryption', lang: 'javascript', label: '3. On your server: the route /api/kubetee', kind: 'setup',
+    code: `import { createRelay } from "./kubetee-e2ee/examples/relay.mjs";
+import { isSignedIn } from "./auth.mjs"; // your own check
+
+const relay = createRelay({ apiKey: process.env.KUBETEE_API_KEY });
+
+async function handle(request) {
+  if (!(await isSignedIn(request))) return new Response("Sign in first", { status: 401 });
+  return relay(request);
+}
+
+export const GET = handle; // /api/kubetee/v1/attestation
+export const POST = handle; // /api/kubetee/v1/chat/completions`,
+  },
+  {
+    id: 'e2ee-page', page: 'client-encryption', lang: 'javascript', label: '4. In the page of your app', kind: 'setup',
+    code: `import { createClient, KubeTeeE2eeError } from "/kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai", // only a key made for this name is used
+  endpoint: "/api/kubetee", // your server
+  storage: localStorage, // remembers the newest lists between visits
+});
+
+export async function ask(question, show) {
+  try {
+    const answer = await kubetee.chat({
+      model: "${auto}",
+      max_tokens: 1000,
+      stream: true,
+      messages: [{ role: "user", content: question }],
+    });
+    if (!answer.stream) return show("KubeTEE refused: " + (await answer.text()));
+    for await (const event of answer.events()) {
+      show(JSON.parse(event).choices[0]?.delta?.content ?? "");
+    }
+  } catch (error) {
+    if (!(error instanceof KubeTeeE2eeError)) throw error;
+    show("No complete, checked answer: " + error.check);
+  }
+}`,
+  },
   { id: 'install-cryptography', page: 'evidence-reference', lang: 'bash', label: 'Terminal', kind: 'setup', code: 'pip install --upgrade cryptography' },
   {
     id: 'attested-request', page: 'evidence-reference', lang: 'python', label: 'Python: check first, then send, on one connection', kind: 'request',
