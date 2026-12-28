@@ -4,7 +4,7 @@
 // tests/test_docs.py fails when a route of the schema has no page here.
 //
 // To add a feature that has just gone live in production (client encryption,
-// evidence from a model provider, the short evidence header): add its section
+// evidence from a model provider): add its section
 // to the page named in `src/pages/docs/evidence-reference.astro`, or a page to this list,
 // and its examples to docs-examples.ts.
 
