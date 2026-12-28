@@ -16,14 +16,11 @@ export const kindOf = (id: string) => {
   return id.includes('image') ? 'image' : 'see the live list';
 };
 
-// Served and in the gateway's public list, but without a row on the site yet.
-export const imageModels = [
-  { id: 'qwen/qwen-image-tee', use: 'Makes an image from a description', status: undefined },
-  { id: 'qwen/qwen-image-edit-2511-tee', use: 'Edits one or more images', status: undefined },
-];
+/** The image models in the order of the price list: the one that makes images, then the one that edits them. */
+export const imageModels = prices.filter((p) => kindOf(p.id) === 'image');
 
 const modelLines = () =>
-  [...prices, ...imageModels.filter((i) => !prices.some((p) => p.id === i.id))]
+  prices
     .map((p) => {
       const parts = [kindOf(p.id), inTee(p.id) ? 'runs in a TEE' : 'not in a TEE'];
       if (p.status) parts.push(p.status);
@@ -220,9 +217,10 @@ ${skillLines()}
 - Request header \`X-KubeTEE-Nonce\` with 64 hex characters: the same evidence
   comes back in the headers of a model answer. A key can ask for it once a
   minute; above that the request is refused with 429 before the model runs. A
-  nonce of another form is refused with 400. These headers are long, and some
-  HTTP clients need a higher header limit (in Python's aiohttp,
-  \`max_field_size\`).
+  nonce of another form is refused with 400. One of these headers has
+  about 26,000 characters, which some HTTP clients refuse: add
+  \`X-KubeTEE-Evidence-Format: compact\` to get the same evidence in values of
+  at most 6,000 characters.
 - Request header \`X-KubeTEE-Proof: 1\`: a proof signed by the gateway comes back
   in \`X-KubeTEE-Proof-*\` headers, with no such limit.
 ${proofLines()}
