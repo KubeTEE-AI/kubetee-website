@@ -32,7 +32,7 @@ const image = imageModels[0].id;
 const imageEdit = imageModels[1].id;
 
 /** The commit of the public verifier repository that the client encryption page copies the library from. */
-const libraryRevision = '4475bc780d5f5aa047d53ebb069c8810acb864d8';
+const libraryRevision = '9fea1c264d79be0d3d225a3b81b801b9b95214ba';
 
 const openai = (extra = '') => `import os
 from openai import OpenAI
@@ -730,7 +730,7 @@ async function handle(request) {
 }
 
 export const GET = handle; // /api/kubetee/v1/attestation
-export const POST = handle; // /api/kubetee/v1/chat/completions`,
+export const POST = handle; // /api/kubetee/v1/chat/completions and your other routes`,
   },
   {
     id: 'e2ee-page', page: 'client-encryption', lang: 'javascript', label: '4. In the page of your app', kind: 'setup',
@@ -752,13 +752,42 @@ export async function ask(question, show) {
     });
     if (!answer.stream) return show("KubeTEE refused: " + (await answer.text()));
     for await (const event of answer.events()) {
-      show(JSON.parse(event).choices[0]?.delta?.content ?? "");
+      const part = JSON.parse(event);
+      if (part.error) return show("The model stopped: " + part.error.message);
+      show(part.choices[0]?.delta?.content ?? "");
     }
   } catch (error) {
     if (!(error instanceof KubeTeeE2eeError)) throw error;
     show("No complete, checked answer: " + error.check);
   }
 }`,
+  },
+  {
+    id: 'e2ee-routes', page: 'client-encryption', lang: 'javascript', label: 'Two other routes, tried like ask.mjs', kind: 'request',
+    code: `import { createClient } from "./kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai",
+  headers: { Authorization: \`Bearer \${process.env.KUBETEE_API_KEY}\` },
+});
+
+const answer = await kubetee.responses({
+  model: "${auto}",
+  store: false, // without this the gateway refuses the request
+  max_output_tokens: 1000,
+  input: "Say hello in one short sentence.",
+});
+if (!answer.ok) throw new Error(\`\${answer.status}: \${await answer.text()}\`);
+const { output } = await answer.json();
+console.log(output.find((item) => item.type === "message").content[0].text);
+
+const vectors = await kubetee.embeddings({
+  model: "${embedding}",
+  input: ["The first text", "The second text"],
+});
+if (!vectors.ok) throw new Error(\`\${vectors.status}: \${await vectors.text()}\`);
+const { data } = await vectors.json();
+for (const { embedding } of data) console.log(embedding.length, "numbers");`,
   },
   { id: 'install-cryptography', page: 'evidence-reference', lang: 'bash', label: 'Terminal', kind: 'setup', code: 'pip install --upgrade cryptography' },
   {

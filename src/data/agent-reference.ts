@@ -237,16 +237,12 @@ fails. Its command \`verify-headers\` checks evidence that came in headers: exit
 code 3 means that no check failed and that the last line names what is not
 proven. It cannot check the proof.
 
-An app whose users reach KubeTEE through a server of its own can encrypt chat
-requests in the browser, for the gateway (\`kubetee-e2ee/1\`, chat completions
-only). The gateway decrypts them inside its TEE, and the way from the gateway to
-the model stays as it is. How to use the library, and what stays visible:
-https://kubetee.ai/docs/client-encryption.
-
-An app whose users reach KubeTEE through a server of its own can encrypt chat
-requests in the browser, for the gateway (\`kubetee-e2ee/1\`, chat completions
-only). The gateway decrypts them inside its TEE, and the way from the gateway to
-the model stays as it is. How to use the library, and what stays visible:
+An app whose users reach KubeTEE through a server of its own can encrypt its
+requests in the browser, for the gateway (\`kubetee-e2ee/1\`). This works for chat
+completions, Responses (only with \`store: false\`), Anthropic Messages,
+embeddings, decisions and new images; not for image edits, video or MCP. The
+gateway decrypts them inside its TEE, and the way from the gateway to the model
+stays as it is. How to use the library, and what stays visible:
 https://kubetee.ai/docs/client-encryption.
 
 ## Keys and credit

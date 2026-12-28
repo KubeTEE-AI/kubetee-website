@@ -15,21 +15,32 @@ const toc = {
   first: 'What is checked before anything is sent',
   try: 'Try it',
   app: 'Use it in your app',
+  routes: 'What you can encrypt',
 };
 
 const visible = [
-  ['Model', 'The request hides the name, but the answer brings it back in the header `x-litellm-model-group`'],
+  ['Route', 'Which kind of request it was: chat, embeddings, an image, and so on'],
+  ['Model', 'The request hides the name, but the answer brings it back in the header `x-litellm-model-group`. For an image it is only an id'],
   ['Size', 'How long the request and the answer are, to within 256 bytes. For a stream also the number of parts'],
   ['Time', 'When a request was made, how long the answer took and, for a stream, when each part came'],
-  ['Cost', 'What the key has spent and, without streaming, what the answer cost, so that you can bill. With the public prices this also shows the number of tokens'],
+  ['Cost', 'What the key has spent and, without streaming, what the answer cost, so that you can bill. With the public prices this also shows the number of tokens, or how many images and in what size'],
   ['Result', 'The HTTP status: whether the request worked'],
+];
+const routes = [
+  ['chat', '/v1/chat/completions', 'chat', 'Also as a stream'],
+  ['responses', '/v1/responses', 'responses', 'Also as a stream. It needs `store: false`: without it the answer can be kept, and your server could fetch it later with its key. The gateway refuses such a request'],
+  ['messages', '/v1/messages', 'messages', 'Also as a stream. With `store: false` you also ask the model provider not to keep the answer'],
+  ['embeddings', '/v1/embeddings', 'embeddings', 'The texts and their vectors are both encrypted'],
+  ['decisions', '/v1/decisions', 'decisions', 'Questions about a text'],
+  ['systemone', '/v1/systemone', 'decisions', 'The same questions in the System One form'],
+  ['images', '/v1/images/generations', 'images', 'Ask for `response_format: "b64_json"`, so that the image comes inside the answer. `answer.modelGroup` stays empty'],
 ];
 const repository = 'https://github.com/KubeTEE-AI/kubetee-attestation-verifier';
 ---
 
 <DocsLayout slug="client-encryption" toc={toc}>
   <p slot="intro">
-    The browser of your user encrypts a chat request for the KubeTEE gateway. Your server passes it on and cannot read it. Only the
+    The browser of your user encrypts a request for the KubeTEE gateway. Your server passes it on and cannot read it. Only the
     gateway can, inside its TEE. The name of the format is <code>kubetee-e2ee/1</code>.
   </p>
 
@@ -67,7 +78,7 @@ const repository = 'https://github.com/KubeTEE-AI/kubetee-attestation-verifier';
       This page says nothing about the way from the gateway to the model.
     </li>
     <li>
-      <strong>Chat completions only.</strong> Responses, Anthropic Messages, embeddings, decisions, images, video and
+      <strong>Not every route.</strong> You can encrypt <a href="#routes">seven kinds of request</a>. Changing an image, video and
       <a href="/docs/tools">tool calls to KubeTEE</a> are not covered.
     </li>
     <li>
@@ -117,13 +128,14 @@ const repository = 'https://github.com/KubeTEE-AI/kubetee-attestation-verifier';
 
   <H id="app" toc={toc} />
   <p>
-    Your server needs one route that adds the key and passes everything else on as it is. The library has one for servers that work with the
+    Your server adds the key and passes everything else on as it is. The library has a function for that, for servers that work with the
     standard <code>Request</code> and <code>Response</code>:
   </p>
   <CodeBlock id="e2ee-server" />
   <p class="note">
     Keep the key on the server, and check who is calling. Without that check, anyone who finds the route spends your credit. The server
-    cannot see which model a request asks for, so it cannot refuse a model beforehand.
+    cannot see which model a request asks for, so it cannot refuse a model beforehand. Take the routes your page does not use out of the
+    list in <code>relay.mjs</code>.
   </p>
   <p>Serve the folder <code>kubetee-e2ee</code> with your app. Then the page can ask:</p>
   <CodeBlock id="e2ee-page" />
@@ -133,7 +145,23 @@ const repository = 'https://github.com/KubeTEE-AI/kubetee-attestation-verifier';
   </p>
   <p>
     An error of the gateway, such as a wrong key, comes back as an answer with its status. A <code>KubeTeeE2eeError</code> means that there is
-    no complete answer you can trust: <code>check</code> names what failed, and <code>reason</code> says why. All options and checks are in the
+    no complete answer you can trust: <code>check</code> names what failed, and <code>reason</code> says why. When the model fails in the
+    middle of a stream, the error comes as an event and the stream ends as usual, so look for it as above. All options and checks are in the
     <a href={`${repository}/blob/main/js/README.md`} rel="noopener">guide of the library</a>.
   </p>
+
+  <H id="routes" toc={toc} />
+  <p>
+    The library has a method for each of these routes. Give it what you would send without encryption. The checks are the same for all of
+    them, and the answer opens in the same way.
+  </p>
+  <table class="routes">
+    <thead><tr><th scope="col">Method</th><th scope="col">Route</th><th scope="col">Good to know</th></tr></thead>
+    <tbody>
+      {routes.map(([method, route, slug, text]) => (
+        <tr><th scope="row"><code>{method}</code></th><td><a href={`/docs/${slug}`}><code class="whole">POST {route}</code></a></td><td><Text text={text} /></td></tr>
+      ))}
+    </tbody>
+  </table>
+  <CodeBlock id="e2ee-routes" />
 </DocsLayout>
