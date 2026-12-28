@@ -3852,9 +3852,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.16 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.16 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.16 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.17 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.17 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.17 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3883,7 +3883,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.16 codex")
+        launcher = self.block("kubetee-launcher 2.2.17 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3918,7 +3918,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.16 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.17 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4228,7 +4228,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.16 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.17 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
@@ -4625,11 +4625,15 @@ class RustToolchainTest(unittest.TestCase):
             for b in blocks:
                 if opener in b and "cargo install --locked" not in b:
                     self.assertNotIn("rustup", b, opener)
-        # The pin is what it was.
+        # The pinned commit holds its own Cargo.lock: --locked pins nothing without one.
         install = next(b for b in blocks if "cargo install --locked" in b)
-        self.assertIn("VERIFIER_REV=a91c52f11e38e06113ec723d10282d4e845c8eb5", install)
+        self.assertIn("VERIFIER_REV=4475bc780d5f5aa047d53ebb069c8810acb864d8", install)
         self.assertIn('--rev "$VERIFIER_REV" kubetee-attestation-verifier', install)
         self.assertNotIn("rustup", install.replace("rustup has no default toolchain", ""))
+        self.assertNotIn("a91c52f", self.doc)
+        self.assertIn("It must print one line with `rev=4475bc780d5f5aa047d53ebb069c8810acb864d8`", self.flat)
+        self.assertIn("fetches AMD's list of withdrawn certificates from `kdsintf.amd.com`; without that list the check "
+                      "fails", self.flat)
         core = " ".join((ROOT / "SKILL.md").read_text().split())
         self.assertIn("follow **Rust for the verifier** in `parts/hub-skills.md`: it asks the user before it installs "
                       "or updates Rust, and never changes the pin above.", core)

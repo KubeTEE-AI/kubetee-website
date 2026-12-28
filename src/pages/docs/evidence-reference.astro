@@ -94,7 +94,7 @@ const errors = [
 
   <H id="order" toc={toc} />
   <ol>
-    <li><strong>The number.</strong> <code>nonce</code> is the one you sent. Only your program can check this: the verifier does not know your number.</li>
+    <li><strong>The number.</strong> <code>nonce</code> is the one you sent. Only your program can check this: <code>verify</code> does not know your number.</li>
     <li><strong>The processor.</strong> The report is signed by an AMD processor, and its certificates lead to AMD.</li>
     <li><strong>The binding.</strong> <code>report_data</code> in the report holds your number and the key of the gateway.</li>
     <li>
@@ -105,13 +105,14 @@ const errors = [
     <li><strong>The connection.</strong> The certificate of the connection that brought the evidence has the key from the evidence.</li>
   </ol>
   <p>
-    The verifier does points 2 to 6. It ends with exit code 0 for a pass and 1 for a fail. Any other code, for example 2 when a file is
+    The command <code>verify</code> does points 2 to 6. It ends with exit code 0 for a pass and 1 for a fail. Any other code, for example 2 when a file is
     missing, means that nothing was checked: treat it as a fail. A list that is there but cannot be read is skipped, and the verifier can
     still say <code>VERDICT PASS</code>, so also look for the line <code>PASS reference-measurement</code>.
   </p>
   <p>
-    A pass does not cover the text of <code>initdata_toml</code>. Before you rely on that file, compare it with <code>host_data</code> in the
-    report, as the program under <a href="#published">What we publish</a> does.
+    A pass also covers the text of <code>initdata_toml</code>, the start-up file in the evidence: its hash must be the
+    <code>host_data</code> in the signed report. The line is <code>PASS deployment-config</code>. For the configuration that this file names,
+    use the program under <a href="#published">What we publish</a>.
   </p>
   <p>
     An older list with a good signature passes too. To refuse one, save the version from the line
@@ -182,7 +183,10 @@ const errors = [
     <tbody>{compact.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
   </table>
   <p>
-    The verifier version on these pages reads neither form. For a complete check use <code>GET /v1/attestation</code>.
+    The command <code>verify-headers</code> of the verifier checks both forms. Save the headers with <code>curl -D headers.txt</code>, and
+    give it that file, your number and our signed list: <code>--headers</code>, <code>--nonce</code> and <code>--reference</code>. The headers
+    hold less than the JSON, so a good check ends with exit code 3, and its last line names what is not proven. For a complete check use
+    <code>GET /v1/attestation</code>.
   </p>
 
   <H id="provider" toc={toc} />

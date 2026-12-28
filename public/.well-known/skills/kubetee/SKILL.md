@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.16
+version: 2.2.17
 author: KubeTEE AI
 license: PolyForm-Shield-1.0.0
 metadata:
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.16"
+THIS_COPY = "2.2.17"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.16"
+THIS_COPY = "2.2.17"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -1101,7 +1101,7 @@ Install the independent verifier from source at a pinned commit (needs Rust
 1.88 or later, `cargo`), into its own directory, not on your `PATH`:
 
 ```bash
-VERIFIER_REV=a91c52f11e38e06113ec723d10282d4e845c8eb5
+VERIFIER_REV=4475bc780d5f5aa047d53ebb069c8810acb864d8
 VERIFIER_HOME="$HOME/.local/share/kubetee-attestation-verifier"
 cargo --version >/dev/null 2>&1 \
   || { echo "cargo does not work here (not installed, or rustup has no default toolchain): see the text below, then run this block again"; false; } \
@@ -1116,10 +1116,11 @@ Before this block, and when it prints `cargo does not work here`, follow
 it installs or updates Rust, and never changes the pin above.
 
 [//]: # (part parts/hub-skills.md rust)
-It must print one line with `rev=a91c52f11e38e06113ec723d10282d4e845c8eb5` and
+It must print one line with `rev=4475bc780d5f5aa047d53ebb069c8810acb864d8` and
 exit 0; if not, stop and tell the user. A re-run keeps that copy or replaces
 an older one. The commit pins the source and `--locked` pins every dependency
-to its `Cargo.lock`.
+to its `Cargo.lock`. When it runs, it also fetches AMD's list of withdrawn
+certificates from `kdsintf.amd.com`; without that list the check fails.
 
 Check the evidence and the reference with it, and fail closed on any
 mismatch:

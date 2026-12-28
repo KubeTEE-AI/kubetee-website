@@ -233,7 +233,15 @@ that the model behind the gateway runs in a TEE.
 Check the JSON of \`GET /v1/attestation\` with
 https://github.com/KubeTEE-AI/kubetee-attestation-verifier against
 https://kubetee.ai/.well-known/tee-measurements.json, and stop when the check
-fails. It cannot check the proof, or evidence that came in headers, yet.
+fails. Its command \`verify-headers\` checks evidence that came in headers: exit
+code 3 means that no check failed and that the last line names what is not
+proven. It cannot check the proof.
+
+An app whose users reach KubeTEE through a server of its own can encrypt chat
+requests in the browser, for the gateway (\`kubetee-e2ee/1\`, chat completions
+only). The gateway decrypts them inside its TEE, and the way from the gateway to
+the model stays as it is. How to use the library, and what stays visible:
+https://kubetee.ai/docs/client-encryption.
 
 An app whose users reach KubeTEE through a server of its own can encrypt chat
 requests in the browser, for the gateway (\`kubetee-e2ee/1\`, chat completions
