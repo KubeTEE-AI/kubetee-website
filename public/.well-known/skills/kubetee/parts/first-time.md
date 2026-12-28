@@ -241,7 +241,7 @@ blocks are simulated answers, not defaults of this skill.
   keep it once as `<name>.before-kubetee` and replace it, or skip that
   agent?"**
 
-**Defaults, not asked.** Use these, and show them to the user once, in the
+**Defaults, not asked.** Use these, and show them to the user once, right
 after the model question (and in the same message as **Fund the wallet** when that
 message must be sent), ending with *"Tell me if you want any of
 these changed."* Change one only when the user says so:

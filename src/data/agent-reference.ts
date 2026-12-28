@@ -243,6 +243,12 @@ only). The gateway decrypts them inside its TEE, and the way from the gateway to
 the model stays as it is. How to use the library, and what stays visible:
 https://kubetee.ai/docs/client-encryption.
 
+An app whose users reach KubeTEE through a server of its own can encrypt chat
+requests in the browser, for the gateway (\`kubetee-e2ee/1\`, chat completions
+only). The gateway decrypts them inside its TEE, and the way from the gateway to
+the model stays as it is. How to use the library, and what stays visible:
+https://kubetee.ai/docs/client-encryption.
+
 ## Keys and credit
 
 - 1 gamma is 1 USD of credit. All keys of a hotkey spend from one balance.
