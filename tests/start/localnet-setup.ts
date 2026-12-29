@@ -39,18 +39,30 @@ export function send(api: ApiPromise, tx: any, from: KeyringPair): Promise<strin
   });
 }
 
+/** Sends an admin call, again while the chain holds them back: it does so shortly before each round of weights. */
+async function admin(api: ApiPromise, call: any, from: KeyringPair) {
+  for (let tries = 0; ; tries++) {
+    try {
+      return await send(api, api.tx.sudo.sudo(call), from);
+    } catch (error) {
+      if (tries === 60 || (error as Error).message !== 'AdminActionProhibitedDuringWeightsWindow') throw error;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+  }
+}
+
 export async function enableGamma(service: string) {
   const { api, alice, bob } = await localChain();
-  const { subtensorModule, sudo, adminUtils, system } = api.tx;
+  const { subtensorModule, adminUtils, system } = api.tx;
   const store = api.query.subtensorModule;
   const set: [string, string][] = [
     [store.services.key(LOCAL_NETUID, service), u8aToHex(api.createType('Bytes', 'http://localhost').toU8a())],
     [store.subtokenEnabled.key(LOCAL_NETUID), '0x01'],
   ];
-  await send(api, sudo.sudo(system.setStorage(set)), alice);
-  await send(api, sudo.sudo(adminUtils.sudoSetGammaEnabled(true)), alice);
-  await send(api, sudo.sudo(adminUtils.sudoSetSubnetGammaEnabled(LOCAL_NETUID, true)), alice);
-  await send(api, sudo.sudo(adminUtils.sudoSetTaoUsdPriceOracle(bob.address)), alice);
+  await admin(api, system.setStorage(set), alice);
+  await admin(api, adminUtils.sudoSetGammaEnabled(true), alice);
+  await admin(api, adminUtils.sudoSetSubnetGammaEnabled(LOCAL_NETUID, true), alice);
+  await admin(api, adminUtils.sudoSetTaoUsdPriceOracle(bob.address), alice);
   // The chain drops a price after 300 blocks, which a local chain makes in about a minute.
   const feed = () => send(api, subtensorModule.feedTaoUsdPrice(170_000_000_000n), bob);
   await feed();

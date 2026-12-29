@@ -9,6 +9,9 @@
 /src/pages/llms-full.txt.ts   @pamanseau
 /src/data/agent-reference.ts  @pamanseau
 
+# The page that takes payments
+/src/start/                   @pamanseau
+
 # Inputs of the signed records
 /entries/                     @pamanseau
 /measurements-entries/        @pamanseau

@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAccount, type Account } from '../../src/start/account.ts';
 import { type Chain, type Payment, TransactionError } from '../../src/start/chain.ts';
-import { finish, LostPayment, payAndCreateKey, readAccount, resume, type Step } from '../../src/start/flow.ts';
+import { finish, LostPayment, payAndCreateKey, readAccount, resume, type Step, UnfinishedPayment } from '../../src/start/flow.ts';
 import { type Gateway, GatewayError } from '../../src/start/gateway.ts';
 import { UNIT } from '../../src/start/money.ts';
 
@@ -24,8 +24,8 @@ function world({ deposit = 0n, spent = 0n, delay = 2 } = {}) {
     fee: async () => 1n,
     payer: async () => null,
     finalized: vi.fn(async () => 100),
-    mint: vi.fn(async (_: Payment, onSent: () => void) => {
-      onSent();
+    mint: vi.fn(async (_: Payment, onSigned: () => void) => {
+      onSigned();
       state.deposit += usd(10);
       return usd(10);
     }),
@@ -197,6 +197,41 @@ describe('paying', () => {
     }
   });
 
+  it('stays with a payment through any number of retries, and waits for its credit', async () => {
+    // 15 paid and 15 of bonus before: the old credit alone would pass for the new payment.
+    const { state, chain, gateway } = world({ spent: usd(15) });
+    let bonus = usd(15);
+    let down = false;
+    gateway.credited = async () => {
+      if (down) throw new GatewayError('unreachable', 'KubeTEE did not answer.');
+      const credit = state.delay-- > 0 ? usd(30) : state.spent + bonus;
+      return { credited: credit, remaining: credit };
+    };
+    const spend = chain.spend;
+    chain.spend = async (...args) => {
+      await spend(...args);
+      down = true;
+      state.delay = 3;
+    };
+    let error = await payAndCreateKey({ chain, gateway, sleep }, account, payment).catch((e) => e);
+    for (let i = 0; i < 2; i++) {
+      expect(error).toBeInstanceOf(UnfinishedPayment);
+      expect(error.message).toContain('Your payment is safe');
+      error = await finish({ chain, gateway, sleep }, account, error.before).catch((e) => e);
+    }
+    down = false;
+    expect((await finish({ chain, gateway, sleep }, account, error.before)).credited).toBe(usd(40));
+    expect(chain.mint).toHaveBeenCalledTimes(1);
+  });
+
+  it('waits until the chain shows the payment before it goes on', async () => {
+    const { state, chain, gateway } = world({ spent: usd(30) });
+    let stale = 3;
+    chain.deposit = async () => (state.deposit && stale-- > 0 ? 0n : state.deposit);
+    expect((await payAndCreateKey({ chain, gateway, sleep }, account, payment)).credited).toBe(usd(40));
+    expect(chain.spend).toHaveBeenCalledWith(account, usd(10));
+  });
+
   it('adds to an account that already has credit and waits for the new part', async () => {
     const { chain, gateway } = world({ spent: usd(30) });
     const receipt = await payAndCreateKey({ chain, gateway, sleep }, account, payment);
@@ -228,8 +263,9 @@ describe('finishing from the account file', () => {
     expect((await finish({ chain, gateway, sleep }, account)).credited).toBe(usd(5));
   });
 
-  it('waits for a lost spend that lands late', async () => {
+  it('waits for a lost spend that lands late, and says so', async () => {
     const { state, chain, gateway } = world({ deposit: usd(5) });
+    const notices: string[] = [];
     chain.spend = async () => {
       throw new TransactionError('unknown', 'lost', 164);
     };
@@ -239,7 +275,9 @@ describe('finishing from the account file', () => {
       state.deposit = 0n;
       state.spent = usd(5);
     };
-    expect((await finish({ chain, gateway, sleep: later }, account)).credited).toBe(usd(5));
+    const onNotice = (text: string) => notices.push(text);
+    expect((await finish({ chain, gateway, sleep: later, onNotice }, account)).credited).toBe(usd(5));
+    expect(notices).toEqual([expect.stringContaining('Your payment is safe'), '']);
   });
 
   it('never says that nothing was paid when only the second step failed', async () => {

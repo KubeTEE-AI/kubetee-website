@@ -78,7 +78,7 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
   }, 60_000);
 
   /** The page's chain through a connection the test can cut. It comes back by itself, as in a browser. */
-  async function shakyChain() {
+  async function shakyChain(onNews = () => {}) {
     const sockets = new Set<Socket>();
     const proxy = createServer((near) => {
       const far = connect(9944, '127.0.0.1');
@@ -87,6 +87,8 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
         one.pipe(other);
         one.on('error', () => {}).on('close', () => other.destroy());
       }
+      // The node's first word on a transaction: it has it.
+      far.on('data', (data) => data.includes('author_extrinsicUpdate') && onNews());
     });
     await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
     const { port } = proxy.address() as AddressInfo;
@@ -95,29 +97,20 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
   }
 
   it('finishes when the connection is cut right after the payment was sent', async () => {
-    const { shaky, cut, close } = await shakyChain();
+    let news = 0;
+    const { shaky, cut, close } = await shakyChain(() => news++ || cut());
     const account = await createAccount();
     const quote = await quoteForUsd(usd(5), shaky.gammaFor);
     const notices: string[] = [];
-    let mints = 0;
-    const cutting: Chain = {
-      ...shaky,
-      mint: (payment, onSent) => {
-        mints++;
-        return shaky.mint(payment, () => {
-          onSent();
-          cut();
-        });
-      },
-    };
-    const payment = { payer: alice.address, signer: extensionSigner(api, alice, []), hotkey: account.address, quote };
+    const prompts: any[] = [];
+    const payment = { payer: alice.address, signer: extensionSigner(api, alice, prompts), hotkey: account.address, quote };
     const receipt = await payAndCreateKey(
-      { ...services(), chain: cutting, onNotice: (text) => notices.push(text) },
+      { ...services(), chain: shaky, onNotice: (text) => notices.push(text) },
       account,
       payment,
     );
     expect(receipt.key).toMatch(/^sk-/);
-    expect(mints).toBe(1);
+    expect(prompts).toHaveLength(1);
     expect(notices).toEqual([expect.stringContaining('Do not pay again'), '']);
     close();
   }, 60_000);

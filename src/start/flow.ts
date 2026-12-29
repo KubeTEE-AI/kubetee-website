@@ -73,6 +73,18 @@ export class LostPayment extends TransactionError {
   }
 }
 
+/** The payment is made, and the steps after it are not. `finish` goes on from the account as it was before. */
+export class UnfinishedPayment extends PageError {
+  constructor(
+    readonly before: AccountState,
+    why: string,
+  ) {
+    super(
+      `Your payment is safe in your account. Nothing is lost. ${why} Press \u201cTry to finish\u201d, or open your account file here later.`,
+    );
+  }
+}
+
 /** Pays, turns the payment into credit and makes a key. The wallet is asked once. */
 export async function payAndCreateKey(
   services: Services,
@@ -100,11 +112,7 @@ export async function resume(services: Services, account: Account, lost: LostPay
   const { before } = lost;
   onStep?.('payment');
   onNotice?.('This page lost sight of the payment and is looking for it on the chain. Do not pay again. This can take ten minutes.');
-  const paid = await cameThrough(chain, lost, sleep, async () => {
-    // Another tab may have turned it into credit already, so count both.
-    const now = (await chain.deposit(account.address)) + (await chain.spent(account.address));
-    return now > before.deposit + before.spent;
-  });
+  const paid = await cameThrough(chain, lost, sleep, paidSince(chain, account, before));
   if (paid === null) throw lost;
   if (!paid) {
     throw new TransactionError('failed', 'The payment did not reach the chain in time, and it no longer can. Nothing was paid.');
@@ -113,10 +121,14 @@ export async function resume(services: Services, account: Account, lost: LostPay
   return finish(services, account, before);
 }
 
+/** Whether the chain shows more paid than before. Another tab may have turned it into credit already, so count both. */
+const paidSince = (chain: Chain, account: Account, before: AccountState) => async () =>
+  (await chain.deposit(account.address)) + (await chain.spent(account.address)) > before.deposit + before.spent;
+
 /** Whether a transaction this page lost sight of has landed: yes, no and never will, or null for no answer. */
 async function cameThrough(
   chain: Chain,
-  { expires }: TransactionError,
+  { expires }: { expires: number | null },
   sleep: (ms: number) => Promise<void>,
   landed: () => Promise<boolean>,
 ): Promise<boolean | null> {
@@ -134,23 +146,30 @@ async function cameThrough(
   return null;
 }
 
-/** Turns whatever the account holds into credit, waits for it and makes a key. */
-export async function finish(
-  services: Services,
-  account: Account,
-  before?: AccountState,
-): Promise<Receipt> {
+/**
+ * Turns whatever the account holds into credit, waits for it and makes a key. `before` is the account
+ * without the payment to finish; leave it out when no payment is known.
+ */
+export async function finish(services: Services, account: Account, before?: AccountState): Promise<Receipt> {
   const { chain, gateway, onStep, sleep = pause } = services;
-  let paid = !!before;
+  let start = before;
   try {
-    const start = before ?? (await readAccount(services, account));
-    if (!start.deposit && !start.spent && !start.credited && !before) {
-      throw new PageError('No payment has reached this account, so there is no credit to make a key for.');
+    if (!start) {
+      const now = await readAccount(services, account);
+      if (!now.deposit && !now.spent && !now.credited) {
+        throw new PageError('No payment has reached this account, so there is no credit to make a key for.');
+      }
+      // A deposit is a payment to finish, from now on whatever happens.
+      if (now.deposit) start = before = { ...now, deposit: 0n };
+      else start = now;
+    }
+    // A node can be a block behind, so the payment may not show at once.
+    if (before && !(await cameThrough(chain, { expires: null }, sleep, paidSince(chain, account, before)))) {
+      throw new LostPayment(before, null);
     }
     const deposit = await chain.deposit(account.address);
-    paid ||= deposit > 0n;
     onStep?.('credit');
-    if (deposit > 0n) await spendAll(chain, account, deposit, sleep);
+    if (deposit > 0n) await spendAll(services, account, deposit);
     const spent = await chain.spent(account.address);
     const grown = start.credited + (spent - start.spent);
     const target = grown > spent ? grown : spent;
@@ -159,21 +178,22 @@ export async function finish(
     const name = keyAlias();
     return { key: await gateway.createKey(account, name), name, ...balance };
   } catch (error) {
-    if (!paid) throw error;
-    throw new PageError(
-      `Your payment is safe in your account. Nothing is lost. ${told(error)} Press \u201cTry to finish\u201d, or open your account file here later.`,
-    );
+    if (!before || error instanceof LostPayment) throw error;
+    throw new UnfinishedPayment(before, told(error));
   }
 }
 
-async function spendAll(chain: Chain, account: Account, deposit: bigint, sleep: (ms: number) => Promise<void>) {
+async function spendAll({ chain, onNotice, sleep = pause }: Services, account: Account, deposit: bigint) {
   const gone = async () => (await chain.deposit(account.address)) < deposit;
   try {
     await chain.spend(account, deposit);
   } catch (error) {
     // Another tab may have been first, or the answer was lost: the chain says whether it is done.
     if (error instanceof TransactionError && error.outcome === 'unknown') {
-      if (await cameThrough(chain, error, sleep, gone)) return;
+      onNotice?.('The connection was lost while your credit was being added. Your payment is safe. This page is looking on the chain, which can take ten minutes.');
+      const done = await cameThrough(chain, error, sleep, gone);
+      onNotice?.('');
+      if (done) return;
     } else {
       await sleep(POLL_MS);
       if (await gone()) return;

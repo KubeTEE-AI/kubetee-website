@@ -29,7 +29,7 @@ export interface Gateway {
 
 const REFUSALS: Record<string, string> = {
   unknown_account: 'No payment has reached this account yet.',
-  limit_reached: 'This account already has as many keys as KubeTEE allows. Use one of them.',
+  limit_reached: 'This account already has as many keys as KubeTEE allows, blocked ones included. Use one of them, or ask on Discord.',
   rate_limited: 'Too many new keys in a short time. Try again in ten minutes.',
 };
 

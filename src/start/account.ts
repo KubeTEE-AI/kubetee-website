@@ -37,10 +37,14 @@ export async function openAccount(file: string, password: string): Promise<Accou
     json = JSON.parse(file);
     if (typeof json.address !== 'string' || typeof json.encoded !== 'string') throw new Error();
     if (!json.encoding.content.includes('sr25519')) throw new Error();
-    // Never open the file of a visitor's own wallet, which has the same format.
-    if (json.meta.name !== FILE_NAME) throw new Error();
   } catch {
     throw new PageError('This is not a KubeTEE account file.');
+  }
+  // Never open the file of a visitor's own wallet, which has the same format.
+  if (json.meta?.name !== FILE_NAME) {
+    throw new PageError(
+      `This is not a KubeTEE account file, but the file of a wallet account. Did you import your KubeTEE account into a wallet? Then name it \u201c${FILE_NAME}\u201d there and export it again.`,
+    );
   }
   const account = keyring().createFromJson(json);
   try {

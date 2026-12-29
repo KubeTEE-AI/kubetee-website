@@ -52,6 +52,10 @@ browser storage or logged; every dependency is bundled and pinned; the page's co
 policy allows requests to the Bittensor endpoint and the KubeTEE gateway only. A payment the page lost
 sight of is looked up on the chain until it arrives or expires, so nobody is asked to pay twice.
 
+For support: the account file finishes a stopped payment on the page. If the file or its password is
+lost before the payment became credit, the gamma still belongs to the wallet that paid: `btcli gamma
+withdraw`, signed by that wallet, takes it out of the account's deposit.
+
 ```bash
 pnpm test                       # types and unit tests, no network
 

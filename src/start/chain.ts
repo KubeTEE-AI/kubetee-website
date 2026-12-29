@@ -39,7 +39,7 @@ export interface Chain {
   /** Network fee of the payment. */
   fee(payment: Omit<Payment, 'signer'>): Promise<bigint>;
   /** Buys gamma for the account; returns the gamma bought. Resolves once in a block. */
-  mint(payment: Payment, onSent: () => void): Promise<bigint>;
+  mint(payment: Payment, onSigned: () => void): Promise<bigint>;
   /** Gamma bought for the account and not yet turned into credit. */
   deposit(hotkey: string): Promise<bigint>;
   /** The only wallet the chain lets pay into the account, or null before its first payment. */
@@ -101,12 +101,15 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
     return withTimeout(back, 30_000, 'The connection to the network was lost.');
   }
 
-  async function submit(signed: SubmittableExtrinsic, onSent?: () => void): Promise<SubmittableResult> {
+  const height = async () => (await api.rpc.chain.getHeader()).number.toNumber();
+
+  /** `seen` is the height before the signature: after a new connection the next node may be behind. */
+  async function submit(signed: SubmittableExtrinsic, seen: number): Promise<SubmittableResult> {
     // The connection may have been cut while the wallet was open. Nothing is sent before it is back,
     // so until then the answer is certain: nothing was paid.
     const expires = await connected()
-      .then(() => api.rpc.chain.getHeader())
-      .then(({ number }) => expiryBlock(signed.era, number.toNumber()))
+      .then(height)
+      .then((head) => expiryBlock(signed.era, Math.max(seen, head)))
       .catch(() => {
         throw new TransactionError('rejected', 'The connection to the network was lost before anything was sent.');
       });
@@ -143,7 +146,6 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
         .then((unsubscribe: () => void) => {
           stop = unsubscribe;
           if (done) unsubscribe();
-          else onSent?.();
         })
         .catch((error: Error) => {
           // 1010 and its neighbours are the node refusing the transaction before it enters the pool,
@@ -171,8 +173,9 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
     async fee(payment) {
       return (await mintCall(payment).paymentInfo(payment.payer)).partialFee.toBigInt();
     },
-    async mint(payment, onSent) {
+    async mint(payment, onSigned) {
       const call = mintCall(payment);
+      const head = await height().catch(() => 0);
       let signed: SubmittableExtrinsic;
       try {
         signed = await call.signAsync(payment.payer, {
@@ -188,7 +191,8 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       if (signed.method.toHex() !== call.method.toHex()) {
         throw new TransactionError('rejected', 'The wallet signed something else than this payment. Nothing was sent.');
       }
-      const result = await submit(signed, onSent).catch((error) => {
+      onSigned();
+      const result = await submit(signed, head).catch((error) => {
         if (!(error instanceof TransactionError) || error.outcome !== 'failed') throw error;
         throw new TransactionError('failed', `${error.message} Nothing was bought. At most the network fee was paid.`);
       });
@@ -208,8 +212,9 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       return ((await subtensorModule.gammaSpent(netuid, service, hotkey)) as any).toBigInt();
     },
     async spend(account, gamma) {
+      const head = await height();
       const signed = await api.tx.subtensorModule.spendGamma(service, netuid, gamma).signAsync(account, { nonce: -1 });
-      await submit(signed);
+      await submit(signed, head);
     },
     async finalized() {
       const { number } = await api.rpc.chain.getHeader(await api.rpc.chain.getFinalizedHead());

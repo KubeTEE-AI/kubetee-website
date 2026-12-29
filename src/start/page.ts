@@ -1,13 +1,14 @@
 // The page: reads the form, shows what flow.ts does, and shows the key. Nothing here writes to
 // storage, logs, or sends anything except through chain.ts and gateway.ts.
 import { type Account, createAccount, encryptAccount, openAccount } from './account.ts';
-import { type Chain, connectChain, TransactionError } from './chain.ts';
+import { type Chain, connectChain } from './chain.ts';
 import { EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
 import { PageError, told } from './errors.ts';
 import {
   type AccountState,
   finish,
   LostPayment,
+  UnfinishedPayment,
   payAndCreateKey,
   readAccount,
   type Receipt,
@@ -328,26 +329,17 @@ async function run(mine: Account, work: () => Promise<Receipt>, paying: boolean)
     busy = false;
     showNotice('');
     const lost = error instanceof LostPayment ? error : null;
-    const nothingPaid = paying && !lost && !(await somethingPaid(mine, error));
+    const unfinished = error instanceof UnfinishedPayment ? error.before : undefined;
+    const nothingPaid = paying && !lost && !unfinished;
     const text = told(error);
     $('progress-title').textContent = 'Not finished';
     $('progress-status').textContent = nothingPaid && !/Nothing was/.test(text) ? `${text} Nothing was paid.` : text;
     show('progress-status', true);
     $('retry').textContent = lost ? 'Look again' : 'Try to finish';
-    $('retry').onclick = () => run(mine, () => (lost ? resume(services(), mine, lost) : finish(services(), mine)), !!lost);
+    $('retry').onclick = () => run(mine, () => (lost ? resume(services(), mine, lost) : finish(services(), mine, unfinished)), !!lost);
     show('retry', !nothingPaid);
-    show('back', nothingPaid || !paying);
-  }
-}
-
-/** After a stop: may this account hold a new payment? When in doubt, yes, so nobody pays twice. */
-async function somethingPaid(mine: Account, error: unknown): Promise<boolean> {
-  if (error instanceof TransactionError && error.outcome === 'rejected') return false;
-  try {
-    const [deposit, spent] = await Promise.all([chain!.deposit(mine.address), chain!.spent(mine.address)]);
-    return deposit + spent > (known ? known.deposit + known.spent : 0n);
-  } catch {
-    return true;
+    // The form behind it can pay again, so never while a payment is on its way.
+    show('back', !lost && !unfinished);
   }
 }
 
@@ -498,7 +490,8 @@ function bind() {
   $('open').addEventListener('click', openExisting);
   $('resume').addEventListener('click', () => {
     const mine = account;
-    void run(mine, () => finish(services(), mine), false);
+    const before = known?.deposit ? { ...known, deposit: 0n } : undefined;
+    void run(mine, () => finish(services(), mine, before), false);
   });
   $('back').addEventListener('click', backToForm);
   $('pay').addEventListener('click', pay);

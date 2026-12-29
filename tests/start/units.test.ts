@@ -125,7 +125,10 @@ describe('account file', () => {
     const mine = (await createAccount()) as any;
     const file = JSON.parse(encryptAccount(mine, 'correct horse'));
     file.meta.name = 'My main wallet';
-    await expect(openAccount(JSON.stringify(file), 'correct horse')).rejects.toThrow('not a KubeTEE account file');
+    const refused = openAccount(JSON.stringify(file), 'correct horse');
+    await expect(refused).rejects.toThrow('not a KubeTEE account file');
+    // A wallet may have renamed a KubeTEE account, so the text says how to get it back.
+    await expect(refused).rejects.toThrow('name it \u201cKubeTEE account\u201d there');
   });
   it('refuses a file whose address was changed', async () => {
     const [mine, other] = [await createAccount(), await createAccount()];
