@@ -16,7 +16,8 @@ With ``--pull-request N --head-ref REF`` the commit is instead the head of an
 open Fleet pull request into main, for a production change that keeps the
 image, signed before it is merged: REF must resolve to the commit, main must
 be an ancestor of it (the branch is up to date), and every path it changes
-against main must be under ``litellm/production`` (so ``scripts/`` is main's).
+against main must be under ``litellm/production`` (so ``scripts/`` is main's),
+except the workload record Fleet derives from the InitData.
 It is read like a deployed commit (no substitution) and reported with
 ``on_main=false``.
 
@@ -47,6 +48,12 @@ import tarfile
 import tempfile
 
 FLEET_PRODUCTION_DIR = "infrastructure/kubetee/infrastructure/litellm/production"
+FLEET_STAGING_DIR = "infrastructure/kubetee/infrastructure/litellm/staging"
+# Fleet derives this record from the InitData and requires it in every pull
+# request that changes one. The recompute never reads it.
+PULL_REQUEST_DERIVED_RECORDS = (
+    "infrastructure/kubetee/infrastructure/trustee/approvals/snp-workload-records.json",
+)
 # The only files a pull request signed before merge may change: data, never
 # code. The recompute imports the production directory's encode-initdata.py,
 # so anything else (and any mode other than a plain file) is refused.
@@ -93,9 +100,9 @@ def commit_is_pull_request_head(
 ) -> None:
     """Raise unless fleet_commit is head_ref, is on a branch of the Fleet
     repository itself (a fork's pull request head is on none), is up to date
-    with main_ref, and changes only the production directory against it, and
-    only data files (``PULL_REQUEST_DATA_SUFFIXES``,
-    plain file modes) inside it."""
+    with main_ref, and changes only the production directory (and the record
+    Fleet derives from it, ``PULL_REQUEST_DERIVED_RECORDS``) against it, and
+    only data files (``PULL_REQUEST_DATA_SUFFIXES``, plain file modes)."""
     resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{head_ref}^{{commit}}")
     if resolved.returncode != 0 or resolved.stdout.decode().strip() != fleet_commit:
         raise ValueError(f"fleet commit {fleet_commit} is not the head of the pull request ({head_ref})")
@@ -125,11 +132,15 @@ def commit_is_pull_request_head(
     paths = [path for _, path in entries]
     if not paths:
         raise ValueError("the pull request changes nothing against main")
-    outside = [path for path in paths if not path.startswith(FLEET_PRODUCTION_DIR + "/")]
+    outside = [
+        path for path in paths
+        if not path.startswith(FLEET_PRODUCTION_DIR + "/") and path not in PULL_REQUEST_DERIVED_RECORDS
+    ]
     if outside:
         raise ValueError(
             "a pull request may be signed before merge only when it changes nothing "
-            f"outside {FLEET_PRODUCTION_DIR}: {', '.join(sorted(outside)[:5])}"
+            f"outside {FLEET_PRODUCTION_DIR} (and Fleet's derived workload record): "
+            f"{', '.join(sorted(outside)[:5])}"
         )
     # Fail closed: only data files, as plain files (no executable bit, no
     # symbolic link, no submodule).
@@ -144,10 +155,11 @@ def commit_is_pull_request_head(
         )
 
 
-def _extract(fleet_dir: Path, fleet_commit: str, destination: Path) -> None:
+def _extract(
+    fleet_dir: Path, fleet_commit: str, destination: Path, directory: str = FLEET_PRODUCTION_DIR,
+) -> None:
     archive = _git(
-        fleet_dir, "archive", "--format=tar", fleet_commit, "--",
-        "scripts", FLEET_PRODUCTION_DIR,
+        fleet_dir, "archive", "--format=tar", fleet_commit, "--", "scripts", directory,
     )
     if archive.returncode != 0:
         raise ValueError(
@@ -271,8 +283,11 @@ def deployed(
     python: str = sys.executable,
     head_ref: str | None = None,
     branch_namespace: str = "refs/remotes/origin/",
+    directory: str = FLEET_PRODUCTION_DIR,
 ) -> dict:
     """Return the identity production pins at a Fleet main commit, or raise.
+
+    ``directory`` selects the environment (production unless named).
 
     With ``head_ref`` the commit is a pull request head instead (see
     ``commit_is_pull_request_head``) and ``on_main`` is False.
@@ -297,8 +312,8 @@ def deployed(
         root = Path(scratch)
         tree = root / "tree"
         tree.mkdir()
-        _extract(fleet_dir, fleet_commit, tree)
-        production = tree / FLEET_PRODUCTION_DIR
+        _extract(fleet_dir, fleet_commit, tree, directory)
+        production = tree / directory
         inputs = subprocess.run(
             [python, "-S", str(tree / "scripts/release-inputs.py"),
              "--prod-dir", str(production)],
@@ -341,12 +356,16 @@ def deployed(
     }
 
 
-def main_tuple(fleet_dir: Path, *, main_ref: str, python: str = sys.executable) -> dict:
-    """Return the production identity Fleet main deploys now, or raise.
+def main_tuple(
+    fleet_dir: Path, *, main_ref: str, python: str = sys.executable,
+    directory: str = FLEET_PRODUCTION_DIR,
+) -> dict:
+    """Return the identity Fleet main deploys now from ``directory``, or raise.
 
-    Used by the withdrawal: the document's current/previous fields change only
-    at promotion, after the roll, so a tuple production is rolling onto is
-    found here, from Fleet main itself, with the same checks as ``deployed``.
+    Used by the withdrawal, for production and staging: the document's
+    current/previous fields change only at promotion, after the roll, so a
+    tuple an environment runs or is rolling onto is found here, from Fleet
+    main itself, with the same checks as ``deployed``.
     """
     resolved = _git(fleet_dir, "rev-parse", "--verify", "--quiet", f"{main_ref}^{{commit}}")
     if resolved.returncode != 0:
@@ -356,10 +375,10 @@ def main_tuple(fleet_dir: Path, *, main_ref: str, python: str = sys.executable) 
         root = Path(scratch)
         tree = root / "tree"
         tree.mkdir()
-        _extract(fleet_dir, commit, tree)
+        _extract(fleet_dir, commit, tree, directory)
         inputs = subprocess.run(
             [python, "-S", str(tree / "scripts/release-inputs.py"),
-             "--prod-dir", str(tree / FLEET_PRODUCTION_DIR)],
+             "--prod-dir", str(tree / directory)],
             cwd=root, env=_minimal_env(root), capture_output=True, text=True, check=False,
         )
     if inputs.returncode != 0:
@@ -373,6 +392,7 @@ def main_tuple(fleet_dir: Path, *, main_ref: str, python: str = sys.executable) 
     return deployed(
         fleet_dir, fleet_commit=commit, image_ref=derived["image_ref"],
         requested_host_data=derived["host_data"], main_ref=main_ref, python=python,
+        directory=directory,
     )
 
 
@@ -384,7 +404,7 @@ def main() -> int:
     parser.add_argument("--host-data", default="")
     parser.add_argument(
         "--main-tuple", action="store_true",
-        help="report the identity Fleet main deploys now (no candidate arguments)",
+        help="report the production and staging identities Fleet main deploys now (no candidate arguments)",
     )
     parser.add_argument("--main-ref", default="refs/remotes/origin/main")
     parser.add_argument("--github-output", type=Path)
@@ -405,7 +425,11 @@ def main() -> int:
             if args.fleet_commit or args.image_ref or args.host_data or args.deployed \
                     or args.pull_request or args.head_ref:
                 raise ValueError("--main-tuple takes no candidate, --deployed or pull request arguments")
-            result = main_tuple(args.fleet_dir.resolve(), main_ref=args.main_ref)
+            fleet_dir = args.fleet_dir.resolve()
+            result = main_tuple(fleet_dir, main_ref=args.main_ref)
+            staging = main_tuple(fleet_dir, main_ref=args.main_ref, directory=FLEET_STAGING_DIR)
+            result["staging_image_ref"] = staging["image_ref"]
+            result["staging_host_data"] = staging["host_data"]
         elif not (args.fleet_commit and args.image_ref and args.host_data):
             raise ValueError("--fleet-commit, --image-ref and --host-data are required")
         elif args.pull_request or args.head_ref:
@@ -442,6 +466,9 @@ def main() -> int:
             if args.deployed or args.main_tuple:
                 output.write(f"host_data_sha384={result['host_data_sha384']}\n")
                 output.write(f"compressed_blob_sha256={result['compressed_blob_sha256']}\n")
+            if args.main_tuple:
+                output.write(f"staging_image_ref={result['staging_image_ref']}\n")
+                output.write(f"staging_host_data={result['staging_host_data']}\n")
             output.write(f"fleet_commit={result['fleet_commit']}\n")
             output.write("on_main=" + ("true" if result["on_main"] else "false") + "\n")
             output.write(f"pull_request={result.get('pull_request', '')}\n")

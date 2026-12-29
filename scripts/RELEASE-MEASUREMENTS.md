@@ -126,7 +126,9 @@ unless:
 - `main` is an ancestor of the head (the branch is up to date, so the merge
   deploys this tree);
 - every path the head changes against `main` is under `litellm/production`,
-  so Fleet's `scripts/` are `main`'s;
+  so Fleet's `scripts/` are `main`'s; the one exception is the workload record
+  Fleet derives from the InitData (`PULL_REQUEST_DERIVED_RECORDS`), which its
+  tests require in the same pull request and which the recompute never reads;
 - every one of those paths is a data file (`.yaml`, `.yml`, `.toml`, `.json`,
   `.rego`, `.rego.in`, `.tpl`, `.txt`, `.md`, `.jwk`) with a plain file mode:
   the recompute imports the production directory's `encode-initdata.py`, so
