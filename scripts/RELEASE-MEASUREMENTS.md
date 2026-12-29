@@ -144,6 +144,12 @@ is a job of its own, without a concurrency group, so a request that waits for
 it does not hold up the other signers. Signing refuses a recomputation older
 than an hour: re-run all jobs then.
 
+A platform upgrade gives the same release a new launch measurement. Fleet reads
+the one staging measured last (`scripts/newest-staging-measurement.py`) and
+passes it as `measurement` to the publication check and to the derivation: an
+entry signed before the upgrade is not taken for the guest that starts after
+it. Staging has to be measured again after an upgrade for this to work.
+
 A request that finds its entry signed in the repository but not yet public (an
 earlier run stopped between the push and the deployment) signs nothing and
 only deploys and reads back.

@@ -125,6 +125,30 @@ def staging_basis(
     ))
 
 
+def newest_staging_measurement(document: dict[str, Any], *, image_ref: str) -> str | None:
+    """Return the launch measurement staging measured last for an image.
+
+    The same release has another launch measurement after a platform upgrade.
+    An entry derived before the upgrade then still names the release but no
+    longer the guest that would start, so a caller compares with this one.
+    None when the image has no entry a derivation could start from.
+    """
+    candidates = [
+        entry
+        for entry in release_measurements.accepted_release_entries(document)
+        if entry["image_ref"] == image_ref
+        and not release_measurements.is_derived(entry)
+        and len(entry["pods"]) >= MIN_STAGING_PODS
+    ]
+    if not candidates:
+        return None
+    measured = [release_measurements._parse_rfc3339(entry["measured_at"]) for entry in candidates]
+    newest = {entry["measurement"] for entry, when in zip(candidates, measured) if when == max(measured)}
+    if len(newest) != 1:
+        raise ValueError("the image has several newest launch measurements")
+    return newest.pop()
+
+
 def existing_entry(
     document: dict[str, Any], *, image_ref: str, measurement: str, host_data: str
 ) -> dict[str, Any] | None:

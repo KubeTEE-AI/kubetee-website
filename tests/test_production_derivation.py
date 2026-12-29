@@ -560,3 +560,46 @@ def test_cli_refuses_inconsistent_pull_request_provenance(tmp_path, changes):
     assert result.returncode == 1
     assert "REFUSED" in result.stderr
     assert not (tmp_path / "result.json").exists()
+
+
+NEWEST = ROOT / "scripts/newest-staging-measurement.py"
+
+
+@pytest.mark.parametrize("entries, expected", [
+    ([staging_entry()], MEASUREMENT),
+    # After a platform upgrade the same release is measured again: the newest
+    # measurement counts, in whatever order the entries stand.
+    ([staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z")],
+     OTHER_MEASUREMENT),
+    # Too few pods, another image and a derived entry never count.
+    ([staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z",
+                                     pods=PODS[:2])], MEASUREMENT),
+    ([staging_entry(image_ref=OTHER_IMAGE)], ""),
+])
+def test_the_newest_staging_measurement_of_an_image(tmp_path, entries, expected):
+    live = signed(document(*entries))
+    invoke(tmp_path, live, live)
+    result = subprocess.run(
+        [sys.executable, str(NEWEST), "--image-ref", IMAGE, "--document", str(tmp_path / "public.json"),
+         "--signing-key", str(tmp_path / "key.json")], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == expected + "\n"
+
+
+def test_the_newest_staging_measurement_is_read_from_a_signed_document_only(tmp_path):
+    live = signed(document())
+    invoke(tmp_path, live, live)
+    tampered = deepcopy(live)
+    tampered["release_measurements"][0]["measurement"] = OTHER_MEASUREMENT
+    (tmp_path / "public.json").write_text(json.dumps(tampered))
+    result = subprocess.run(
+        [sys.executable, str(NEWEST), "--image-ref", IMAGE, "--document", str(tmp_path / "public.json"),
+         "--signing-key", str(tmp_path / "key.json")], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stdout == ""
+
+
+def test_two_newest_measurements_at_once_name_none():
+    both = document(staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT))
+    with pytest.raises(ValueError, match="several"):
+        production_derivation.newest_staging_measurement(both, image_ref=IMAGE)
