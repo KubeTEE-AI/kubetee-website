@@ -9,6 +9,7 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -239,11 +240,59 @@ class DocsDataTest(unittest.TestCase):
             self.assertIn(stop or "", r.stderr)
             self.assertEqual("made-up admitted" in r.stdout, not stop)
 
-    def test_the_provider_check_takes_the_program_and_the_image_from_one_signed_release(self):
+    def test_the_provider_check_uses_nothing_from_a_list_that_is_not_signed(self):
+        # The script hands the reader's key to an image that the list names. The verifier, curl and docker are stand-ins.
         code = self.examples["provider-check"]["code"]
-        for needle in (".provenance.image_ref", ".provenance.source_commit", "litellm/$commit/", "-e KUBETEE_API_KEY", '"$image"'):
-            self.assertIn(needle, code)
+        self.assertTrue(code.startswith("set -euo pipefail\n"))
         self.assertNotIn("KUBETEE_API_KEY=", code)
+        self.assertNotIn("tee-measurements.json", code)  # no second download of the list
+        image = "ghcr.io/kubetee-ai/litellm-database:1.0.0-made.up@sha256:" + "a" * 64
+        commit = "b" * 40
+        signed = "PASS reference-signature ed25519"
+        listed = "PASS reference-measurement signed release entry " + image
+        runs = (
+            ("good", image, commit, (signed, listed), 0, 0, None),
+            ("verifier fails", image, commit, (signed, listed), 1, 0, "STOP: PASS reference-signature"),
+            ("not signed", image, commit, ("FAIL reference-signature: made up", listed), 0, 0, "STOP: the signature of the list"),
+            ("not authenticated", image, commit, (signed, listed.replace(" signed ", " unauthenticated reference ")), 0, 0,
+             "STOP: the gateway runs no release"),
+            ("other image", "ghcr.io/other/litellm-database:1@sha256:" + "a" * 64, commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("image without digest", image.split("@")[0], commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("second line in the image", image + "\n--privileged", commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("branch instead of commit", image, "main", (signed, listed), 0, 0, "STOP: commit: main"),
+            ("no program", image, commit, (signed, listed), 0, 22, ""))
+        for name, image_ref, source_commit, lines, verifier_exit, curl_exit, stop in runs:
+            for shell in sorted({shutil.which("bash"), "/bin/bash"}):
+                with self.subTest(name, shell=shell), tempfile.TemporaryDirectory() as made:
+                    folder = Path(made)
+                    (folder / "verifier/bin").mkdir(parents=True)
+                    (folder / "stand-ins").mkdir()
+                    old = folder / "provider-check.old"
+                    old.mkdir()
+                    (old / "check_provider_evidence.py").write_text("old")
+                    (folder / "reference.json").write_text(json.dumps(
+                        {"provenance": {"image_ref": image_ref, "source_commit": source_commit}}))
+                    stand_ins = {
+                        "verifier/bin/kubetee-attestation-verifier":
+                            "printf '%%s\\n' %s\nexit %d" % (" ".join(map(shlex.quote, lines)), verifier_exit),
+                        "stand-ins/curl": 'echo "curl $*" >> calls\n[ %d = 0 ] || exit %d\necho new > "$3"' % (curl_exit, curl_exit),
+                        "stand-ins/docker": 'echo "docker $*" >> calls'}
+                    for path, body in stand_ins.items():
+                        (folder / path).write_text("#!/bin/sh\n" + body + "\n")
+                        (folder / path).chmod(0o755)
+                    r = subprocess.run([shell, "-c", code], cwd=folder, capture_output=True, text=True, timeout=30,
+                                       env={**os.environ, "PATH": "%s:%s" % (folder / "stand-ins", os.environ["PATH"])})
+                    calls = (folder / "calls").read_text().splitlines() if (folder / "calls").exists() else []
+                    if stop is None:
+                        self.assertEqual(r.returncode, 0, r.stderr)
+                        self.assertEqual([c.split()[0] for c in calls], ["curl", "docker"])
+                        self.assertIn("/litellm/%s/" % commit, calls[0])
+                        self.assertIn(" %s /check/check_provider_evidence.py " % image, calls[1])
+                        self.assertNotIn("provider-check.old", calls[1])
+                    else:
+                        self.assertNotEqual(r.returncode, 0)
+                        self.assertIn(stop, r.stderr)
+                        self.assertEqual([c.split()[0] for c in calls], ["curl"] if curl_exit else [])
 
     def test_the_configuration_check_accepts_the_published_files_and_refuses_changed_ones(self):
         folder = next(d for d in sorted((ROOT / "public/.well-known/tee-gateway-configs").iterdir()) if d.is_dir())

@@ -905,20 +905,39 @@ for exchange in evidence["exchanges"]:
     print(exchange.get("instance_id") or exchange.get("receipt_id"), exchange["outcome"])`,
   },
   {
-    // The program and the image are those of the release in the signed list, so the two always fit.
-    id: 'provider-check', page: 'evidence-reference', lang: 'bash', label: 'Ask once and check the provider (needs Docker and jq)', kind: 'request',
-    code: `release="$(curl -fsS https://kubetee.ai/.well-known/tee-measurements.json)"
-image="$(jq -r .provenance.image_ref <<< "$release")"
-commit="$(jq -r .provenance.source_commit <<< "$release")"
-mkdir -p provider-check
-curl -fsS -o provider-check/check_provider_evidence.py \\
+    // It hands the reader's key to an image that our list names, so the signature of the list is checked first, and
+    // the image and the program come from that same file. A test runs it with stand-ins for the programs it calls.
+    id: 'provider-check', page: 'evidence-reference', lang: 'bash', label: 'provider-check.sh (needs Docker and jq)', kind: 'request',
+    code: `set -euo pipefail
+stop() { echo "STOP: $1" >&2; exit 1; }
+
+# 1. Check the gateway and our list of releases, before anything from the list is used
+checked="$(verifier/bin/kubetee-attestation-verifier verify \\
+  --evidence evidence.json --kds=false \\
+  --reference reference.json \\
+  --tls-leaf certificate.der --tls-domain llm.kubetee.ai)" || stop "$checked"
+grep "^PASS reference-signature" <<< "$checked" || stop "the signature of the list is not good"
+grep "^PASS reference-measurement signed" <<< "$checked" || stop "the gateway runs no release of the list"
+
+# 2. Take the image and the version of the program from that same list
+image="$(jq -r .provenance.image_ref reference.json)"
+commit="$(jq -r .provenance.source_commit reference.json)"
+[[ "$image" =~ ^ghcr\\.io/kubetee-ai/litellm-database:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] || stop "image: $image"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || stop "commit: $commit"
+
+# 3. Put the program in a new folder, and run it
+folder="$(mktemp -d "$PWD/provider-check.XXXXXX")"
+curl -fsS -o "$folder/check_provider_evidence.py" \\
   "https://raw.githubusercontent.com/KubeTEE-AI/litellm/$commit/tools/kubetee-litellm-overlay/client_checks/check_provider_evidence.py"
+chmod -R a+rX "$folder"
 docker run --rm --platform linux/amd64 -e KUBETEE_API_KEY \\
-  -v "$PWD/provider-check:/check:ro" --entrypoint /app/.venv/bin/python "$image" \\
+  -v "$folder:/check:ro" --entrypoint /app/.venv/bin/python "$image" \\
   /check/check_provider_evidence.py \\
   --gateway https://llm.kubetee.ai --model qwen/qwen4-35b-a3b-tee`,
   },
-  { id: 'provider-check-answer', page: 'evidence-reference', lang: 'text', label: 'Answer for a model at Chutes', kind: 'answer', code: `gateway says: provider-evidence (provider: chutes; tdx instance verified by this gateway: admitted)
+  { id: 'provider-check-answer', page: 'evidence-reference', lang: 'text', label: 'Answer for a model at Chutes, shortened', kind: 'answer', code: `PASS reference-signature ed25519
+PASS reference-measurement signed release entry ...
+gateway says: provider-evidence (provider: chutes; tdx instance verified by this gateway: admitted)
 gateway signature: verified over the envelope and the request (not the answer) (3783 characters of evidence, 1 instance(s))
 instance 6729e6df-0683-4acc-a51b-4dbf8cb79fe0: verified with our own nonce: admitted, VM image 1.6.1, TCB UpToDate
 not checked here: the gateway's own SNP report, GPU evidence, the model's weights` },

@@ -335,8 +335,13 @@ const errors = [
   <p>
     Our check program does points 3 and 4, and the digest of point 2. Its
     <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/client_checks/check_provider_evidence.py" rel="noopener">source code</a>
-    is public. It sends one short request, charged to your key, and then asks the provider. The first run downloads the image of the
-    gateway, which is large.
+    is public. It sends one short request, charged to your key, and then asks the provider. It runs in the image of the gateway, which
+    is a large download.
+  </p>
+  <p>
+    That image gets your key. So first do the three steps of <a href="/docs/evidence#run">Check it yourself</a>. Then save this in the same
+    folder as <code>provider-check.sh</code> and start it with <code>bash provider-check.sh</code>. It stops unless our signature on the list of
+    releases is good, and it takes the image and the program from that list.
   </p>
   <CodeBlock id="provider-check" />
   <CodeBlock id="provider-check-answer" />
@@ -346,11 +351,11 @@ const errors = [
   </p>
   <ul>
     <li>
-      <strong>The exit code:</strong> 0 for a pass, 1 for a fail, and 2 when something could not be checked, for example because the provider
-      did not answer. Treat 2 as a fail, or run it again later.
+      <strong>The exit code:</strong> 0 for a pass, 1 for a fail, and 2 when something could not be checked, for example because the provider or
+      Intel did not answer. Treat 2 as a fail, or run it again later.
     </li>
     <li>
-      <strong>For Chutes a 0 is not enough.</strong> The first line must also start with <code>gateway says: provider-evidence (</code>, and
+      <strong>For Chutes a 0 is not enough.</strong> The line <code>gateway says:</code> must also go on with <code>provider-evidence (</code>, and
       each line of an instance must say <code>admitted,</code>. With <code>admitted_platform_only</code> the TEE is real, but its report does
       not name the <code>chute_id</code>.
     </li>

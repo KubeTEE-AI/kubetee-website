@@ -20,10 +20,10 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 # They read a file: cube.jpg is made by images-python, photo.jpg is yours, evidence.json comes from verify-fetch.
-# verify-run and attested-request also need the verifier in verifier/bin: see verify-build. provider-check needs Docker and jq.
-# chat-video reads clip.mp4,
-# which is yours, and e2ee-ask needs the folder kubetee-e2ee: see e2ee-install.
-SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "chat-video", "verify-run", "config-check")
+# verify-run, provider-check and attested-request also need the verifier in verifier/bin: see verify-build.
+# provider-check needs Docker and jq too. chat-video reads clip.mp4, which is yours, and e2ee-ask needs the folder
+# kubetee-e2ee: see e2ee-install.
+SECOND = ("images-edit-curl", "images-edit-python", "chat-image", "chat-video", "verify-run", "config-check", "provider-check")
 READ = "const e = await import(process.argv[1]); console.log(JSON.stringify(e.examples));"
 
 

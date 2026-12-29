@@ -307,7 +307,7 @@ class DocsPagesTest(unittest.TestCase):
         for needle in ("X-KubeTEE-Backend-Evidence", "backend_evidence_digest", "X-KubeTEE-Stream-Evidence: 1", "kubetee_evidence",
                        "/v1/aci/attestation?nonce=", "/v1/aci/sessions/", "api.chutes.ai/chutes/", "asserted:hardware_proven",
                        "admitted_platform_only", "--upstream-scope model_instance", "the signed word of the gateway",
-                       "This checks only the answer to that one request.",
+                       "This checks only the answer to that one request.", "It stops unless our signature on the list of releases is good",
                        "Nothing in the evidence measures the weights", "That nobody can log your request", "on to a third provider",
                        "The receipt then covers only their gateway", "instance not admitted", "when an answer has no evidence",
                        "the request has been sent by then"):
