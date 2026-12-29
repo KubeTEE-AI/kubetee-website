@@ -81,8 +81,8 @@ export const AMOUNTS_USD = [10, 25, 50, 100];
 export const MIN_USD = 5;
 export const MAX_USD = 500;
 
-/** A payment fails, and costs only the network fee, if it would buy over 2% less than quoted. */
-export const TOLERANCE_PERCENT = 2n;
+/** A payment fails, and costs only the network fee, if it would buy over 5% less than quoted. */
+export const TOLERANCE_PERCENT = 5n;
 
 /** Shortest password accepted for the account file. */
 export const MIN_PASSWORD = 10;

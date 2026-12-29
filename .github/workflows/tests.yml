@@ -105,6 +105,8 @@ jobs:
       - name: Check /start is built only when asked
         run: |
           test ! -e dist/start
-          PUBLIC_START_PAGE=staging pnpm build --outDir dist-start
-          test -s dist-start/start/index.html
-          ! grep -q /start dist-start/sitemap-0.xml
+          PUBLIC_START_PAGE=production pnpm build --outDir dist-start
+          grep -q '<meta name="robots" content="noindex"' dist-start/start/index.html
+          # Open, not announced: it only adds files. No menu, page, sitemap or llms.txt changes.
+          diff -r dist dist-start | tee start.diff
+          test "$(grep -vc '^Only in dist-start' start.diff)" = 0

@@ -7,6 +7,7 @@
 // local-gateway.ts) and a mock wallet that signs with //Alice or //Bob, the public keys of local chains.
 // Add ?wallet=none to see the page without a wallet, ?wallet=decline for a wallet that says no, or
 // ?wallet=silent for one that never answers. BONUS=off leaves out the deposit bonus.
+// NOW=2027-01-02T10:00:00Z moves the gateway's clock, for a browser whose clock is moved too.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -21,7 +22,8 @@ const { api, alice, bob, feed } = await enableGamma(SERVICE);
 setInterval(() => feed().catch((error) => console.error('price feed:', error.message)), 10_000);
 const spent = async (hotkey: string) =>
   ((await api.query.subtensorModule.gammaSpent(LOCAL_NETUID, SERVICE, hotkey)) as any).toBigInt() as bigint;
-const gateway = localGateway({ receiver: SERVICE, spent, bonus: process.env.BONUS !== 'off' });
+const shift = process.env.NOW ? Date.parse(process.env.NOW) - Date.now() : 0;
+const gateway = localGateway({ receiver: SERVICE, spent, bonus: process.env.BONUS !== 'off', now: () => Date.now() + shift });
 
 const MOCK_WALLET = `
 const mode = new URLSearchParams(location.search).get('wallet');

@@ -64,7 +64,7 @@ export async function enableGamma(service: string) {
   await admin(api, adminUtils.sudoSetSubnetGammaEnabled(LOCAL_NETUID, true), alice);
   await admin(api, adminUtils.sudoSetTaoUsdPriceOracle(bob.address), alice);
   // The chain drops a price after 300 blocks, which a local chain makes in about a minute.
-  const feed = () => send(api, subtensorModule.feedTaoUsdPrice(170_000_000_000n), bob);
+  const feed = (price = 170_000_000_000n) => send(api, subtensorModule.feedTaoUsdPrice(price), bob);
   await feed();
   return { api, alice, bob, feed };
 }

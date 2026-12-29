@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ApiPromise } from '@polkadot/api';
 import type { Signer } from '@polkadot/api/types';
 import type { KeyringPair } from '@polkadot/keyring/types';
-import { createAccount, encryptAccount, openAccount } from '../../src/start/account.ts';
+import { type Account, createAccount, encryptAccount, openAccount } from '../../src/start/account.ts';
 import { type Chain, connectChain, expiryBlock } from '../../src/start/chain.ts';
 import { startConfig } from '../../src/start/config.ts';
 import { finish, payAndCreateKey, readAccount } from '../../src/start/flow.ts';
@@ -31,8 +31,9 @@ export function extensionSigner(api: ApiPromise, pair: KeyringPair, prompts: any
 
 describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
   let api: ApiPromise, alice: KeyringPair, bob: KeyringPair, chain: Chain;
+  let feed: (price?: bigint) => Promise<string[]>;
   beforeAll(async () => {
-    ({ api, alice, bob } = await enableGamma(config.service));
+    ({ api, alice, bob, feed } = await enableGamma(config.service));
     chain = await connectChain(config);
   }, 60_000);
   afterAll(() => api?.disconnect());
@@ -168,6 +169,40 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     await expect(signed.send()).rejects.toThrow(/^1010:/);
     expect(expiryBlock(api.createType('ExtrinsicEra', '0x00'), head)).toBeNull();
     expect(await chain.finalized()).toBeGreaterThan(0);
+  }, 60_000);
+
+  it('buys at a price up to 5% worse than the quote, and nothing beyond that', async () => {
+    /** Pays while the price of TAO falls to `per1000` of the quoted one, with the wallet open. */
+    const payAt = async (account: Account, per1000: bigint) => {
+      // The chain takes a lower price at once and a higher one slowly, so start from the one it uses.
+      const { accepted } = ((await api.query.subtensorModule.taoUsdPrice()) as any).unwrap();
+      const price: bigint = accepted.toBigInt();
+      await feed(price);
+      const quote = await quoteForUsd(usd(10), chain.gammaFor);
+      const wallet = extensionSigner(api, alice, []);
+      const signer: Signer = {
+        signPayload: async (payload) => {
+          await feed((price * per1000) / 1000n);
+          return wallet.signPayload!(payload);
+        },
+      };
+      await payAndCreateKey(services(false), account, { payer: alice.address, signer, hotkey: account.address, quote });
+      return quote;
+    };
+    try {
+      const [near, beyond] = [await createAccount(), await createAccount()];
+      const quote = await payAt(near, 955n);
+      const got = await chain.spent(near.address);
+      expect(got).toBeGreaterThanOrEqual(quote.minimum);
+      expect(Number(got) / Number(quote.gamma)).toBeCloseTo(0.955, 3);
+      await expect(payAt(beyond, 945n)).rejects.toMatchObject({
+        outcome: 'failed',
+        message: expect.stringContaining('The price moved'),
+      });
+      expect((await chain.deposit(beyond.address)) + (await chain.spent(beyond.address))).toBe(0n);
+    } finally {
+      await feed();
+    }
   }, 60_000);
 
   it('buys nothing when the price is below the minimum in the signed call', async () => {

@@ -46,7 +46,8 @@ export async function quoteForUsd(usd: bigint, gammaFor: GammaFor): Promise<Mint
   for (let i = 0; i < 6; i++) {
     if (gamma <= 0n) break;
     if (gamma >= usd && (gamma - usd) * 1000n <= usd) {
-      return { tao, gamma, minimum: (gamma * (100n - TOLERANCE_PERCENT)) / 100n };
+      // The part that may be missing is rounded down, so the least is never below the promise.
+      return { tao, gamma, minimum: gamma - (gamma * TOLERANCE_PERCENT) / 100n };
     }
     // One part in 100,000 over, then up to a round number of digits.
     const next = (tao * usd * 100_001n) / (gamma * 100_000n) + 1n;

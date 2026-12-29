@@ -2,7 +2,7 @@
 // storage, logs, or sends anything except through chain.ts and gateway.ts.
 import { type Account, createAccount, encryptAccount, openAccount } from './account.ts';
 import { type Chain, connectChain } from './chain.ts';
-import { EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
+import { BONUS, EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
 import { PageError, told } from './errors.ts';
 import {
   type AccountState,
@@ -217,6 +217,7 @@ function showAccountState() {
   show('opened', true);
   show('new-account', false);
   show('account-open', true);
+  $('opened-credited').textContent = formatUsd(known.credited);
   $('opened-credit').textContent = formatUsd(known.remaining);
   $('opened-paid').textContent = formatUsd(known.deposit);
   $('opened-payer').textContent = known.payer;
@@ -374,6 +375,8 @@ function showKey(receipt: Receipt) {
   show('progress', false);
   const base = `${config.gateway}/v1`;
   $('key').textContent = receipt.key;
+  // Both as KubeTEE tells them, whatever this page expected.
+  $('result-credited').textContent = formatUsd(receipt.credited);
   $('result-credit').textContent = formatUsd(receipt.remaining);
   $('result-name').textContent = receipt.name;
   $('lines-client').textContent = `OPENAI_BASE_URL=${base}\nOPENAI_API_KEY=${receipt.key}\n# model: ${EXAMPLE_MODEL}`;
@@ -408,13 +411,15 @@ function whatIsMissing(): string {
 function render() {
   const bonus = quote ? bonusFor(quote.gamma, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
   $('q-tao').textContent = quote ? shortTao(quote.tao) : '…';
-  $('q-credit').textContent = quote ? `${formatUsd(quote.gamma + bonus)} credit` : '…';
+  $('q-credit').textContent = quote ? `about ${formatUsd(quote.gamma + bonus)}` : '…';
   $('q-bonus').textContent = quote && bonus > 0n ? `${formatUsd(quote.gamma)} paid + ${formatUsd(bonus)} bonus` : '';
-  show('bonus-rule', bonus > 0n);
+  $('bonus-rule').textContent = bonus > 0n ? `${BONUS.text} It counts when the credit is added.` : '';
   if (quote?.fee) $('q-fee').textContent = `about ${formatUnits((quote.fee / 10_000n) * 10_000n)} TAO`;
   $('q-price').textContent = quote ? `1 TAO buys ${formatUsd((quote.gamma * UNIT) / quote.tao)}` : '…';
   const least = quote ? quote.minimum + bonusFor(quote.minimum, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
   $('q-least').textContent = quote ? formatUsd(least) : '…';
+  $('pay-credit').textContent = quote ? formatUsd(quote.gamma + bonus) : '…';
+  $('pay-least').textContent = quote ? formatUsd(least) : '…';
   $('balance').textContent = balance === null ? '…' : shortTao(balance);
   $('pay-amount').textContent = quote ? shortTao(quote.tao) : '…';
   $('pay-units').textContent = quote ? quote.tao.toLocaleString('en-US') : '…';

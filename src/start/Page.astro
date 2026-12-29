@@ -4,7 +4,6 @@
 import Layout from '../layouts/Layout.astro';
 import {
   AMOUNTS_USD,
-  BONUS,
   contentSecurityPolicy,
   MAX_USD,
   MIN_PASSWORD,
@@ -62,6 +61,7 @@ const config = startConfig(import.meta.env)!;
       <div id="opened" hidden>
         <dl>
           <div><dt>Account</dt><dd id="opened-address" class="mono"></dd></div>
+          <div><dt>Credited so far</dt><dd id="opened-credited"></dd></div>
           <div><dt>Credit left</dt><dd id="opened-credit"></dd></div>
           <div id="opened-payer-row"><dt>Wallet that can add credit</dt><dd id="opened-payer" class="mono"></dd></div>
           <div id="opened-paid-row"><dt>Paid, not credited yet</dt><dd id="opened-paid"></dd></div>
@@ -121,17 +121,19 @@ const config = startConfig(import.meta.env)!;
         </fieldset>
         <dl class="quote" aria-live="polite">
           <div class="big"><dt>You pay</dt><dd id="q-tao">…</dd></div>
-          <div class="big"><dt>You get</dt><dd><span id="q-credit">…</span><small id="q-bonus"></small></dd></div>
+          <div class="big"><dt>Your credit</dt><dd><span id="q-credit">…</span><small id="q-bonus"></small></dd></div>
           <div><dt>Price now</dt><dd id="q-price">…</dd></div>
           <div><dt>Network fee</dt><dd id="q-fee">about 0.0007 TAO</dd></div>
-          <div><dt>Least you get, if the price moves</dt><dd id="q-least">…</dd></div>
+          <div><dt>Least credit, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
-        <p id="bonus-rule" class="hint" hidden>{BONUS.text} It counts when the credit is added.</p>
+        <p class="estimate">
+          The credit is an estimate. The price can move until your payment is in a block, so you can get up to {TOLERANCE_PERCENT.toString()}%
+          less. If it gets worse than that, nothing is bought and you pay only the network fee.
+        </p>
+        <p id="bonus-rule" class="hint"></p>
         <p class="hint">
-          Your TAO buys gamma on the Bittensor network, and the gamma becomes your KubeTEE credit: 1 gamma is $1. If the
-          price gets more than {TOLERANCE_PERCENT.toString()}% worse before the payment is in a block, nothing is bought and you pay only the
-          network fee.
+          Your TAO buys gamma on the Bittensor network, and the gamma becomes your KubeTEE credit: 1 gamma is $1.
         </p>
         <p class="notice">A payment is final. Credit cannot be refunded, moved or turned back into TAO.</p>
       </li>
@@ -175,6 +177,7 @@ const config = startConfig(import.meta.env)!;
           Some wallets show the amount in billionths of a TAO: <span id="pay-units">…</span>. An outdated wallet may show only
           code: decline, update it and try again.
         </p>
+        <p class="estimate">You get about <strong id="pay-credit">…</strong> of credit, and at least <strong id="pay-least">…</strong>.</p>
         <button id="pay" type="button" disabled>Pay</button>
         <p id="pay-hint" class="hint"></p>
       </li>
@@ -200,7 +203,10 @@ const config = startConfig(import.meta.env)!;
       <p class="notice warn">It is shown only once. Copy it now and keep it secret.</p>
       <p id="key" class="secret mono"></p>
       <button type="button" data-copy="key">Copy the key</button>
-      <p class="credit">Credit: <strong id="result-credit"></strong></p>
+      <dl class="credit">
+        <div><dt>Credited so far</dt><dd id="result-credited"></dd></div>
+        <div class="big"><dt>Credit left</dt><dd id="result-credit"></dd></div>
+      </dl>
 
       <h3>For an app or a client that speaks the OpenAI API</h3>
       <pre id="lines-client" class="mono"></pre>
@@ -333,6 +339,7 @@ const config = startConfig(import.meta.env)!;
 
   .hint, .status { color: var(--text-muted); font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
   .status:empty, .hint:empty { display: none; }
+  .estimate { margin-top: 14px; }
   .intro { margin: -14px 0 20px; }
   .hint a { color: var(--text); text-decoration: underline; }
   .status.bad { color: #ff9d8f; }

@@ -51,8 +51,18 @@ describe('money', () => {
       const quote = await quoteForUsd(usd(amount), pool);
       expect(quote.gamma).toBeGreaterThanOrEqual(usd(amount));
       expect(quote.gamma).toBeLessThanOrEqual((usd(amount) * 1001n) / 1000n);
-      expect(quote.minimum).toBe((quote.gamma * 98n) / 100n);
       expect(quote.tao % 1000n).toBe(0n);
+    }
+  });
+  it('signs for at least 95% of the quote, to the last unit', async () => {
+    for (const [gamma, minimum] of [
+      [10_000_000_000n, 9_500_000_000n],
+      [10_000_000_001n, 9_500_000_001n], // 95% is 9,500,000,000.95: never less than that
+      [10_000_000_020n, 9_500_000_019n],
+      [500_000_000_000n, 475_000_000_000n],
+    ]) {
+      const quote = await quoteForUsd((gamma / UNIT) * UNIT, async () => gamma);
+      expect(quote).toMatchObject({ gamma, minimum });
     }
   });
   it('gives up on a price that never settles', async () => {
