@@ -131,22 +131,26 @@ def newest_staging_measurement(document: dict[str, Any], *, image_ref: str) -> s
     The same release has another launch measurement after a platform upgrade.
     An entry derived before the upgrade then still names the release but no
     longer the guest that would start, so a caller compares with this one.
-    None when the image has no entry a derivation could start from.
+    None when staging never measured the image. An error when its newest
+    measurement has too few pods, as after measuring while the replicas ran on
+    two platforms: an older answer would name a guest that may be gone.
     """
-    candidates = [
-        entry
+    measured = [
+        (release_measurements._parse_rfc3339(entry["measured_at"]), entry)
         for entry in release_measurements.accepted_release_entries(document)
-        if entry["image_ref"] == image_ref
-        and not release_measurements.is_derived(entry)
-        and len(entry["pods"]) >= MIN_STAGING_PODS
+        if entry["image_ref"] == image_ref and not release_measurements.is_derived(entry)
     ]
-    if not candidates:
+    if not measured:
         return None
-    measured = [release_measurements._parse_rfc3339(entry["measured_at"]) for entry in candidates]
-    newest = {entry["measurement"] for entry, when in zip(candidates, measured) if when == max(measured)}
-    if len(newest) != 1:
+    latest = max(when for when, _ in measured)
+    newest = [entry for when, entry in measured if when == latest]
+    if any(len(entry["pods"]) < MIN_STAGING_PODS for entry in newest):
+        raise ValueError(
+            f"the newest staging measurement has fewer than {MIN_STAGING_PODS} pods: measure staging again"
+        )
+    if len({entry["measurement"] for entry in newest}) != 1:
         raise ValueError("the image has several newest launch measurements")
-    return newest.pop()
+    return newest[0]["measurement"]
 
 
 def existing_entry(

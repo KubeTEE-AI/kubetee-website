@@ -46,7 +46,8 @@ _DERIVATION_FIELDS = frozenset({
     "kind", "staging_host_data", "staging_measured_at", "fleet_repository",
     "fleet_commit", "initdata_path", "website_run_id", "derived_at",
 })
-# Current and previous production as signed by the derivation lane.
+# The newest derived entries are kept even without a current production record
+# to compare with; see _protected_derived_entries.
 _PROTECTED_DERIVED_ENTRIES = 2
 
 
@@ -214,12 +215,9 @@ def release_is_admitted(
     )
 
 
-def _is_protected_production_entry(
-    entry: dict[str, Any], document: dict[str, Any]
-) -> bool:
-    identity = _release_identity(entry)
+def _current_production_identity(document: dict[str, Any]) -> tuple[str, str, str] | None:
     try:
-        current = (
+        return (
             document["provenance"]["image_ref"],
             document["snp"]["launch_measurement"]["sha384"],
             document["snp"]["host_data"][
@@ -227,8 +225,34 @@ def _is_protected_production_entry(
             ],
         )
     except (KeyError, TypeError):
-        current = None
-    if identity == current:
+        return None
+
+
+def _protected_derived_entries(
+    entries: list[dict[str, Any]], document: dict[str, Any]
+) -> set[tuple[str, str, str]]:
+    """Return the derived entries production may run beside its signed records.
+
+    A release rolls before it is promoted, and its promotion can be refused.
+    Until then production runs an entry the document does not name, and that
+    entry was derived after the current record's. So every later one stays; it
+    leaves with the next promotion, or when it is withdrawn.
+    """
+    derived = sorted(
+        (entry for entry in entries if is_derived(entry)),
+        key=lambda item: _parse_rfc3339(item["derivation"]["derived_at"]),
+        reverse=True,
+    )
+    identities = [_release_identity(entry) for entry in derived]
+    current = _current_production_identity(document)
+    later = identities.index(current) if current in identities else 0
+    return set(identities[:max(later, _PROTECTED_DERIVED_ENTRIES)])
+
+
+def _is_protected_production_entry(
+    entry: dict[str, Any], document: dict[str, Any]
+) -> bool:
+    if _release_identity(entry) == _current_production_identity(document):
         return True
 
     previous = document.get("previous")
@@ -266,14 +290,7 @@ def add_release_measurement(
     entries.append(candidate)
     _validate_entries(entries)
     entries.sort(key=lambda item: _parse_rfc3339(item["measured_at"]), reverse=True)
-    derived = sorted(
-        (entry for entry in entries if is_derived(entry)),
-        key=lambda item: _parse_rfc3339(item["derivation"]["derived_at"]),
-        reverse=True,
-    )
-    protected_derived = {
-        _release_identity(entry) for entry in derived[:_PROTECTED_DERIVED_ENTRIES]
-    }
+    protected_derived = _protected_derived_entries(entries, updated)
     kept = {_release_identity(existing) for existing in entries[:5]} | {
         _release_identity(existing)
         for existing in entries[5:]

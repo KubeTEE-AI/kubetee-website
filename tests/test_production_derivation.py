@@ -325,6 +325,26 @@ def held_release(sequence):
     return staging, early
 
 
+def test_retention_keeps_a_release_that_rolled_but_was_never_promoted():
+    # Release 3 rolled, its promotion was refused, so the current record still
+    # names release 1. Releases held after it must not push it out: production
+    # runs it, and nothing in the document says so.
+    basis, current = held_release(1)
+    state = {
+        "release_measurements": [basis, current],
+        "provenance": {"image_ref": current["image_ref"]},
+        "snp": {
+            "launch_measurement": {"sha384": current["measurement"]},
+            "host_data": {"sha384_uncompressed_initdata_toml_prefix32": current["host_data"]},
+        },
+    }
+    live = held_release(3)
+    for sequence in range(3, 12):
+        for added in held_release(sequence):
+            state = release_measurements.add_release_measurement(state, added)
+    assert all(entry in state["release_measurements"] for entry in (basis, current, *live))
+
+
 def test_retention_keeps_the_staging_basis_of_every_kept_production_entry():
     # Production stays on release 1 while four later releases are measured on
     # staging, each with an early production entry, and none is promoted. A
@@ -349,8 +369,16 @@ def test_retention_keeps_the_staging_basis_of_every_kept_production_entry():
     for entry in kept:
         if release_measurements.is_derived(entry):
             assert production_derivation.staging_basis(held, image_ref=entry["image_ref"])
-    # Still bounded: a staging entry no kept production entry needs ages out.
-    assert held_release(2)[0] not in kept
+    # Still bounded: once a later release is current, the ones it overtook age
+    # out, each with the staging entry no kept production entry needs.
+    promoted = held_release(5)[1]
+    held["provenance"]["image_ref"] = promoted["image_ref"]
+    held["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = promoted["host_data"]
+    for entry in held_release(6):
+        held = release_measurements.add_release_measurement(held, entry)
+    kept = held["release_measurements"]
+    assert promoted in kept
+    assert not any(entry in kept for entry in held_release(2))
     assert len(kept) <= 9
 
 
@@ -571,9 +599,7 @@ NEWEST = ROOT / "scripts/newest-staging-measurement.py"
     # measurement counts, in whatever order the entries stand.
     ([staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z")],
      OTHER_MEASUREMENT),
-    # Too few pods, another image and a derived entry never count.
-    ([staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z",
-                                     pods=PODS[:2])], MEASUREMENT),
+    # Another image never counts.
     ([staging_entry(image_ref=OTHER_IMAGE)], ""),
 ])
 def test_the_newest_staging_measurement_of_an_image(tmp_path, entries, expected):
@@ -597,6 +623,17 @@ def test_the_newest_staging_measurement_is_read_from_a_signed_document_only(tmp_
          "--signing-key", str(tmp_path / "key.json")], capture_output=True, text=True)
     assert result.returncode == 1
     assert result.stdout == ""
+
+
+@pytest.mark.parametrize("entries", [
+    # Measured while the replicas ran on two platforms: neither has enough pods.
+    [staging_entry(pods=PODS[:2]), staging_entry(measurement=OTHER_MEASUREMENT, pods=PODS[2:])],
+    [staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z",
+                                    pods=PODS[:2])],
+])
+def test_an_unfinished_newest_measurement_is_an_error_not_an_older_answer(entries):
+    with pytest.raises(ValueError, match="measure staging again"):
+        production_derivation.newest_staging_measurement(document(*entries), image_ref=IMAGE)
 
 
 def test_two_newest_measurements_at_once_name_none():

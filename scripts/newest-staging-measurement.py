@@ -2,8 +2,8 @@
 """Print the launch measurement staging measured last for an image.
 
 Reads the signed public document, verifies its signature first and prints one
-line: the 96-hex measurement, or nothing when the image has no directly
-measured entry with enough pods. Fleet's release chain passes it to the
+line: the 96-hex measurement, or nothing when staging never measured the image.
+It fails when the newest measurement has too few pods. Fleet's release chain passes it to the
 publication check and to the derivation, so a production entry derived before
 a platform upgrade is not taken for the entry of the guest that starts now.
 No signing key or credential is used and nothing is written.
