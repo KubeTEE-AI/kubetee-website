@@ -433,6 +433,8 @@ differ.
 Entries are ordered newest first. Retention keeps the latest five plus any
 older entries matching the root current or previous production identity, plus
 the two most recently derived production entries (by `derivation.derived_at`).
+Every kept derived entry also keeps the staging entry it was derived from: a
+later change that keeps the image derives from that same measurement.
 The root current record is not updated by the derivation lane, so without the
 last rule a live production entry could age out behind newer staging entries. For
 v11 `previous`, which lacks a measurement, protection conservatively matches its

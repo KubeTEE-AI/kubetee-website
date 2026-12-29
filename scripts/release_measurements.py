@@ -151,6 +151,11 @@ def _release_identity(entry: dict[str, Any]) -> tuple[str, str, str]:
     return entry["image_ref"], entry["measurement"], entry["host_data"]
 
 
+def staging_basis_identity(entry: dict[str, Any]) -> tuple[str, str, str]:
+    """Return the identity of the staging entry a derived entry came from."""
+    return entry["image_ref"], entry["measurement"], entry["derivation"]["staging_host_data"]
+
+
 def accepted_release_entries(document: dict[str, Any]) -> list[dict[str, Any]]:
     """Return validated release entries from the array or legacy fallback."""
     if not isinstance(document, dict):
@@ -269,11 +274,21 @@ def add_release_measurement(
     protected_derived = {
         _release_identity(entry) for entry in derived[:_PROTECTED_DERIVED_ENTRIES]
     }
-    updated["release_measurements"] = entries[:5] + [
-        existing
+    kept = {_release_identity(existing) for existing in entries[:5]} | {
+        _release_identity(existing)
         for existing in entries[5:]
         if _is_protected_production_entry(existing, updated)
         or _release_identity(existing) in protected_derived
+    }
+    # A production entry is only as good as the staging measurement behind it,
+    # and a later change that keeps the image derives from that same entry.
+    kept |= {
+        staging_basis_identity(existing)
+        for existing in entries
+        if is_derived(existing) and _release_identity(existing) in kept
+    }
+    updated["release_measurements"] = [
+        existing for existing in entries if _release_identity(existing) in kept
     ]
     return updated
 

@@ -311,6 +311,49 @@ def test_retention_keeps_the_two_newest_production_entries_beyond_five():
     assert first not in kept
 
 
+def held_release(sequence):
+    """A staging measurement and the early production entry derived from it."""
+    image = f"ghcr.io/kubetee-ai/litellm-database:0.0.0-test.{sequence}@sha256:" + f"{sequence:02x}" * 32
+    staging = staging_entry(
+        image_ref=image, host_data=f"{0x50 + sequence:02x}" * 32,
+        measured_at=f"2026-12-{sequence:02d}T00:00:00Z",
+    )
+    early = production_derivation.production_entry(
+        staging, host_data=f"{0xd0 + sequence:02x}" * 32, fleet_commit=FLEET_COMMIT,
+        website_run_id=sequence, derived_at=f"2026-12-{sequence:02d}T01:00:00Z",
+    )
+    return staging, early
+
+
+def test_retention_keeps_the_staging_basis_of_every_kept_production_entry():
+    # Production stays on release 1 while four later releases are measured on
+    # staging, each with an early production entry, and none is promoted. A
+    # configuration change that keeps release 1's image must still derive.
+    staging, production = held_release(1)
+    held = {
+        "version": 20,
+        "provenance": {"image_ref": production["image_ref"]},
+        "snp": {
+            "launch_measurement": {"sha384": production["measurement"]},
+            "host_data": {"sha384_uncompressed_initdata_toml_prefix32": production["host_data"]},
+        },
+        "release_measurements": [production, staging],
+    }
+    for sequence in range(2, 6):
+        for entry in held_release(sequence):
+            held = release_measurements.add_release_measurement(held, entry)
+    kept = held["release_measurements"]
+    assert production in kept
+    assert staging in kept
+    assert production_derivation.staging_basis(held, image_ref=production["image_ref"]) == staging
+    for entry in kept:
+        if release_measurements.is_derived(entry):
+            assert production_derivation.staging_basis(held, image_ref=entry["image_ref"])
+    # Still bounded: a staging entry no kept production entry needs ages out.
+    assert held_release(2)[0] not in kept
+    assert len(kept) <= 9
+
+
 def b64url(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
