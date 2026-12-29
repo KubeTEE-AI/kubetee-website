@@ -1078,6 +1078,33 @@ def test_the_current_release_on_another_kata_version_becomes_current_again(old, 
 
 
 @pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_the_current_release_stays_listed_on_the_version_it_may_restart_on(old, new):
+    # Signed before its replicas restart. Releases signed after it must not
+    # evict it while the record still names the old version: production, or a
+    # rollback to it, would run on a guest that the document does not list.
+    crowded = restarted_document(old, new)
+    for index in range(7):
+        crowded = release_measurements.add_release_measurement(crowded, {
+            "image_ref": IMAGE.replace("test.9", f"test.{20 + index}"),
+            "measurement": kata_releases.KATA_RELEASES[new]["launch_measurement"],
+            "host_data": f"{0x40 + index:02x}" * 32,
+            "measured_at": f"2099-01-01T00:00:0{index}Z",
+            "pods": ["s-a", "s-b", "s-c"],
+        })
+    for version in (old, new):
+        assert release_measurements.release_is_admitted(
+            crowded, image_ref=IMAGE, host_data=HOST_DATA,
+            measurement=kata_releases.KATA_RELEASES[version]["launch_measurement"])
+    # The same image with another InitData is another release: it ages out.
+    other = release_measurements.add_release_measurement(restarted_document(old, new), {
+        "image_ref": IMAGE, "measurement": MEASUREMENT, "host_data": "3a" * 32,
+        "measured_at": "2020-01-01T00:00:00Z", "pods": ["s-a", "s-b", "s-c"],
+    })
+    assert not release_measurements.release_is_admitted(
+        other, image_ref=IMAGE, measurement=MEASUREMENT, host_data="3a" * 32)
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
 def test_the_current_release_on_another_kata_version_follows_the_rules_of_a_new_release(old, new):
     listed = restarted_document(old, new)
     with pytest.raises(ValueError, match="need a reviewed update"):

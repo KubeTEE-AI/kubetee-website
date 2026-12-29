@@ -230,7 +230,9 @@ the release does not count as current: the same dispatch promotes it again, by
 the same rules, and `previous` names the same release. Without an entry for
 the new measurement, or while the replicas run on both versions, it is
 refused. Sign that entry before the first replica restarts: until then a
-client that checks the reports refuses the replica.
+client that checks the reports refuses the replica. Retention keeps the
+current release's image and host_data on every launch measurement it is signed
+on, so releases signed later do not evict that entry.
 
 During the rollout, replicas of both versions answer. Each report matches its
 own entry: the new one is published before the rollout starts, and the
