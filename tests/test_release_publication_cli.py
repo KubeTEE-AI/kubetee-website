@@ -109,6 +109,16 @@ def test_image_and_host_data_can_select_the_signed_measurements(tmp_path):
     assert MEASUREMENT in result.stdout
 
 
+def test_an_older_version_than_the_signed_one_is_not_published_yet(tmp_path):
+    document = signed_document()
+    arguments = ["--image-ref", IMAGE, "--host-data", HOST_DATA, "--min-version"]
+    for wanted, admitted in ((document["version"] - 1, True), (document["version"], True), (document["version"] + 1, False)):
+        result = invoke(tmp_path, document, *arguments, str(wanted))
+        assert (result.returncode == 0) is admitted, result.stdout + result.stderr
+        # Fleet's probes read this line as "never signed"; an old copy is not that.
+        assert "no signed release entry" not in result.stdout
+
+
 def test_a_tampered_allowlist_cannot_admit_even_the_unchanged_candidate(tmp_path):
     document = signed_document()
     document["release_measurements"][0]["host_data"] = "05" * 32
