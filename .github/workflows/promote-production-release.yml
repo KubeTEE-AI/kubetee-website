@@ -13,7 +13,10 @@
 #       every production replica, moves the old current record to `previous`,
 #       re-signs with the existing signer and publishes like measure-release.
 # `release_measurements` is never changed, so neither current nor previous can
-# be evicted. An exact release that is already current is not re-signed, with
+# be evicted. Current means the same image, host_data and launch measurement as
+# the live reports carry: the current release whose guests restarted on another
+# pinned Kata version is promoted again, or refused, never reported as current.
+# A release that is current is not re-signed, with
 # one exception: a dispatch that passes `kernel_cmdline` for the current release
 # publishes that command line (`snp.guest.kernel_cmdline`) once, after the
 # `guest` job reproduced the signed launch measurement from it.
@@ -42,9 +45,11 @@ on:
           optional otherwise, to publish the command line of the current release.
           The guest job recomputes the measurement from the published Kata release;
           the promotion accepts it only if it is the measurement the live reports
-          or the signed document carry. The command line is published as
-          snp.guest.kernel_cmdline, and this input is visible in the public run
-          log as soon as it is entered, so it must hold nothing secret.
+          or the signed document carry. Leave it empty for a release on another
+          pinned Kata version: its command line is pinned too. The command line
+          is published as snp.guest.kernel_cmdline, and this input is visible in
+          the public run log as soon as it is entered, so it must hold nothing
+          secret.
         required: false
         default: ""
 
@@ -174,18 +179,23 @@ jobs:
             "ghcr.io/kubetee-ai/litellm-database@${BASH_REMATCH[1]}" > /dev/null
 
   guest:
-    # Only when a kernel command line is given. Public inputs only: no
-    # environment, no secret. Recomputes the launch measurement from the
-    # published Kata release with the tool the signed document names. Its
-    # output, which carries the command line, goes to the promote job; like
-    # the dispatch input it is public in the run log.
-    if: inputs.kernel_cmdline != ''
+    # Public inputs only: no environment, no secret. Recomputes the launch
+    # measurement from the published Kata release with the tool the signed
+    # document names: for a given kernel command line, or, without one, for
+    # each other Kata release pinned in scripts/kata_releases.py that the
+    # candidate's signed entries were measured on (none for an ordinary
+    # release, and then nothing is downloaded). Its output, which carries the
+    # command line, goes to the promote job; like the dispatch input it is
+    # public in the run log.
     runs-on: ubuntu-latest
     permissions:
       contents: read
     outputs:
       update: ${{ steps.recompute.outputs.update }}
+      pinned_updates: ${{ steps.pinned.outputs.updates }}
     env:
+      CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
+      REQUESTED_HOST_DATA: ${{ inputs.host_data }}
       KERNEL_CMDLINE: ${{ inputs.kernel_cmdline }}
     steps:
       - name: Refuse any ref but main
@@ -204,8 +214,23 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Recompute the launch measurement from the published Kata release
+      - name: Recompute the pinned Kata release the candidate was measured on
+        id: pinned
+        if: inputs.kernel_cmdline == ''
+        run: |
+          set -euo pipefail
+          command -v zstd > /dev/null
+          python3 scripts/recompute-snp-launch.py \
+            --document public/.well-known/tee-measurements.json \
+            --candidate-image-ref "$CANDIDATE_IMAGE_REF" \
+            --candidate-host-data "$REQUESTED_HOST_DATA" \
+            --work-dir "$RUNNER_TEMP/snp" \
+            --output "$RUNNER_TEMP/pinned-guest-updates.json"
+          echo "updates=$(tr -d '\n' < "$RUNNER_TEMP/pinned-guest-updates.json")" >> "$GITHUB_OUTPUT"
+
+      - name: Recompute the launch measurement from the given command line
         id: recompute
+        if: inputs.kernel_cmdline != ''
         run: |
           set -euo pipefail
           command -v zstd > /dev/null
@@ -218,14 +243,12 @@ jobs:
 
   promote:
     needs: [recompute, provenance, guest]
-    # A failed or cancelled recomputation never reaches the signer; a skipped
-    # one is accepted only when no command line was given.
+    # A failed or cancelled recomputation never reaches the signer.
     if: >-
       !cancelled()
       && needs.recompute.result == 'success'
       && needs.provenance.result == 'success'
-      && (needs.guest.result == 'success'
-          || (needs.guest.result == 'skipped' && inputs.kernel_cmdline == ''))
+      && needs.guest.result == 'success'
     environment: staging-release-signing
     runs-on: ubuntu-latest
     permissions:
@@ -246,6 +269,7 @@ jobs:
       SOURCE_COMMIT: ${{ needs.provenance.outputs.source_commit }}
       BASE_IMAGE: ${{ needs.provenance.outputs.base_image }}
       GUEST_UPDATE: ${{ needs.guest.outputs.update }}
+      PINNED_GUEST_UPDATES: ${{ needs.guest.outputs.pinned_updates }}
     steps:
       - name: Refuse a recomputation of another release
         run: |
@@ -284,6 +308,9 @@ jobs:
           if [ -n "$GUEST_UPDATE" ]; then
             printf '%s\n' "$GUEST_UPDATE" > "$RUNNER_TEMP/guest-update.json"
             GUEST_ARGS=(--guest-update "$RUNNER_TEMP/guest-update.json")
+          elif [ -n "$PINNED_GUEST_UPDATES" ]; then
+            printf '%s\n' "$PINNED_GUEST_UPDATES" > "$RUNNER_TEMP/pinned-guest-updates.json"
+            GUEST_ARGS=(--pinned-guest-updates "$RUNNER_TEMP/pinned-guest-updates.json")
           fi
           python3 scripts/promote-production-release.py \
             --image-ref "$CANDIDATE_IMAGE_REF" \
@@ -300,6 +327,10 @@ jobs:
             --result-file "$RUNNER_TEMP/promote-result.json" \
             "${GUEST_ARGS[@]}"
           ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/promote-result.json")
+          # The launch measurement every live report carried.
+          MEASUREMENT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["measurement"])' "$RUNNER_TEMP/promote-result.json")
+          [[ "$MEASUREMENT" =~ ^[0-9a-f]{96}$ ]]
+          echo "measurement=$MEASUREMENT" >> "$GITHUB_OUTPUT"
           case "$ACTION" in
             promote|publish-kernel-cmdline|already-current) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
             *) echo "unexpected promotion action $ACTION" >&2; exit 1 ;;
@@ -320,11 +351,14 @@ jobs:
 
       - name: Independently admit the new current record from the signed file
         if: steps.promote.outputs.action != 'already-current'
+        env:
+          MEASUREMENT: ${{ steps.promote.outputs.measurement }}
         run: |
           python3 scripts/check-release-publication.py \
             --document public/.well-known/tee-measurements.json \
             --image-ref "$CANDIDATE_IMAGE_REF" \
             --host-data "$RECOMPUTED_HOST_DATA" \
+            --measurement "$MEASUREMENT" \
             --require-current
 
       - name: Require a published command line to match its signed hash
@@ -374,6 +408,7 @@ jobs:
       - name: Read back public publication before declaring success
         env:
           ACTION: ${{ steps.promote.outputs.action }}
+          MEASUREMENT: ${{ steps.promote.outputs.measurement }}
         run: |
           set -euo pipefail
           # The release was already current before a command line publication,
@@ -386,6 +421,7 @@ jobs:
             if python3 scripts/check-release-publication.py \
               --image-ref "$CANDIDATE_IMAGE_REF" \
               --host-data "$RECOMPUTED_HOST_DATA" \
+              --measurement "$MEASUREMENT" \
               --require-current "${EXTRA[@]}"; then
               exit 0
             fi

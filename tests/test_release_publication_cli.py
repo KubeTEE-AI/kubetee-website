@@ -145,6 +145,7 @@ def test_require_current_distinguishes_an_allowlisted_from_the_current_release(t
         tmp_path, document,
         "--image-ref", document["provenance"]["image_ref"],
         "--host-data", document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+        "--measurement", document["snp"]["launch_measurement"]["sha384"],
         "--require-current",
     )
     assert current.returncode == 0, current.stdout + current.stderr
@@ -157,6 +158,37 @@ def test_require_current_distinguishes_an_allowlisted_from_the_current_release(t
         "--require-current",
     )
     assert refused.returncode == 1
+
+
+def test_require_current_tells_the_launch_measurements_of_one_release_apart(tmp_path):
+    def document(*measurements, current):
+        unsigned = signed_document()
+        unsigned.pop("signature")
+        template = unsigned["release_measurements"][0]
+        unsigned["release_measurements"][:1] = [{**template, "measurement": value} for value in measurements]
+        unsigned["provenance"]["image_ref"] = IMAGE
+        unsigned["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = HOST_DATA
+        unsigned["snp"]["launch_measurement"]["sha384"] = current
+        return publisher.sign_record(unsigned, KEY.private_bytes(
+            serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
+
+    other = MEASUREMENT[:-1] + "2"
+    release = ("--image-ref", IMAGE, "--host-data", HOST_DATA, "--require-current")
+    both = document(MEASUREMENT, other, current=MEASUREMENT)
+    named = invoke(tmp_path, both, *release, "--measurement", MEASUREMENT)
+    assert named.returncode == 0, named.stdout + named.stderr
+    assert f"measurement={MEASUREMENT}" in named.stdout.splitlines()[-1]
+    # The other one is allowlisted, but the record describes another guest.
+    result = invoke(tmp_path, both, *release, "--measurement", other)
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "NOT CURRENT" in result.stdout and "ADMITTED" in result.stdout
+    # A caller that names none cannot learn from the document which one runs.
+    result = invoke(tmp_path, both, *release)
+    assert result.returncode == 3, result.stdout + result.stderr
+    assert "NOT CURRENT" in result.stdout and "--measurement" in result.stdout
+    # With one signed measurement there is nothing to tell apart.
+    assert invoke(tmp_path, document(MEASUREMENT, current=MEASUREMENT), *release).returncode == 0
+    assert invoke(tmp_path, document(other, current=MEASUREMENT), *release).returncode == 3
 
 
 def test_require_kernel_cmdline_reads_back_the_published_command_line(tmp_path):
