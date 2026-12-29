@@ -16,6 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import kata_releases  # noqa: E402
 import production_promotion  # noqa: E402
 import release_measurements  # noqa: E402
 
@@ -48,14 +49,14 @@ def key_pem():
     )
 
 
-def document_with_candidate(measurement=MEASUREMENT):
+def document_with_candidate(measurement=MEASUREMENT, base=LIVE):
     # The synthetic candidate must survive retention as the real allowlist grows.
     measured_at = (
         max(release_measurements._parse_rfc3339(entry["measured_at"])
-            for entry in LIVE["release_measurements"])
+            for entry in base["release_measurements"])
         + timedelta(seconds=1)
     ).isoformat().replace("+00:00", "Z")
-    document = release_measurements.add_release_measurement(LIVE, {
+    document = release_measurements.add_release_measurement(base, {
         "image_ref": IMAGE,
         "measurement": measurement,
         "host_data": HOST_DATA,
@@ -237,6 +238,7 @@ def _hex(value):
 def recomputed(**changes):
     guest, launch = LIVE["snp"]["guest"], LIVE["snp"]["launch_measurement"]
     update = {
+        "kata_version": guest["kata_version"],
         "launch_measurement": NEW_MEASUREMENT,
         "kernel_cmdline": NEW_CMDLINE,
         "kernel_cmdline_sha256": NEW_CMDLINE_SHA256,
@@ -453,6 +455,10 @@ def test_an_ordinary_guest_command_line_is_publishable():
     recomputed(vcpus="9"),
     recomputed(vcpus=0),
     recomputed(vcpu_type=""),
+    {key: value for key, value in recomputed().items() if key != "kata_version"},
+    recomputed(kata_version=""),
+    recomputed(kata_version=450),
+    recomputed(kata_version="4.5.0/../4.4.0"),
     "not a recomputation",
 ])
 def test_a_malformed_recomputation_is_refused(update):
@@ -699,6 +705,225 @@ def test_cli_promotes_a_new_launch_class_only_with_its_recomputation(tmp_path, m
     assert promoted["snp"]["guest"]["kernel_cmdline_sha256"] == "sha256:" + NEW_CMDLINE_SHA256
     assert promoted["snp"]["guest"]["kernel_cmdline"] == NEW_CMDLINE
     jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(promoted)
+
+
+# A release whose guests start on another Kata version. Every value that
+# describes that guest comes from one pinned release, or the promotion refuses.
+# The tests put their own version into the document, so they hold whatever
+# version the live document names; both directions are a promotion (the second
+# is a rollback).
+VERSION_CHANGES = [("4.4.0", "4.5.0"), ("4.5.0", "4.4.0")]
+
+
+def on_kata(document, version):
+    """The document with a current record that runs on this pinned release."""
+    release = kata_releases.KATA_RELEASES[version]
+    document = deepcopy(document)
+    document.pop("signature", None)
+    old = document["snp"]["launch_measurement"]["sha384"]
+    document["snp"]["launch_measurement"]["sha384"] = release["launch_measurement"]
+    for entry in document["release_measurements"]:
+        if entry["measurement"] == old:
+            entry["measurement"] = release["launch_measurement"]
+    document["snp"]["guest"].update({
+        "kata_version": version,
+        "kata_commit": release["commit"],
+        "firmware_sha256": "sha256:" + release["firmware_sha256"],
+        "kernel_sha256": "sha256:" + release["kernel_sha256"],
+        "effective_vcpus": release["vcpus"],
+        "cpu_family": release["vcpu_type"],
+        "kernel_cmdline": release["kernel_cmdline"],
+        "kernel_cmdline_sha256": "sha256:" + production_promotion.kernel_cmdline_sha256(release["kernel_cmdline"]),
+        "kernel_cmdline_terminator": "nul",
+        "composition_ref": f"https://github.com/kata-containers/kata-containers/blob/{version}/versions.yaml",
+    })
+    return document
+
+
+def kata_update(version, **changes):
+    """What the guest job hands over for a pinned release."""
+    release = kata_releases.KATA_RELEASES[version]
+    update = {
+        "kata_version": version,
+        "launch_measurement": release["launch_measurement"],
+        "kernel_cmdline": release["kernel_cmdline"],
+        "kernel_cmdline_sha256": production_promotion.kernel_cmdline_sha256(release["kernel_cmdline"]),
+        "firmware_sha256": release["firmware_sha256"],
+        "kernel_sha256": release["kernel_sha256"],
+        "vcpus": release["vcpus"],
+        "vcpu_type": release["vcpu_type"],
+        "tool_artifact_sha256": _hex(LIVE["snp"]["launch_measurement"]["tool_artifact_sha256"]),
+    }
+    update.update(changes)
+    return update
+
+
+def version_change_document(old, new):
+    """Production runs on ``old``; the candidate was measured on ``new``."""
+    return document_with_candidate(
+        measurement=kata_releases.KATA_RELEASES[new]["launch_measurement"], base=on_kata(LIVE, old),
+    )
+
+
+def promote_version_change(old, new, **changes):
+    arguments = {
+        "observations": new_class_observations(kata_releases.KATA_RELEASES[new]["launch_measurement"]),
+        "guest_update": kata_update(new),
+    }
+    arguments.update(changes)
+    return promote(version_change_document(old, new), **arguments)
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_a_pinned_kata_version_change_becomes_current_as_a_whole(old, new):
+    before, release = version_change_document(old, new), kata_releases.KATA_RELEASES[new]
+    updated = promote_version_change(old, new)
+    # Exactly the guest a document that always ran on the new version describes.
+    expected = on_kata(before, new)["snp"]["guest"]
+    expected["agent_policy_ref"] = updated["snp"]["guest"]["agent_policy_ref"]
+    assert updated["snp"]["guest"] == expected
+    assert updated["snp"]["launch_measurement"] == {
+        **before["snp"]["launch_measurement"], "sha384": release["launch_measurement"],
+    }
+    # Both guests stay in the allowlist, and both records stay protected.
+    assert updated["release_measurements"] == before["release_measurements"]
+    assert {kata_releases.KATA_RELEASES[old]["launch_measurement"], release["launch_measurement"]} <= {
+        entry["measurement"] for entry in updated["release_measurements"]
+    }
+    signed = promote_cli.measure_release.publisher.sign_record(updated, key_pem())
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(signed)
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_a_kata_version_change_without_a_recomputation_is_refused(old, new):
+    with pytest.raises(ValueError, match="need a reviewed update"):
+        promote_version_change(old, new, guest_update=None)
+
+
+def test_a_kata_version_without_a_pin_is_refused():
+    with pytest.raises(ValueError, match="no pinned Kata release"):
+        promote_version_change("4.4.0", "4.5.0", guest_update=kata_update("4.5.0", kata_version="4.6.0"))
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+@pytest.mark.parametrize("field", ["firmware_sha256", "kernel_sha256", "vcpus", "vcpu_type", "kernel_cmdline"])
+def test_a_mix_of_old_and_new_guest_values_is_refused(old, new, field):
+    other = {"firmware_sha256": "19" * 32, "vcpus": 17}.get(field, kata_releases.KATA_RELEASES[old][field])
+    changes = {field: other}
+    if field == "kernel_cmdline":
+        changes["kernel_cmdline_sha256"] = production_promotion.kernel_cmdline_sha256(other)
+    with pytest.raises(ValueError, match="only as a whole"):
+        promote_version_change(old, new, guest_update=kata_update(new, **changes))
+
+
+def test_another_measurement_tool_is_refused_with_a_new_kata_version():
+    with pytest.raises(ValueError, match="tool_artifact_sha256"):
+        promote_version_change("4.4.0", "4.5.0", guest_update=kata_update("4.5.0", tool_artifact_sha256="1b" * 32))
+
+
+def test_a_launch_value_that_is_not_the_pinned_one_is_refused_even_when_the_pods_report_it():
+    # The pods, the recomputation and the allowlist agree, the pin does not.
+    document = document_with_candidate(measurement=NEW_MEASUREMENT, base=on_kata(LIVE, "4.4.0"))
+    with pytest.raises(ValueError, match="only as a whole"):
+        promote(document, observations=new_class_observations(),
+                guest_update=kata_update("4.5.0", launch_measurement=NEW_MEASUREMENT))
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_a_new_kata_version_is_refused_when_a_pod_still_runs_the_old_guest(old, new):
+    mixed = new_class_observations(kata_releases.KATA_RELEASES[new]["launch_measurement"])
+    mixed[1]["measurement"] = kata_releases.KATA_RELEASES[old]["launch_measurement"]
+    with pytest.raises(ValueError, match="more than one launch measurement"):
+        promote_version_change(old, new, observations=mixed)
+    # And when every pod still runs it: the recomputation describes no live pod.
+    with pytest.raises(ValueError, match="live reports"):
+        promote_version_change(old, new, observations=new_class_observations(
+            kata_releases.KATA_RELEASES[old]["launch_measurement"]))
+
+
+def test_a_kata_version_that_is_only_claimed_is_never_published():
+    # The guests did not change, so nothing may say that their version did.
+    current = kata_releases.KATA_RELEASES["4.4.0"]["launch_measurement"]
+    document = document_with_candidate(measurement=current, base=on_kata(LIVE, "4.4.0"))
+    claimed = kata_update("4.4.0", kata_version="4.5.0")
+    with pytest.raises(ValueError, match="only as a whole|another Kata version"):
+        promote(document, observations=new_class_observations(current), guest_update=claimed)
+    promoted = promote(document, observations=new_class_observations(current), guest_update=kata_update("4.4.0"))
+    with pytest.raises(ValueError, match="only as a whole|another Kata version"):
+        production_promotion.publish_kernel_cmdline(promoted, guest_update=claimed)
+
+
+def test_a_document_that_names_the_wrong_version_for_its_measurement_is_not_extended():
+    # Its measurement is the one pinned for 4.5.0. Publishing that release's
+    # command line under the name 4.4.0 would sign the contradiction.
+    document = document_with_candidate(
+        measurement=kata_releases.KATA_RELEASES["4.5.0"]["launch_measurement"], base=on_kata(LIVE, "4.5.0"),
+    )
+    document["snp"]["guest"]["kata_version"] = "4.4.0"
+    with pytest.raises(ValueError, match="another Kata version"):
+        production_promotion.publish_kernel_cmdline(document, guest_update=kata_update("4.5.0"))
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_the_recomputation_is_chosen_by_what_the_live_pods_report(old, new):
+    updates = [kata_update(new)]
+    live = new_class_observations(kata_releases.KATA_RELEASES[new]["launch_measurement"])
+    assert production_promotion.pinned_guest_update(updates, live) == kata_update(new)
+    # The pods still run the guest the document describes: nothing to describe.
+    unchanged = new_class_observations(kata_releases.KATA_RELEASES[old]["launch_measurement"])
+    assert production_promotion.pinned_guest_update(updates, unchanged) is None
+    # Some pods on each version describe no single guest.
+    assert production_promotion.pinned_guest_update(updates, [live[0], *unchanged[1:]]) is None
+    # No recomputation gives what they report: none is chosen, promote() refuses.
+    assert production_promotion.pinned_guest_update(updates, new_class_observations()) is None
+    assert production_promotion.pinned_guest_update([], live) is None
+    for malformed in ({"not": "a list"}, "text", [kata_update(new), "text"], [kata_update(new)] * 2):
+        with pytest.raises(ValueError, match="recomputations"):
+            production_promotion.pinned_guest_update(malformed, live)
+
+
+def test_cli_promotes_a_new_kata_version_from_the_pinned_recomputations(tmp_path, monkeypatch):
+    _cli_key(tmp_path)
+    signed = promote_cli.measure_release.publisher.sign_record(version_change_document("4.4.0", "4.5.0"), key_pem())
+    (tmp_path / "public.json").write_text(json.dumps(signed))
+    (tmp_path / "document.json").write_text(json.dumps(signed))
+    new = kata_releases.KATA_RELEASES["4.5.0"]["launch_measurement"]
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: new_class_observations(new))
+    updates = tmp_path / "updates.json"
+    argv = _cli_argv(tmp_path) + ["--pinned-guest-updates", str(updates)]
+    monkeypatch.setattr(sys, "argv", argv)
+
+    updates.write_text("[]")
+    assert promote_cli.main() == 1
+    assert json.loads((tmp_path / "document.json").read_text()) == signed
+
+    updates.write_text(json.dumps([kata_update("4.5.0")]))
+    assert promote_cli.main() == 0
+    promoted = json.loads((tmp_path / "document.json").read_text())
+    assert promoted["snp"]["launch_measurement"]["sha384"] == new
+    assert promoted["snp"]["guest"]["kata_version"] == "4.5.0"
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(promoted)
+
+    # One source of the guest description at a time.
+    (tmp_path / "guest.json").write_text(json.dumps(recomputed()))
+    monkeypatch.setattr(sys, "argv", argv + ["--guest-update", str(tmp_path / "guest.json")])
+    with pytest.raises(SystemExit):
+        promote_cli.main()
+
+
+def test_cli_ignores_a_pinned_recomputation_the_pods_do_not_need(tmp_path, monkeypatch):
+    _cli_key(tmp_path)
+    signed = promote_cli.measure_release.publisher.sign_record(document_with_candidate(), key_pem())
+    (tmp_path / "public.json").write_text(json.dumps(signed))
+    (tmp_path / "document.json").write_text(json.dumps(signed))
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations())
+    other = next(version for version, release in kata_releases.KATA_RELEASES.items()
+                 if release["launch_measurement"] != MEASUREMENT)
+    (tmp_path / "updates.json").write_text(json.dumps([kata_update(other)]))
+    monkeypatch.setattr(sys, "argv", _cli_argv(tmp_path) + ["--pinned-guest-updates", str(tmp_path / "updates.json")])
+    assert promote_cli.main() == 0
+    promoted = json.loads((tmp_path / "document.json").read_text())
+    assert promoted["snp"]["guest"]["kata_version"] == LIVE["snp"]["guest"]["kata_version"]
 
 
 # The current release's command line can be published without a new release:

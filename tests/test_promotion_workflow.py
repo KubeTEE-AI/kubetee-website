@@ -35,6 +35,7 @@ def test_inputs_are_bound_once_into_job_variables_and_never_expanded_in_scripts(
     assert promote["RECOMPUTED_HOST_DATA"] == "${{ needs.recompute.outputs.host_data }}"
     assert promote["BUILD_RUN"] == "${{ needs.provenance.outputs.build_run }}"
     assert promote["GUEST_UPDATE"] == "${{ needs.guest.outputs.update }}"
+    assert promote["PINNED_GUEST_UPDATES"] == "${{ needs.guest.outputs.pinned_updates }}"
     for environment in (recompute, promote, document["jobs"]["provenance"]["env"], document["jobs"]["guest"]["env"]):
         assert_no_self_references(environment)
     for job in document["jobs"].values():
@@ -73,7 +74,16 @@ def test_a_new_launch_class_is_recomputed_without_secrets_and_gates_the_promotio
     assert kernel_cmdline["required"] is False
     assert kernel_cmdline["default"] == ""
     guest = document["jobs"]["guest"]
-    assert guest["if"] == "inputs.kernel_cmdline != ''"
+    # It runs for every promotion: it also finds out whether the candidate was
+    # measured on another pinned Kata release than the document describes.
+    assert "if" not in guest
+    steps = {step["name"]: step for step in guest["steps"]}
+    given = steps["Recompute the launch measurement from the given command line"]
+    pinned = steps["Recompute the pinned Kata release the candidate was measured on"]
+    assert given["if"] == "inputs.kernel_cmdline != ''"
+    assert pinned["if"] == "inputs.kernel_cmdline == ''"
+    assert '--candidate-image-ref "$CANDIDATE_IMAGE_REF"' in pinned["run"]
+    assert '--candidate-host-data "$REQUESTED_HOST_DATA"' in pinned["run"]
     assert "environment" not in guest
     assert guest["permissions"] == {"contents": "read"}
     assert "secrets." not in yaml.safe_dump(guest)
@@ -82,16 +92,16 @@ def test_a_new_launch_class_is_recomputed_without_secrets_and_gates_the_promotio
     assert "python3 scripts/recompute-snp-launch.py" in run
     assert '--kernel-cmdline "$KERNEL_CMDLINE"' in run
     promote = document["jobs"]["promote"]
-    # A failed or cancelled recomputation never reaches the signer; a skipped
-    # one is acceptable only when no command line was given.
+    # A failed, cancelled or skipped recomputation never reaches the signer.
     condition = " ".join(promote["if"].split())
     assert "!cancelled()" in condition
     assert "needs.recompute.result == 'success'" in condition
     assert "needs.provenance.result == 'success'" in condition
     assert "needs.guest.result == 'success'" in condition
-    assert "(needs.guest.result == 'skipped' && inputs.kernel_cmdline == '')" in condition
+    assert "skipped" not in condition
     text = WORKFLOW.read_text()
     assert '--guest-update "$RUNNER_TEMP/guest-update.json"' in text
+    assert '--pinned-guest-updates "$RUNNER_TEMP/pinned-guest-updates.json"' in text
     assert "tests/test_recompute_snp_launch.py" in text
 
 

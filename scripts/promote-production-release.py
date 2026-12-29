@@ -137,7 +137,13 @@ def main() -> int:
     parser.add_argument("--signing-key", type=Path, default=checker.DEFAULT_KEY)
     parser.add_argument("--signing-key-file", type=Path, help="private key PEM (tests only)")
     parser.add_argument("--result-file", type=Path, required=True)
-    parser.add_argument(
+    guest = parser.add_mutually_exclusive_group()
+    guest.add_argument(
+        "--pinned-guest-updates", type=Path,
+        help="JSON list from recompute-snp-launch.py --candidate-image-ref: the pinned Kata "
+             "releases the candidate was measured on; the live reports choose the one to describe",
+    )
+    guest.add_argument(
         "--guest-update", type=Path,
         help="JSON recomputation from recompute-snp-launch.py: for a changed launch "
              "measurement, or to publish the command line of the current release",
@@ -187,6 +193,10 @@ def main() -> int:
             deadline_seconds=args.deadline_seconds,
             gap_seconds=args.gap_seconds,
         )
+        if args.pinned_guest_updates is not None:
+            guest_update = production_promotion.pinned_guest_update(
+                json.loads(args.pinned_guest_updates.read_text()), observations,
+            )
         updated = production_promotion.promote(
             repository_document,
             image_ref=args.image_ref,

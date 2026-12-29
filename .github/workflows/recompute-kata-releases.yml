@@ -1,0 +1,50 @@
+# Proves the pins in scripts/kata_releases.py: for every pinned Kata release it
+# downloads the official archive, requires the pinned digests of the archive,
+# the firmware, the guest kernel and the measurement tool, and recomputes the
+# pinned launch measurement. Public inputs only: no environment, no secret,
+# nothing is written.
+name: recompute-kata-releases
+
+on:
+  pull_request:
+    paths:
+      - "scripts/kata_releases.py"
+      - "scripts/recompute-snp-launch.py"
+      - ".github/workflows/recompute-kata-releases.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recompute-kata-releases-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  recompute:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        kata_version: ["4.4.0", "4.5.0"]
+    env:
+      KATA_VERSION: ${{ matrix.kata_version }}
+    steps:
+      - name: Check out this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Recompute the pinned launch measurement from the official archive
+        run: |
+          set -euo pipefail
+          command -v zstd > /dev/null
+          python3 scripts/recompute-snp-launch.py \
+            --document public/.well-known/tee-measurements.json \
+            --kata-version "$KATA_VERSION" \
+            --work-dir "$RUNNER_TEMP/snp"
