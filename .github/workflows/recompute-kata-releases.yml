@@ -10,6 +10,10 @@ on:
     paths:
       - "scripts/kata_releases.py"
       - "scripts/recompute-snp-launch.py"
+      # What the script imports.
+      - "scripts/gateway_configs.py"
+      - "scripts/production_promotion.py"
+      - "scripts/release_measurements.py"
       - ".github/workflows/recompute-kata-releases.yml"
 
 permissions:

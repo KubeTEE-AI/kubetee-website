@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -395,6 +396,22 @@ def test_the_candidates_signed_entries_name_the_releases_to_recompute(
         assert production_promotion._validated_guest_update(update) == update
 
 
+def test_the_current_release_that_restarted_on_another_kata_version_names_that_version():
+    document = _with_candidate("4.4.0", "4.4.0", "4.5.0")
+    document["provenance"]["image_ref"] = IMAGE
+    document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = HOST_DATA
+    assert recompute.candidate_versions(document, image_ref=IMAGE, host_data=HOST_DATA) == ["4.5.0"]
+
+
+@pytest.mark.parametrize("version", sorted(kata_releases.KATA_RELEASES))
+def test_a_recomputed_value_that_only_ends_differently_from_the_pinned_one_is_refused(version):
+    pinned = kata_releases.KATA_RELEASES[version]["launch_measurement"]
+    assert recompute.build_pinned_update(LIVE, version, measurement=pinned)["launch_measurement"] == pinned
+    for other in (pinned[:-1] + ("0" if pinned[-1] != "0" else "1"), pinned[:12] + "0" * 84):
+        with pytest.raises(ValueError, match="not the pinned"):
+            recompute.build_pinned_update(LIVE, version, measurement=other)
+
+
 @pytest.mark.parametrize("other", [{"host_data": "0b" * 32}, {"image_ref": IMAGE.replace("test.9", "test.8")}])
 def test_an_entry_of_another_release_names_nothing_to_recompute(other):
     document = _with_candidate("4.4.0", "4.5.0")
@@ -454,7 +471,23 @@ def test_ci_recomputes_every_pinned_release_from_the_official_archive():
     workflow = yaml.safe_load((ROOT / ".github/workflows/recompute-kata-releases.yml").read_text())
     triggers = workflow.get("on", workflow.get(True))
     assert set(triggers) == {"pull_request"}
-    assert {"scripts/kata_releases.py", "scripts/recompute-snp-launch.py"} <= set(triggers["pull_request"]["paths"])
+    # The script itself and everything of this repository that it imports.
+    assert set(triggers["pull_request"]["paths"]) == {
+        ".github/workflows/recompute-kata-releases.yml",
+        "scripts/gateway_configs.py",
+        "scripts/kata_releases.py",
+        "scripts/production_promotion.py",
+        "scripts/recompute-snp-launch.py",
+        "scripts/release_measurements.py",
+    }
+    local = {path.stem for path in (ROOT / "scripts").glob("*.py")}
+    imported, unread = set(), ["recompute-snp-launch"]
+    while unread:
+        name = unread.pop()
+        imported.add(name)
+        found = re.findall(r"^\s*(?:import|from) (\w+)", (ROOT / "scripts" / f"{name}.py").read_text(), re.M)
+        unread += [module for module in found if module in local and module not in imported]
+    assert {f"scripts/{name}.py" for name in imported} <= set(triggers["pull_request"]["paths"])
     assert workflow["permissions"] == {"contents": "read"}
     job = workflow["jobs"]["recompute"]
     assert sorted(job["strategy"]["matrix"]["kata_version"]) == sorted(kata_releases.KATA_RELEASES)
