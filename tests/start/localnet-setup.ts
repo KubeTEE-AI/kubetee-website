@@ -54,5 +54,5 @@ export async function enableGamma(service: string) {
   // The chain drops a price after 300 blocks, which a local chain makes in about a minute.
   const feed = () => send(api, subtensorModule.feedTaoUsdPrice(170_000_000_000n), bob);
   await feed();
-  return { api, alice, feed };
+  return { api, alice, bob, feed };
 }

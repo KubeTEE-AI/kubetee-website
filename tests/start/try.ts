@@ -4,8 +4,9 @@
 //   PUBLIC_START_PAGE=local pnpm build && node tests/start/try.ts
 //
 // then open http://127.0.0.1:8787/start/ . One server is the site, the KubeTEE gateway (see
-// local-gateway.ts) and a mock wallet that signs with //Alice, the public key of local chains.
-// Add ?wallet=none to see the page without a wallet, or ?wallet=decline for a wallet that says no.
+// local-gateway.ts) and a mock wallet that signs with //Alice or //Bob, the public keys of local chains.
+// Add ?wallet=none to see the page without a wallet, ?wallet=decline for a wallet that says no, or
+// ?wallet=silent for one that never answers. BONUS=off leaves out the deposit bonus.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
@@ -16,18 +17,22 @@ const SERVICE = process.env.PUBLIC_START_SERVICE || '5EKtGWqskt8qBqdAZ78pSWRCYRu
 const DIST = process.env.DIST || 'dist';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
-const { api, alice, feed } = await enableGamma(SERVICE);
+const { api, alice, bob, feed } = await enableGamma(SERVICE);
 setInterval(() => feed().catch((error) => console.error('price feed:', error.message)), 10_000);
 const spent = async (hotkey: string) =>
   ((await api.query.subtensorModule.gammaSpent(LOCAL_NETUID, SERVICE, hotkey)) as any).toBigInt() as bigint;
-const gateway = localGateway({ receiver: SERVICE, spent });
+const gateway = localGateway({ receiver: SERVICE, spent, bonus: process.env.BONUS !== 'off' });
 
 const MOCK_WALLET = `
 const mode = new URLSearchParams(location.search).get('wallet');
 if (mode !== 'none') {
-  const accounts = [{ address: '${alice.address}', name: 'Test wallet', type: 'sr25519' }];
+  const accounts = [
+    { address: '${alice.address}', name: 'Test wallet', type: 'sr25519' },
+    { address: '${bob.address}', name: 'Second wallet', type: 'sr25519' },
+  ];
   const signPayload = async (payload) => {
     if (mode === 'decline') throw new Error('Cancelled');
+    if (mode === 'silent') return new Promise(() => {});
     const reply = await fetch('http://127.0.0.1:8787/mock-wallet/sign', { method: 'POST', body: JSON.stringify(payload) });
     return reply.json();
   };
@@ -44,7 +49,8 @@ createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
     const payload = JSON.parse(body);
-    const signed = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version }).sign(alice);
+    const pair = payload.address === bob.address ? bob : alice;
+    const signed = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version }).sign(pair);
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 1, ...signed }));
   } else {
     const file = normalize(pathname).replace(/\/$/, '/index.html');

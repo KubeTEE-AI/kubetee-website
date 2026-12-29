@@ -61,10 +61,11 @@ describe('money', () => {
     await expect(quoteForUsd(usd(10), async () => 0n)).rejects.toThrow('stable price');
   });
   it('promises no more bonus than the rule gives', () => {
-    const during = Date.parse('2026-12-31T23:59:59Z');
+    const during = Date.parse('2026-12-31T23:29:59Z');
     expect(bonusFor(usd(10), 0n, during)).toBe(usd(10));
     expect(bonusFor(usd(400), usd(300), during)).toBe(usd(200));
     expect(bonusFor(usd(10), usd(600), during)).toBe(0n);
+    // It counts when the credit is added, some time after the payment: promise none near the end.
     expect(bonusFor(usd(10), 0n, during + 1000)).toBe(0n);
   });
 });
@@ -120,6 +121,12 @@ describe('account file', () => {
     encryptAccount(account, 'correct horse');
     expect(signatureVerify('x', u8aToHex(account.sign('x')), account.address).isValid).toBe(true);
   });
+  it("refuses the file of the visitor's own wallet before it asks for the password", async () => {
+    const mine = (await createAccount()) as any;
+    const file = JSON.parse(encryptAccount(mine, 'correct horse'));
+    file.meta.name = 'My main wallet';
+    await expect(openAccount(JSON.stringify(file), 'correct horse')).rejects.toThrow('not a KubeTEE account file');
+  });
   it('refuses a file whose address was changed', async () => {
     const [mine, other] = [await createAccount(), await createAccount()];
     const file = JSON.parse(encryptAccount(mine, 'correct horse'));
@@ -135,6 +142,40 @@ describe('gateway', () => {
     const gateway = gatewayClient('https://gateway.test', SERVICE, fetcher);
     expect(await gateway.credited(account)).toEqual({ credited: usd(20), remaining: usd(20) });
     expect(await gateway.createKey(account, 'web-1')).toBe('sk-local-test-web-1');
+  });
+  it('rounds the credit in the test gateway as the real one does', async () => {
+    const account = await createAccount();
+    const paid = async (units: bigint) => {
+      const { fetcher } = localGateway({ receiver: SERVICE, spent: async () => units, bonus: false });
+      return (await gatewayClient('https://g.test', SERVICE, fetcher).credited(account)).credited;
+    };
+    expect(await paid(10_000_123_456n)).toBe(10_000_123_000n);
+    expect(await paid(10_000_122_500n)).toBe(10_000_122_000n);
+    expect(await paid(10_000_123_500n)).toBe(10_000_124_000n);
+  });
+  it('lists the keys of an account and blocks one', async () => {
+    const account = await createAccount();
+    const { fetcher } = localGateway({ receiver: SERVICE, spent: async () => usd(10) });
+    const gateway = gatewayClient('https://g.test', SERVICE, fetcher);
+    expect(await gateway.keys(account)).toEqual([]);
+    await gateway.createKey(account, 'web-1');
+    await gateway.createKey(account, 'web-2');
+    const [one, two] = await gateway.keys(account);
+    expect([one.name, one.blocked, two.name]).toEqual(['web-1', false, 'web-2']);
+    await gateway.blockKey(account, one.id);
+    expect((await gateway.keys(account)).map(({ blocked }) => blocked)).toEqual([true, false]);
+  });
+  it('explains the refusals a visitor can meet', async () => {
+    const account = await createAccount();
+    for (const [status, code, text] of [
+      [401, 'unknown_account', 'No payment has reached'],
+      [429, 'limit_reached', 'as many keys'],
+      [429, 'rate_limited', 'ten minutes'],
+      [503, 'unavailable', '503'],
+    ] as const) {
+      const fetcher = (async () => Response.json({ error: { code } }, { status })) as typeof fetch;
+      await expect(gatewayClient('https://g.test', SERVICE, fetcher).createKey(account, 'a')).rejects.toThrow(text);
+    }
   });
   it('names the clock when the signature is refused', async () => {
     const account = await createAccount();

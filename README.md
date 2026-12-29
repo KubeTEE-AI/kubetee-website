@@ -49,7 +49,8 @@ served from anywhere else shows prices but cannot finish.
 Rules the code keeps: it never asks for a seed phrase or a private key; the account it makes and the
 `sk-` key stay in memory, apart from the encrypted file the visitor saves; nothing is written to
 browser storage or logged; every dependency is bundled and pinned; the page's content security
-policy lets it reach the Bittensor endpoint and the KubeTEE gateway and nothing else.
+policy allows requests to the Bittensor endpoint and the KubeTEE gateway only. A payment the page lost
+sight of is looked up on the chain until it arrives or expires, so nobody is asked to pay twice.
 
 ```bash
 pnpm test                       # types and unit tests, no network

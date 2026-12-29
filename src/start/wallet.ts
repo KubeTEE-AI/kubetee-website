@@ -2,6 +2,7 @@
 // The page asks one wallet, the one the visitor picks, and only for its addresses and signatures.
 import type { Signer } from '@polkadot/api/types';
 import { decodeAddress, encodeAddress } from '@polkadot/util-crypto';
+import { PageError } from './errors.ts';
 
 export interface WalletAccount {
   address: string;
@@ -80,11 +81,11 @@ export async function connectWallet(key: string, genesis: string): Promise<Conne
   try {
     wallet = await injected()[key].enable!('KubeTEE');
   } catch {
-    throw new Error(`${name} did not connect. Open the wallet, allow this site and try again.`);
+    throw new PageError(`${name} did not connect. Open the wallet, allow this site and try again.`);
   }
   const accounts = usableAccounts(await wallet.accounts.get(), genesis);
   if (!accounts.length) {
-    throw new Error(`${name} shares no Bittensor account with this site. Allow one in the wallet and try again.`);
+    throw new PageError(`${name} shares no Bittensor account with this site. Allow one in the wallet and try again.`);
   }
   return { name, accounts, signer: wallet.signer };
 }

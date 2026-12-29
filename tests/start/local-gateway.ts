@@ -1,9 +1,10 @@
 // A stand-in for the KubeTEE gateway, for tests and for trying the page on a local chain.
 // It checks btauth/1 as the real one does (receiver, freshness, signature, replay), reads the
-// credit from the chain it is given, and doubles it up to 500 USD like the deposit bonus.
+// credit from the chain it is given, doubles it up to 500 USD like the deposit bonus (unless `bonus`
+// is false) and rounds it to six decimals, half to even.
 import { createServer } from 'node:http';
-import { hexToU8a, stringToU8a } from '@polkadot/util';
-import { cryptoWaitReady, signatureVerify } from '@polkadot/util-crypto';
+import { hexToU8a, stringToU8a, u8aToHex } from '@polkadot/util';
+import { cryptoWaitReady, sha256AsU8a, signatureVerify } from '@polkadot/util-crypto';
 import { buildPayload } from '../../src/start/btauth.ts';
 import { formatUnits } from '../../src/start/money.ts';
 
@@ -14,10 +15,19 @@ interface Options {
   spent: (hotkey: string) => Promise<bigint>;
   origin?: string;
   now?: () => number;
+  bonus?: boolean;
 }
 
-export function localGateway({ receiver, spent, origin = '*', now = Date.now }: Options) {
+/** Nine decimals to six, half to even, still counted in nine. */
+function rounded(units: bigint): bigint {
+  const rest = units % 1000n;
+  const down = units / 1000n;
+  return (rest > 500n || (rest === 500n && down % 2n === 1n) ? down + 1n : down) * 1000n;
+}
+
+export function localGateway({ receiver, spent, origin = '*', now = Date.now, bonus = true }: Options) {
   const seen = new Set<string>();
+  const keys: { hotkey: string; token: string; key_alias: string; blocked: boolean }[] = [];
   const cors = { 'Access-Control-Allow-Origin': origin, Vary: 'Origin' };
 
   async function reply(method: string, target: string, headers: Headers, body: string): Promise<Response> {
@@ -39,7 +49,7 @@ export function localGateway({ receiver, spent, origin = '*', now = Date.now }: 
 
     const paid = await spent(hotkey);
     if (method === 'GET' && target === `/gamma/balance?hotkey=${hotkey}`) {
-      const credited = formatUnits(paid + (paid < CAP ? paid : CAP));
+      const credited = formatUnits(rounded(paid + (bonus ? (paid < CAP ? paid : CAP) : 0n)));
       return Response.json(
         { hotkey, credited_usd: credited, used_usd: '0', remaining_usd: credited },
         { headers: cors },
@@ -53,7 +63,19 @@ export function localGateway({ receiver, spent, origin = '*', now = Date.now }: 
         );
       }
       const alias = JSON.parse(body).key_alias;
-      return Response.json({ key: `sk-local-test-${alias}`, key_alias: alias }, { headers: cors });
+      const key = `sk-local-test-${alias}`;
+      keys.push({ hotkey, token: u8aToHex(sha256AsU8a(key)).slice(2), key_alias: alias, blocked: false });
+      return Response.json({ key, key_alias: alias }, { headers: cors });
+    }
+    const mine = keys.filter((key) => key.hotkey === hotkey);
+    if (method === 'GET' && target === '/key/list') {
+      return Response.json({ keys: mine.map(({ hotkey: _, ...key }) => ({ ...key, spend: 0 })) }, { headers: cors });
+    }
+    if (method === 'POST' && target === '/key/block') {
+      const key = mine.find(({ token }) => token === JSON.parse(body).key);
+      if (!key) return Response.json({ error: { code: 'not_found' } }, { status: 404, headers: cors });
+      key.blocked = true;
+      return Response.json({ token: key.token, status: 'ok' }, { headers: cors });
     }
     return Response.json({ error: 'not_found' }, { status: 404, headers: cors });
   }

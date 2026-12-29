@@ -50,7 +50,10 @@ export function startConfig(env: Record<string, string | undefined>): StartConfi
   }
 }
 
-/** Only these two hosts can be reached from the page, whatever runs in it. */
+/**
+ * Requests from the page can go to these two hosts only. A browser still lets a page open another
+ * address, so this narrows what a changed script could do and does not replace trust in the script.
+ */
 export function contentSecurityPolicy(config: StartConfig): string {
   return [
     "default-src 'none'",
@@ -68,7 +71,11 @@ export function contentSecurityPolicy(config: StartConfig): string {
 export const EXAMPLE_MODEL = 'kubetee/auto-tee';
 
 /** The deposit bonus, as the home page announces it. */
-export const BONUS = { until: Date.parse('2027-01-01T00:00:00Z'), capUnits: 500_000_000_000n };
+export const BONUS = {
+  until: Date.parse('2027-01-01T00:00:00Z'),
+  capUnits: 500_000_000_000n,
+  text: 'Until 31 December 2026 (23:59 UTC) KubeTEE doubles your purchases, up to $500 of bonus for each account.',
+};
 
 export const AMOUNTS_USD = [10, 25, 50, 100];
 export const MIN_USD = 5;

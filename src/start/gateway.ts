@@ -1,7 +1,8 @@
 import { freshNonce, signRequest, type RequestSigner } from './btauth.ts';
+import { PageError } from './errors.ts';
 import { parseUnits } from './money.ts';
 
-export class GatewayError extends Error {
+export class GatewayError extends PageError {
   constructor(
     readonly code: 'clock_or_signature' | 'unreachable' | 'refused',
     message: string,
@@ -10,11 +11,27 @@ export class GatewayError extends Error {
   }
 }
 
+export interface KeyInfo {
+  /** The hash the gateway knows the key by. It is not the key. */
+  id: string;
+  name: string;
+  blocked: boolean;
+}
+
 export interface Gateway {
   /** Lifetime credit of the account, bonus included, in units of one billionth of a dollar. */
   credited(signer: RequestSigner): Promise<{ credited: bigint; remaining: bigint }>;
   createKey(signer: RequestSigner, alias: string): Promise<string>;
+  keys(signer: RequestSigner): Promise<KeyInfo[]>;
+  /** Stops a key at once. */
+  blockKey(signer: RequestSigner, id: string): Promise<void>;
 }
+
+const REFUSALS: Record<string, string> = {
+  unknown_account: 'No payment has reached this account yet.',
+  limit_reached: 'This account already has as many keys as KubeTEE allows. Use one of them.',
+  rate_limited: 'Too many new keys in a short time. Try again in ten minutes.',
+};
 
 export function gatewayClient(origin: string, receiver: string, fetcher: typeof fetch = fetch): Gateway {
   async function call(signer: RequestSigner, method: 'GET' | 'POST', target: string, body = '') {
@@ -44,6 +61,7 @@ export function gatewayClient(origin: string, receiver: string, fetcher: typeof 
       );
     }
     const detail = reply?.error?.code ?? reply?.error;
+    if (typeof detail === 'string' && Object.hasOwn(REFUSALS, detail)) throw new GatewayError('refused', REFUSALS[detail]);
     throw new GatewayError('refused', `KubeTEE refused the request (${response.status}${typeof detail === 'string' ? `, ${detail}` : ''}).`);
   }
 
@@ -64,6 +82,16 @@ export function gatewayClient(origin: string, receiver: string, fetcher: typeof 
         throw new GatewayError('refused', 'KubeTEE did not return a key.');
       }
       return reply.key;
+    },
+    async keys(signer) {
+      const reply = await call(signer, 'GET', '/key/list');
+      if (!Array.isArray(reply.keys)) throw new GatewayError('refused', 'KubeTEE sent a list this page cannot read.');
+      return reply.keys
+        .filter((key: any) => /^[0-9a-f]{64}$/.test(key?.token))
+        .map((key: any) => ({ id: key.token, name: String(key.key_alias), blocked: key.blocked === true }));
+    },
+    async blockKey(signer, id) {
+      await call(signer, 'POST', '/key/block', JSON.stringify({ key: id }));
     },
   };
 }

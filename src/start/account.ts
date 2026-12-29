@@ -5,8 +5,11 @@ import { Keyring } from '@polkadot/keyring';
 import type { KeyringPair, KeyringPair$Json } from '@polkadot/keyring/types';
 import { cryptoWaitReady, randomAsU8a } from '@polkadot/util-crypto';
 import { MIN_PASSWORD } from './config.ts';
+import { PageError } from './errors.ts';
 
 export type Account = KeyringPair;
+
+const FILE_NAME = 'KubeTEE account';
 
 const keyring = () => new Keyring({ type: 'sr25519', ss58Format: 42 });
 
@@ -21,9 +24,9 @@ export async function createAccount(): Promise<Account> {
 /** The standard Polkadot keystore (scrypt, xsalsa20-poly1305), which other wallets import too. */
 export function encryptAccount(account: Account, password: string): string {
   if (password.length < MIN_PASSWORD) {
-    throw new Error(`Use at least ${MIN_PASSWORD} characters.`);
+    throw new PageError(`Use at least ${MIN_PASSWORD} characters.`);
   }
-  account.setMeta({ name: 'KubeTEE account' });
+  account.setMeta({ name: FILE_NAME });
   return JSON.stringify(account.toJson(password));
 }
 
@@ -34,17 +37,19 @@ export async function openAccount(file: string, password: string): Promise<Accou
     json = JSON.parse(file);
     if (typeof json.address !== 'string' || typeof json.encoded !== 'string') throw new Error();
     if (!json.encoding.content.includes('sr25519')) throw new Error();
+    // Never open the file of a visitor's own wallet, which has the same format.
+    if (json.meta.name !== FILE_NAME) throw new Error();
   } catch {
-    throw new Error('This is not a KubeTEE account file.');
+    throw new PageError('This is not a KubeTEE account file.');
   }
   const account = keyring().createFromJson(json);
   try {
     account.decodePkcs8(password);
   } catch {
-    throw new Error('Wrong password for this file.');
+    throw new PageError('Wrong password for this file.');
   }
   if (account.address !== keyring().encodeAddress(json.address)) {
-    throw new Error('This account file is damaged.');
+    throw new PageError('This account file is damaged.');
   }
   return account;
 }

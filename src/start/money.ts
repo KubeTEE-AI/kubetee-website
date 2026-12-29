@@ -1,5 +1,6 @@
 // TAO, alpha and gamma all have nine decimals. Amounts are whole units in a bigint, never a float.
 import { BONUS, TOLERANCE_PERCENT } from './config.ts';
+import { PageError } from './errors.ts';
 
 export const UNIT = 1_000_000_000n;
 
@@ -52,15 +53,16 @@ export async function quoteForUsd(usd: bigint, gammaFor: GammaFor): Promise<Mint
     tao = ((next + STEP - 1n) / STEP) * STEP;
     gamma = await gammaFor(tao);
   }
-  throw new Error('The chain did not give a stable price. Try again in a minute.');
+  throw new PageError('The chain did not give a stable price. Try again in a minute.');
 }
 
 /**
  * The least bonus this payment earns: the deposit again, up to the cap, less everything the
- * account already spent here (some of which may be older than the bonus).
+ * account already spent here (some of which may be older than the bonus). It counts when the credit
+ * is added, not when the visitor pays, so none is promised in the last half hour.
  */
 export function bonusFor(paid: bigint, spentBefore: bigint, now: number): bigint {
-  if (now >= BONUS.until) return 0n;
+  if (now >= BONUS.until - 30 * 60_000) return 0n;
   const left = BONUS.capUnits > spentBefore ? BONUS.capUnits - spentBefore : 0n;
   return paid < left ? paid : left;
 }

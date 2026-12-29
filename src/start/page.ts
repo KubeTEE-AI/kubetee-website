@@ -3,15 +3,25 @@
 import { type Account, createAccount, encryptAccount, openAccount } from './account.ts';
 import { type Chain, connectChain, TransactionError } from './chain.ts';
 import { EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
-import { type AccountState, finish, payAndCreateKey, readAccount, type Receipt, type Services, type Step } from './flow.ts';
-import { gatewayClient } from './gateway.ts';
+import { PageError, told } from './errors.ts';
+import {
+  type AccountState,
+  finish,
+  LostPayment,
+  payAndCreateKey,
+  readAccount,
+  type Receipt,
+  resume,
+  type Services,
+  type Step,
+} from './flow.ts';
+import { gatewayClient, type KeyInfo } from './gateway.ts';
 import { bonusFor, formatUnits, formatUsd, type MintQuote, parseUnits, quoteForUsd, UNIT } from './money.ts';
 import { connectWallet, type ConnectedWallet, findWallets, walletLabel } from './wallet.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const input = (id: string) => $<HTMLInputElement>(id);
 const show = (id: string, visible: boolean) => ($(id).hidden = !visible);
-const reason = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong. Try again.');
 
 function status(id: string, text: string, bad = false) {
   $(id).textContent = text;
@@ -22,11 +32,12 @@ function status(id: string, text: string, bad = false) {
 const KEEP = 1_000n;
 const QUOTE_EVERY_MS = 30_000;
 const QUOTE_FRESH_MS = 60_000;
+const SILENT_WALLET_MS = 30_000;
 
 const config = startConfig(import.meta.env)!;
 const gateway = gatewayClient(config.gateway, config.service, (...args) => fetch(...args));
 
-let chain: Chain;
+let chain: Chain | null = null; // until the network has answered
 let account: Account;
 let known: AccountState | null = null; // set for an account opened from a file
 let wallet: ConnectedWallet | null = null;
@@ -35,9 +46,11 @@ let quote: (MintQuote & { usd: bigint; fee: bigint | null; at: number }) | null 
 let quoteRun = 0;
 let saved = false;
 let busy = false;
+let opening = false; // an account file is being opened: no payment may start for the account it replaces
+let renewed = false; // the price was too old to pay with, and was asked again
 let keyVisible = false;
 
-const services = (): Services => ({ chain, gateway, onStep: showStep });
+const services = (): Services => ({ chain: chain!, gateway, onStep: showStep, onNotice: showNotice });
 
 // Amount and price
 
@@ -48,6 +61,7 @@ function chosenUsd(): bigint | null {
 }
 
 async function refreshQuote(keepOld = false) {
+  if (!chain) return;
   const run = ++quoteRun;
   const usd = chosenUsd();
   if (!keepOld) quote = null;
@@ -67,7 +81,7 @@ async function refreshQuote(keepOld = false) {
   } catch (error) {
     if (run !== quoteRun || busy) return;
     quote = null;
-    status('quote-status', reason(error), true);
+    status('quote-status', told(error), true);
   }
   render();
 }
@@ -75,6 +89,12 @@ async function refreshQuote(keepOld = false) {
 // Wallet
 
 const selectedPayer = () => (wallet ? $<HTMLSelectElement>('payer').value : null);
+
+/** An opened account takes credit from one wallet only: choose it when the visitor has it here. */
+function selectKnownPayer() {
+  const payer = known?.payer;
+  if (payer && wallet?.accounts.some(({ address }) => address === payer)) $<HTMLSelectElement>('payer').value = payer;
+}
 
 async function lookForWallets() {
   const found = await findWallets();
@@ -97,33 +117,35 @@ async function lookForWallets() {
 }
 
 async function connect(key: string, button: HTMLButtonElement) {
+  if (!chain) return;
   button.disabled = true;
-  status('wallet-status', 'Allow this site in your wallet…');
+  status('wallet-status', 'Allow this site in your wallet. No window? Open the wallet yourself, the request waits there.');
   try {
     wallet = await connectWallet(key, chain.genesis);
     $('payer').replaceChildren(
       ...wallet.accounts.map(({ address, name }) => new Option(`${name} · ${address.slice(0, 6)}…${address.slice(-6)}`, address)),
     );
+    selectKnownPayer();
     show('connected', true);
     status('wallet-status', '');
     await Promise.all([refreshBalance(), refreshQuote(true)]);
   } catch (error) {
-    status('wallet-status', reason(error), true);
+    status('wallet-status', told(error), true);
   } finally {
     button.disabled = false;
   }
 }
 
-async function refreshBalance() {
+async function refreshBalance(keepOld = false) {
   const payer = selectedPayer();
-  balance = null;
+  if (!keepOld) balance = null;
   render();
-  if (!payer) return;
+  if (!payer || !chain) return;
   try {
     const free = await chain.balance(payer);
     if (payer === selectedPayer()) balance = free;
   } catch {
-    status('wallet-status', 'The balance could not be read. Reload the page.', true);
+    if (!keepOld) status('wallet-status', 'The balance could not be read. Reload the page.', true);
   }
   render();
 }
@@ -132,9 +154,10 @@ async function refreshBalance() {
 
 function accountFile(): string | null {
   try {
+    if (input('password').value !== input('password2').value) throw new PageError('The two passwords are not the same.');
     return encryptAccount(account, input('password').value);
   } catch (error) {
-    status('save-status', reason(error), true);
+    status('save-status', told(error), true);
     return null;
   }
 }
@@ -161,24 +184,30 @@ function saveFile() {
 async function openExisting() {
   const button = $<HTMLButtonElement>('open');
   button.disabled = true;
+  opening = true;
+  render();
   status('open-status', 'Opening…');
   try {
     const file = input('open-file').files?.[0];
-    if (file && file.size > 10_000) throw new Error('This is not a KubeTEE account file.');
+    if (file && file.size > 10_000) throw new PageError('This is not a KubeTEE account file.');
     const text = file ? await file.text() : input('open-text').value.trim();
-    if (!text) throw new Error('Choose your account file or paste its text.');
+    if (!text) throw new PageError('Choose your account file or paste its text.');
     const opened = await openAccount(text, input('open-password').value);
     const state = await readAccount(services(), opened);
     [account, known, saved] = [opened, state, true];
-    input('open-password').value = '';
+    for (const id of ['open-password', 'open-text', 'password', 'password2']) input(id).value = '';
     $('opened-address').textContent = account.address;
     status('open-status', '');
+    selectKnownPayer();
     showAccountState();
+    void refreshBalance();
     void refreshQuote();
   } catch (error) {
-    status('open-status', reason(error), true);
+    status('open-status', told(error), true);
   } finally {
     button.disabled = false;
+    opening = false;
+    render();
   }
 }
 
@@ -189,18 +218,80 @@ function showAccountState() {
   show('account-open', true);
   $('opened-credit').textContent = formatUsd(known.remaining);
   $('opened-paid').textContent = formatUsd(known.deposit);
+  $('opened-payer').textContent = known.payer;
+  show('opened-payer-row', !!known.payer);
   show('opened-paid-row', known.deposit > 0n);
   const usable = known.deposit > 0n || known.credited > 0n || known.spent > 0n;
   show('resume', usable);
   $('resume').textContent = known.deposit > 0n ? 'Finish the payment and get a key' : 'Make another key';
+  show('opened-empty', !usable);
   render();
+  void showKeys();
+}
+
+/** The keys of the opened account, each with a button that stops it. */
+async function showKeys() {
+  const mine = account;
+  let keys: KeyInfo[] = [];
+  try {
+    if (known?.credited) keys = await gateway.keys(mine);
+    status('keys-status', '');
+  } catch (error) {
+    status('keys-status', `The keys of this account could not be listed. ${told(error)}`, true);
+  }
+  if (mine !== account) return;
+  show('keys', keys.length > 0);
+  $('keys-list').replaceChildren(...keys.map((key) => keyRow(mine, key)));
+}
+
+function keyRow(mine: Account, key: KeyInfo) {
+  const row = document.createElement('li');
+  const name = document.createElement('span');
+  name.className = 'mono';
+  name.textContent = key.blocked ? `${key.name} (blocked)` : key.name;
+  row.append(name);
+  if (key.blocked) return row;
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = 'secondary';
+  button.textContent = 'Block';
+  let asked = false;
+  button.addEventListener('click', async () => {
+    if (!asked) {
+      asked = true;
+      button.textContent = 'Yes, stop this key';
+      return;
+    }
+    button.disabled = true;
+    try {
+      await gateway.blockKey(mine, key.id);
+      await showKeys();
+    } catch (error) {
+      button.disabled = false;
+      status('keys-status', `${key.name} was not blocked. ${told(error)}`, true);
+    }
+  });
+  row.append(button);
+  return row;
 }
 
 // Payment and key
 
 const STEPS: Step[] = ['wallet', 'payment', 'credit', 'key'];
 
+let silent: ReturnType<typeof setTimeout>;
+
 function showStep(step: Step | 'done') {
+  clearTimeout(silent);
+  if (step === 'wallet') {
+    silent = setTimeout(
+      () =>
+        showNotice(
+          'Your wallet has not answered. Open it yourself: the request may be waiting there. Did you close it without confirming? Then nothing was paid: reload this page and open your account file.',
+        ),
+      SILENT_WALLET_MS,
+    );
+  } else if (step === 'payment') showNotice('');
   const now = step === 'done' ? STEPS.length : STEPS.indexOf(step);
   document.querySelectorAll<HTMLElement>('.progress li').forEach((item, i) => {
     item.classList.toggle('past', i < now);
@@ -210,7 +301,13 @@ function showStep(step: Step | 'done') {
   });
 }
 
-async function run(work: () => Promise<Receipt>, paying: boolean) {
+function showNotice(text: string) {
+  $('progress-note').textContent = text;
+  show('progress-note', !!text);
+}
+
+/** Runs the steps for one account. The account is passed on, so nothing here can switch to another. */
+async function run(mine: Account, work: () => Promise<Receipt>, paying: boolean) {
   if (busy) return;
   busy = true;
   render();
@@ -218,54 +315,66 @@ async function run(work: () => Promise<Receipt>, paying: boolean) {
   document.querySelector<HTMLElement>('.steps')!.hidden = true;
   document.querySelectorAll<HTMLElement>('.progress li').forEach((item, i) => (item.hidden = !paying && i < 2));
   show('progress-status', false);
+  showNotice('');
   show('retry', false);
+  show('back', false);
   show('progress', true);
   $('progress-title').textContent = 'Working on it. Keep this page open';
   $('progress-title').focus();
   try {
     showKey(await work());
   } catch (error) {
+    clearTimeout(silent);
     busy = false;
+    showNotice('');
+    const lost = error instanceof LostPayment ? error : null;
+    const nothingPaid = paying && !lost && !(await somethingPaid(mine, error));
+    const text = told(error);
     $('progress-title').textContent = 'Not finished';
-    $('progress-status').textContent = reason(error);
+    $('progress-status').textContent = nothingPaid && !/Nothing was/.test(text) ? `${text} Nothing was paid.` : text;
     show('progress-status', true);
-    const nothingPaid = paying && !(await somethingPaid(error));
-    $('retry').textContent = nothingPaid ? 'Back' : 'Try to finish';
-    $('retry').onclick = nothingPaid ? backToForm : () => run(() => finish(services(), account), false);
-    show('retry', true);
+    $('retry').textContent = lost ? 'Look again' : 'Try to finish';
+    $('retry').onclick = () => run(mine, () => (lost ? resume(services(), mine, lost) : finish(services(), mine)), !!lost);
+    show('retry', !nothingPaid);
+    show('back', nothingPaid || !paying);
   }
 }
 
-/** After a stop: may this account hold a payment? When in doubt, yes, so nobody pays twice. */
-async function somethingPaid(error: unknown): Promise<boolean> {
+/** After a stop: may this account hold a new payment? When in doubt, yes, so nobody pays twice. */
+async function somethingPaid(mine: Account, error: unknown): Promise<boolean> {
   if (error instanceof TransactionError && error.outcome === 'rejected') return false;
-  if (error instanceof TransactionError && error.outcome === 'unknown') return true;
   try {
-    const [deposit, spent] = await Promise.all([chain.deposit(account.address), chain.spent(account.address)]);
-    return deposit > (known?.deposit ?? 0n) || spent > (known?.spent ?? 0n);
+    const [deposit, spent] = await Promise.all([chain!.deposit(mine.address), chain!.spent(mine.address)]);
+    return deposit + spent > (known ? known.deposit + known.spent : 0n);
   } catch {
     return true;
   }
 }
 
-function backToForm() {
+async function backToForm() {
   show('progress', false);
   show('existing', true);
   document.querySelector<HTMLElement>('.steps')!.hidden = false;
   void refreshBalance();
   void refreshQuote();
-  $('pay').scrollIntoView({ block: 'center' });
+  if (!known) return $('pay').scrollIntoView({ block: 'center' });
+  $('existing').scrollIntoView();
+  known = await readAccount(services(), account).catch(() => known);
+  showAccountState();
 }
 
 async function pay() {
   const payer = selectedPayer();
-  if (!quote || !payer || !wallet) return;
+  if (!quote || !payer || !wallet || opening || busy) return;
+  renewed = false;
   if (Date.now() - quote.at > QUOTE_FRESH_MS) {
-    status('pay-hint', 'The price was old, so it was asked again. Check the amount and press Pay once more.');
-    return refreshQuote();
+    await refreshQuote();
+    renewed = !!quote;
+    return render();
   }
-  const payment = { payer, signer: wallet.signer, hotkey: account.address, quote };
-  await run(() => payAndCreateKey(services(), account, payment), true);
+  for (const id of ['password', 'password2']) input(id).value = '';
+  const [mine, payment] = [account, { payer, signer: wallet.signer, hotkey: account.address, quote }];
+  await run(mine, () => payAndCreateKey(services(), mine, payment), true);
 }
 
 function showKey(receipt: Receipt) {
@@ -274,6 +383,7 @@ function showKey(receipt: Receipt) {
   const base = `${config.gateway}/v1`;
   $('key').textContent = receipt.key;
   $('result-credit').textContent = formatUsd(receipt.remaining);
+  $('result-name').textContent = receipt.name;
   $('lines-client').textContent = `OPENAI_BASE_URL=${base}\nOPENAI_API_KEY=${receipt.key}\n# model: ${EXAMPLE_MODEL}`;
   $('lines-env').textContent = `export KUBETEE_API_KEY=${receipt.key}`;
   $('lines-agent').textContent =
@@ -288,36 +398,43 @@ function showKey(receipt: Receipt) {
 
 const shortTao = (units: bigint) => `${formatUnits(units)} TAO`;
 
+function whatIsMissing(): string {
+  if (!chain) return 'Connecting to the Bittensor network.';
+  if (opening) return 'Opening your account file.';
+  if (!wallet) return 'Connect your wallet first.';
+  if (known?.payer && known.payer !== selectedPayer()) {
+    return `Choose the wallet that paid the first time. Only ${known.payer} can add credit to this account.`;
+  }
+  if (!quote) return 'Waiting for the price.';
+  if (balance === null) return 'Reading your balance.';
+  if (balance < quote.tao + (quote.fee ?? 0n) + KEEP) {
+    return 'This wallet does not hold enough TAO for the amount and the network fee.';
+  }
+  return saved ? '' : 'Save your account file first.';
+}
+
 function render() {
   const bonus = quote ? bonusFor(quote.gamma, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
   $('q-tao').textContent = quote ? shortTao(quote.tao) : '…';
   $('q-credit').textContent = quote ? `${formatUsd(quote.gamma + bonus)} credit` : '…';
   $('q-bonus').textContent = quote && bonus > 0n ? `${formatUsd(quote.gamma)} paid + ${formatUsd(bonus)} bonus` : '';
+  show('bonus-rule', bonus > 0n);
   if (quote?.fee) $('q-fee').textContent = `about ${formatUnits((quote.fee / 10_000n) * 10_000n)} TAO`;
+  $('q-price').textContent = quote ? `1 TAO buys ${formatUsd((quote.gamma * UNIT) / quote.tao)}` : '…';
   const least = quote ? quote.minimum + bonusFor(quote.minimum, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
   $('q-least').textContent = quote ? formatUsd(least) : '…';
   $('balance').textContent = balance === null ? '…' : shortTao(balance);
   $('pay-amount').textContent = quote ? shortTao(quote.tao) : '…';
+  $('pay-units').textContent = quote ? quote.tao.toLocaleString('en-US') : '…';
   $('pay-account').textContent = account?.address ?? '…';
   $('pay').textContent = quote ? `Pay ${shortTao(quote.tao)}` : 'Pay';
 
-  const enough = quote && balance !== null && balance >= quote.tao + (quote.fee ?? 0n) + KEEP;
   $('step-wallet').classList.toggle('done', !!wallet);
   $('step-amount').classList.toggle('done', !!quote);
   $('step-account').classList.toggle('done', saved);
-  const missing = !wallet
-    ? 'Connect your wallet first.'
-    : !quote
-      ? 'Waiting for the price.'
-      : balance === null
-        ? 'Reading your balance.'
-        : !enough
-          ? 'This wallet does not hold enough TAO for the amount and the network fee.'
-          : !saved
-            ? 'Save your account file first.'
-            : '';
+  const missing = whatIsMissing();
   $<HTMLButtonElement>('pay').disabled = !!missing || busy;
-  if (missing || !$('pay-hint').textContent?.startsWith('The price was old')) status('pay-hint', missing);
+  status('pay-hint', missing || (renewed ? 'The price was old, so it was asked again. Check the amount and press Pay once more.' : ''));
 }
 
 async function copy(text: string, button: HTMLElement) {
@@ -355,15 +472,18 @@ function bind() {
     void refreshQuote(true);
   });
   input('show-password').addEventListener('change', (event) => {
-    input('password').type = (event.target as HTMLInputElement).checked ? 'text' : 'password';
+    const type = (event.target as HTMLInputElement).checked ? 'text' : 'password';
+    for (const id of ['password', 'password2']) input(id).type = type;
   });
   // A saved file opens with the password it was saved with, so a new password needs a new file.
-  input('password').addEventListener('input', () => {
-    saved = false;
-    show('saved-row', false);
-    status('save-status', '');
-    render();
-  });
+  for (const id of ['password', 'password2']) {
+    input(id).addEventListener('input', () => {
+      saved = false;
+      show('saved-row', false);
+      status('save-status', '');
+      render();
+    });
+  }
   $('save').addEventListener('click', saveFile);
   $('copy-file').addEventListener('click', async () => {
     const file = accountFile();
@@ -376,7 +496,11 @@ function bind() {
     render();
   });
   $('open').addEventListener('click', openExisting);
-  $('resume').addEventListener('click', () => run(() => finish(services(), account), false));
+  $('resume').addEventListener('click', () => {
+    const mine = account;
+    void run(mine, () => finish(services(), mine), false);
+  });
+  $('back').addEventListener('click', backToForm);
   $('pay').addEventListener('click', pay);
   $('copy-page').addEventListener('click', () => copy(location.href, $('copy-page')));
   document.querySelectorAll<HTMLElement>('[data-copy]').forEach((button) =>
@@ -389,21 +513,27 @@ function bind() {
 
 async function start() {
   // The site cannot send a header against framing, so the page refuses it itself.
-  if (window.top !== window.self) throw new Error('Open this page in its own tab.');
-  bind();
+  if (window.top !== window.self) throw new PageError('Open this page in its own tab.');
   $<HTMLAnchorElement>('subwallet').href =
     `https://mobile.subwallet.app/browser?url=${encodeURIComponent(location.origin + location.pathname)}`;
-  [account, chain] = await Promise.all([createAccount(), connectChain(config)]);
+  const connecting = connectChain(config);
+  connecting.catch(() => {}); // told below
+  account = await createAccount();
+  bind();
   render();
+  chain = await connecting;
+  $<HTMLButtonElement>('open').disabled = false;
   void lookForWallets();
   await refreshQuote();
   setInterval(() => {
-    if (!busy && !keyVisible && document.visibilityState === 'visible') void refreshQuote(true);
+    if (busy || keyVisible || opening || document.visibilityState !== 'visible') return;
+    void refreshQuote(true);
+    void refreshBalance(true);
   }, QUOTE_EVERY_MS);
 }
 
 start().catch((error) => {
-  $('fatal').textContent = reason(error);
+  $('fatal').textContent = told(error);
   show('fatal', true);
   document.querySelector<HTMLElement>('.steps')!.hidden = true;
   show('existing', false);

@@ -2,18 +2,22 @@ import { ApiPromise, WsProvider } from '@polkadot/api';
 import type { SubmittableExtrinsic } from '@polkadot/api/promise/types';
 import type { Signer } from '@polkadot/api/types';
 import type { SubmittableResult } from '@polkadot/api';
+import { encodeAddress } from '@polkadot/util-crypto';
 import type { Account } from './account.ts';
 import type { StartConfig } from './config.ts';
+import { PageError } from './errors.ts';
 import type { MintQuote } from './money.ts';
 
 /**
  * rejected: nothing was sent. failed: the chain refused it, and at most the network fee was paid.
  * unknown: it was sent, and this page lost sight of it.
  */
-export class TransactionError extends Error {
+export class TransactionError extends PageError {
   constructor(
     readonly outcome: 'rejected' | 'failed' | 'unknown',
     message: string,
+    /** For unknown: from this block on it can no longer arrive. Null when the page cannot say. */
+    readonly expires: number | null = null,
   ) {
     super(message);
   }
@@ -38,20 +42,36 @@ export interface Chain {
   mint(payment: Payment, onSent: () => void): Promise<bigint>;
   /** Gamma bought for the account and not yet turned into credit. */
   deposit(hotkey: string): Promise<bigint>;
+  /** The only wallet the chain lets pay into the account, or null before its first payment. */
+  payer(hotkey: string): Promise<string | null>;
   /** Gamma the account has turned into KubeTEE credit, ever. */
   spent(hotkey: string): Promise<bigint>;
   spend(account: Account, gamma: bigint): Promise<void>;
+  /** The newest block that can no longer be undone. */
+  finalized(): Promise<number>;
 }
 
 const REASONS: Record<string, string> = {
-  SlippageTooHigh: 'The price moved while you were confirming, so nothing was bought. Only the network fee was paid.',
-  NotEnoughBalanceToStake: 'This wallet does not hold enough TAO. Only the network fee was paid.',
+  SlippageTooHigh: 'The price moved too much.',
+  NotEnoughBalanceToStake: 'This wallet does not hold enough TAO.',
   TaoUsdPriceUnavailable: 'The chain has no fresh TAO price right now. Try again in a few minutes.',
   GammaDisabled: 'Credit cannot be bought on the chain right now. Try again later.',
   AmountTooLow: 'This amount is too small.',
+  NonAssociatedColdKey: 'This KubeTEE account belongs to another wallet. Pay from the wallet that paid the first time.',
+  TooManyGammaDeposits:
+    'This wallet already has as many accounts as the chain allows. Open the file of one of them to add credit.',
+  ColdkeySwapAnnounced: 'This wallet is being replaced by another one (a coldkey swap), so it cannot pay.',
 };
 
 export const chainReason = (name: string) => REASONS[name] ?? `The chain refused the transaction (${name}).`;
+
+/**
+ * A block from which a transaction signed by now can no longer arrive, or null if it never expires.
+ * It is a little late on purpose: `head` comes from one node, and another may be some blocks ahead.
+ */
+export function expiryBlock(era: any, head: number): number | null {
+  return era.isMortalEra ? head + era.asMortalEra.period.toNumber() + 8 : null;
+}
 
 export async function connectChain(config: StartConfig): Promise<Chain> {
   const provider = new WsProvider(config.rpc, 2500, {}, 20_000);
@@ -60,12 +80,12 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
   const genesis = api.genesisHash.toHex();
   if (config.genesis && genesis !== config.genesis) {
     await api.disconnect();
-    throw new Error('The network endpoint is not Bittensor. Stop here and tell KubeTEE.');
+    throw new PageError('The network endpoint is not Bittensor. Stop here and tell KubeTEE.');
   }
   const { netuid, service } = config;
   const { subtensorModule } = api.query;
   if (((await subtensorModule.services(netuid, service)) as any).isNone) {
-    throw new Error('KubeTEE does not sell credit on the chain right now. Try again later.');
+    throw new PageError('KubeTEE does not sell credit on the chain right now. Try again later.');
   }
   const gammaApi = api.call.gammaRuntimeApi;
   const mintCall = ({ hotkey, quote }: Omit<Payment, 'signer'>) =>
@@ -75,7 +95,21 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
     return error.isModule ? api.registry.findMetaError(error.asModule).name : error.type ?? 'unknown error';
   }
 
-  function submit(signed: SubmittableExtrinsic, onSent?: () => void): Promise<SubmittableResult> {
+  function connected(): Promise<unknown> {
+    if (api.isConnected) return Promise.resolve();
+    const back = new Promise((resolve) => api.once('connected', () => resolve(null)));
+    return withTimeout(back, 30_000, 'The connection to the network was lost.');
+  }
+
+  async function submit(signed: SubmittableExtrinsic, onSent?: () => void): Promise<SubmittableResult> {
+    // The connection may have been cut while the wallet was open. Nothing is sent before it is back,
+    // so until then the answer is certain: nothing was paid.
+    const expires = await connected()
+      .then(() => api.rpc.chain.getHeader())
+      .then(({ number }) => expiryBlock(signed.era, number.toNumber()))
+      .catch(() => {
+        throw new TransactionError('rejected', 'The connection to the network was lost before anything was sent.');
+      });
     return new Promise((resolve, reject) => {
       let stop: (() => void) | undefined;
       let done = false;
@@ -83,12 +117,16 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
         if (done) return;
         done = true;
         clearTimeout(timer);
+        api.off('disconnected', lost);
         stop?.();
         act();
       };
       const lost = () =>
-        finish(() => reject(new TransactionError('unknown', 'This page lost sight of the transaction.')));
+        finish(() => reject(new TransactionError('unknown', 'This page lost sight of the transaction.', expires)));
       const timer = setTimeout(lost, 120_000);
+      // A phone cuts the connection while the wallet is in front, and news of a transaction does
+      // not come back with it: the caller then asks the chain.
+      api.on('disconnected', lost);
       signed
         .send((result: SubmittableResult) => {
           const { status, dispatchError } = result;
@@ -111,13 +149,8 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
           // 1010 and its neighbours are the node refusing the transaction before it enters the pool,
           // except 1013: the same transaction is there already.
           const refused = /^10(?!13)\d\d:/.test(error.message);
-          finish(() =>
-            reject(
-              refused
-                ? new TransactionError('failed', 'The network refused the transaction. Nothing was paid.')
-                : new TransactionError('unknown', 'This page lost sight of the transaction.'),
-            ),
-          );
+          if (refused) finish(() => reject(new TransactionError('failed', 'The network refused the transaction.')));
+          else lost();
         });
     });
   }
@@ -126,7 +159,7 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
     genesis,
     async gammaFor(tao) {
       const quote = (await gammaApi.simMintGamma(netuid, tao)) as any;
-      if (quote.isErr) throw new Error(chainReason(moduleError(quote.asErr)));
+      if (quote.isErr) throw new PageError(chainReason(moduleError(quote.asErr)));
       return quote.asOk[2].toBigInt();
     },
     async balance(address) {
@@ -155,7 +188,10 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       if (signed.method.toHex() !== call.method.toHex()) {
         throw new TransactionError('rejected', 'The wallet signed something else than this payment. Nothing was sent.');
       }
-      const result = await submit(signed, onSent);
+      const result = await submit(signed, onSent).catch((error) => {
+        if (!(error instanceof TransactionError) || error.outcome !== 'failed') throw error;
+        throw new TransactionError('failed', `${error.message} Nothing was bought. At most the network fee was paid.`);
+      });
       const minted = result.events.find(({ event }) => event.section === 'subtensorModule' && event.method === 'GammaMinted');
       if (!minted) throw new TransactionError('unknown', 'The payment is in a block without its receipt.');
       return (minted.event.data as any).gamma.toBigInt();
@@ -164,6 +200,10 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       const info = (await gammaApi.getGammaDeposit(netuid, hotkey)) as any;
       return info.isSome ? info.unwrap().deposit.balance.toBigInt() : 0n;
     },
+    async payer(hotkey) {
+      const info = (await gammaApi.getGammaDeposit(netuid, hotkey)) as any;
+      return info.isSome ? encodeAddress(info.unwrap().deposit.coldkey.toU8a(), 42) : null;
+    },
     async spent(hotkey) {
       return ((await subtensorModule.gammaSpent(netuid, service, hotkey)) as any).toBigInt();
     },
@@ -171,12 +211,16 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       const signed = await api.tx.subtensorModule.spendGamma(service, netuid, gamma).signAsync(account, { nonce: -1 });
       await submit(signed);
     },
+    async finalized() {
+      const { number } = await api.rpc.chain.getHeader(await api.rpc.chain.getFinalizedHead());
+      return number.toNumber();
+    },
   };
 }
 
 function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
   return Promise.race([
     work,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(message)), ms)),
+    new Promise<never>((_, reject) => setTimeout(() => reject(new PageError(message)), ms)),
   ]);
 }
