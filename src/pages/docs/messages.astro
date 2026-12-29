@@ -1,0 +1,37 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+
+const toc = { request: 'Send a question', answer: 'Read the answer' };
+---
+
+<DocsLayout slug="messages" toc={toc}>
+  <p slot="intro">
+    The format of Anthropic's client. Use it when your program or agent is made for Claude: it then works with the open
+    models of KubeTEE.
+  </p>
+  <ApiFacts slug="messages">
+    <dt>Models</dt>
+    <dd>Every <a href="/docs/models#models">chat model</a>, or <code>kubetee/auto-tee</code> to have one chosen for you.</dd>
+    <dt>Charge</dt>
+    <dd>Per token, input and output, at the <a href="/docs/models#models">price of the model that answers</a>.</dd>
+  </ApiFacts>
+
+  <H id="request" toc={toc} />
+  <CodeBlock id="messages-curl" />
+  <p>In Python, install the Anthropic client once. Its base URL has no <code>/v1</code> at the end.</p>
+  <CodeBlock id="install-anthropic" />
+  <CodeBlock id="messages-python" />
+
+  <H id="answer" toc={toc} />
+  <CodeBlock id="messages-answer" />
+  <p>
+    <code>content</code> is a list of blocks. The first one can be <code>thinking</code>, so look for the block with the type
+    <code>text</code>, as the Python example does.
+  </p>
+  <p>
+    Give <code>max_tokens</code> at least 1,000. The thinking counts too, and with a small number the answer can be empty.
+  </p>
+</DocsLayout>

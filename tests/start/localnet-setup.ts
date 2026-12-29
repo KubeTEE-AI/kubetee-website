@@ -1,6 +1,6 @@
 // Prepares a fresh local Bittensor chain so gamma can be minted and spent on subnet 1:
 //
-//   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v602
+//   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
 //
 // It signs with //Alice and //Bob, public development keys that only a local chain funds, and refuses
 // any chain that is not local.

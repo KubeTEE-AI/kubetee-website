@@ -94,6 +94,13 @@ jobs:
       - name: Check the built pages exist
         run: test -s dist/index.html && test -s dist/CNAME && test -s dist/sitemap-index.xml
 
+      # Links, anchors and copy buttons of /docs, and whether every model, tool,
+      # skill and route is on its page. DOCS_DIST makes a missing build fail.
+      - name: Check the documentation pages
+        env:
+          DOCS_DIST: dist
+        run: python3 -m unittest -v tests.test_docs_pages
+
       # /start handles payments: it must stay out of the site until it is switched on.
       - name: Check /start is built only when asked
         run: |

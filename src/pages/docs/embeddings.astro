@@ -1,0 +1,41 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { priceOf } from '../../data/docs';
+import { models } from '../../data/services';
+
+const toc = { request: 'Turn texts into numbers', answer: 'Read the answer', search: 'Find the text that fits a question' };
+const mine = models.filter((m) => m.kind === 'Embeddings');
+---
+
+<DocsLayout slug="embeddings" toc={toc}>
+  <p slot="intro">
+    An embedding turns a text into a list of numbers, called a vector. Texts with a similar meaning get similar vectors, so a
+    program can find the right text even when the words differ.
+  </p>
+  <ApiFacts slug="embeddings">
+    <dt>{mine.length > 1 ? 'Models' : 'Model'}</dt>
+    <dd>{mine.map((m) => <><code>{m.id}</code>, {priceOf(m.id)}. </>)}</dd>
+    <dt>Also needs</dt>
+    <dd><code>input</code>: one text, or a list of texts.</dd>
+  </ApiFacts>
+
+  <H id="request" toc={toc} />
+  <CodeBlock id="embeddings-curl" />
+  <CodeBlock id="embeddings-python" />
+  <p>
+    <code>dimensions</code> is optional and gives a shorter vector, which takes less room in a database. Use the same model and the
+    same length for all texts you want to compare.
+  </p>
+
+  <H id="answer" toc={toc} />
+  <p>Each vector is in <code>data</code>, in the order of your texts. Here only its first five numbers are shown.</p>
+  <CodeBlock id="embeddings-answer" />
+
+  <H id="search" toc={toc} />
+  <p>This small program finds the text that answers the question. It prints “Refunds take five working days.”</p>
+  <CodeBlock id="embeddings-search" />
+  <p>For many texts, store the vectors in a database that can search them.</p>
+</DocsLayout>

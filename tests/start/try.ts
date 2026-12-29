@@ -1,6 +1,6 @@
 // Tries the built /start page in a browser without a wallet and without real TAO:
 //
-//   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v602
+//   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
 //   PUBLIC_START_PAGE=local pnpm build && node tests/start/try.ts
 //
 // then open http://127.0.0.1:8787/start/ . One server is the site, the KubeTEE gateway (see

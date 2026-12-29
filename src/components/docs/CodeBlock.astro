@@ -1,0 +1,80 @@
+---
+// One example of docs-examples.ts, highlighted at build time, with a copy button.
+import { Code } from 'astro:components';
+import { examples } from '../../data/docs-examples';
+
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+const example = examples.find((e) => e.id === id);
+if (!example) throw new Error(`no example "${id}" in docs-examples.ts`);
+---
+
+<figure class="code">
+  <figcaption>
+    <span>{example.label}</span>
+    <button type="button" data-copy aria-label={`Copy: ${example.label}`}>Copy</button>
+  </figcaption>
+  <Code code={example.code} lang={example.lang} theme="github-dark-default" tabindex="0" />
+</figure>
+
+<style>
+  .code {
+    margin: 20px 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    overflow: hidden;
+    background: var(--bg-elevated);
+  }
+
+  figcaption {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 8px 6px 16px;
+    border-bottom: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--text-muted);
+  }
+
+  button {
+    flex-shrink: 0;
+    min-width: 72px;
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    background: var(--bg-card);
+    color: var(--text);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  button:hover,
+  button:focus-visible {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+
+  .code :global(pre) {
+    padding: 14px 16px;
+    background: transparent !important;
+    font-family: var(--font-mono);
+    font-size: 13.5px;
+    line-height: 1.6;
+    overflow-x: auto;
+  }
+
+  .code :global(pre:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+  }
+
+  .code :global(pre code) {
+    font-size: 1em;
+  }
+</style>
