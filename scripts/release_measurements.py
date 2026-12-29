@@ -293,26 +293,38 @@ def add_release_measurement(
     return updated
 
 
+def named_entries(
+    document: dict[str, Any], *, image_ref: str, host_data: str,
+) -> list[dict[str, Any]]:
+    """Return every entry of one (image_ref, host_data), whatever its measurement."""
+    return [
+        entry for entry in accepted_release_entries(document)
+        if entry["image_ref"] == image_ref and entry["host_data"] == host_data
+    ]
+
+
 def withdraw_release_measurement(
     document: dict[str, Any],
     *,
     image_ref: str,
     host_data: str,
-    deployed: tuple[str, str] | None = None,
-) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Return (new document, withdrawn entry) without the named entry.
+    deployed: tuple[str, str],
+    staging: tuple[str, str],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Return (new document, withdrawn entries) without the named release.
 
     Withdrawal takes a dropped release out of the signed allowlist, for
-    example a production entry signed before a rollout that never happened.
-    It refuses, rather than guessing, when the name is malformed, when no entry
-    or more than one entry matches, when the entry is the current or previous
-    production release (promotion and rollback rely on both), when it is
-    ``deployed`` (the ``(image_ref, host_data)`` Fleet main deploys to
-    production now: the document's current/previous fields change only at
-    promotion, after the roll), when it is the newest staging measurement
-    (staging runs it and the next production entry derives from it), or when
-    the list would become empty. The caller bumps the version and re-signs; nothing
-    else in the document changes.
+    example a production entry signed before a rollout that never happened. A
+    release measured before and after a platform upgrade has one entry for
+    each launch measurement; all of them go. It refuses, rather than guessing,
+    when the name is malformed or matches nothing, when an entry is the
+    current or previous production release (promotion and rollback rely on
+    both), when the name is ``deployed`` or ``staging`` (the
+    ``(image_ref, host_data)`` Fleet main deploys to production and to staging
+    now: the document's current/previous fields change only at promotion,
+    after the roll), when an entry that stays was derived from it, or when the
+    list would become empty. The caller bumps the version and re-signs;
+    nothing else in the document changes.
     """
     if not isinstance(image_ref, str) or _IMAGE_REF.fullmatch(image_ref) is None:
         raise ValueError("image_ref must contain the full LiteLLM tag and digest")
@@ -321,37 +333,31 @@ def withdraw_release_measurement(
     if not isinstance(document, dict) or "release_measurements" not in document:
         raise ValueError("the document has no release_measurements array to withdraw from")
     entries = accepted_release_entries(document)
-    matches = [
+    withdrawn = [
         entry for entry in entries
         if entry["image_ref"] == image_ref and entry["host_data"] == host_data
     ]
-    if not matches:
+    if not withdrawn:
         raise ValueError("no signed release entry has this image_ref and host_data")
-    if len(matches) != 1:
-        raise ValueError("more than one signed release entry has this image_ref and host_data")
-    withdrawn = matches[0]
-    if _is_protected_production_entry(withdrawn, document):
+    if any(_is_protected_production_entry(entry, document) for entry in withdrawn):
         raise ValueError(
             "the entry is the current or previous production release; promote or roll "
             "back first, withdrawal never removes a release production relies on"
         )
-    if deployed is not None and (withdrawn["image_ref"], withdrawn["host_data"]) == tuple(deployed):
-        raise ValueError(
-            "the entry is the tuple Fleet main deploys to production; withdrawal never "
-            "removes what production runs or is rolling onto"
-        )
-    if not is_derived(withdrawn):
-        newest = max(
-            _parse_rfc3339(entry["measured_at"]) for entry in entries if not is_derived(entry)
-        )
-        if _parse_rfc3339(withdrawn["measured_at"]) == newest:
+    for environment, running in (("production", deployed), ("staging", staging)):
+        if (image_ref, host_data) == tuple(running):
             raise ValueError(
-                "the entry is the newest staging measurement; withdrawal never removes "
-                "what staging runs"
+                f"the entry is the tuple Fleet main deploys to {environment}; withdrawal "
+                f"never removes what {environment} runs or is rolling onto"
             )
-    remaining = [entry for entry in entries if entry is not withdrawn]
+    remaining = [entry for entry in entries if entry not in withdrawn]
     if not remaining:
         raise ValueError("withdrawal would leave the release allowlist empty")
+    identities = {_release_identity(entry) for entry in withdrawn}
+    if any(is_derived(entry) and staging_basis_identity(entry) in identities for entry in remaining):
+        raise ValueError(
+            "a production entry that stays was derived from it; withdraw that entry first"
+        )
     _validate_entries(remaining)
     updated = deepcopy(document)
     updated["release_measurements"] = remaining
@@ -360,8 +366,8 @@ def withdraw_release_measurement(
 
 # --- the record of withdrawn entries ------------------------------------------
 # measurements-withdrawals.json (repository root, not published, not signed)
-# lists every entry a withdrawal removed, so a later derivation does not sign it
-# again without an explicit, reviewed request.
+# lists every entry a withdrawal removed, so nothing signs it again without an
+# explicit, reviewed request.
 
 _WITHDRAWAL_FIELDS = {"image_ref", "host_data", "measurement", "withdrawn_at", "request_id"}
 

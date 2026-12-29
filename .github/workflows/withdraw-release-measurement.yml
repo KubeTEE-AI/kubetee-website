@@ -1,19 +1,24 @@
 # Withdraw one dropped LiteLLM release entry from the signed allowlist.
 #
 # A production entry is signed before its rollout (derive-production-release).
-# If that release is abandoned, this workflow removes exactly that entry
-# ({image_ref, host_data}), bumps the version and re-signs the document with
-# the existing key and signer. scripts/withdraw-release-measurement.py refuses
-# an unknown or ambiguous entry, the current or previous production release,
-# the tuple Fleet main deploys to production now (the `deployed` job recomputes
-# it from Fleet main with the read-only deploy key and no signing key: the
-# document's current/previous change only at promotion, after the roll), the
-# newest staging measurement, an entry that is not in the PUBLIC document, and
-# a withdrawal that would empty the list, before the key is read. The signing
-# job runs in `measurements-signing`, so its required reviewer approves every
-# withdrawal; nothing in the release chain calls it. The withdrawal is
-# recorded in measurements-withdrawals.json, so a later derivation refuses to
-# sign the entry again unless dispatched with allow_withdrawn (also reviewed).
+# If that release is abandoned, this workflow removes exactly that release
+# ({image_ref, host_data}, every launch measurement it has), bumps the version
+# and re-signs the document with the existing key and signer.
+# scripts/withdraw-release-measurement.py refuses an unknown name, the current
+# or previous production release, the tuples Fleet main deploys to production
+# and staging now (the `deployed` job recomputes them from Fleet main with the
+# read-only deploy key and no signing key: the document's current/previous
+# change only at promotion, after the roll), the staging entry a remaining
+# production entry was derived from, an entry that is not in the PUBLIC
+# document, and a withdrawal that would empty the list, before the key is read.
+# The `approve` job runs in `measurements-signing`, so its required reviewer
+# approves every withdrawal; it holds no concurrency slot while it waits.
+# Nothing in the release chain calls this workflow. Do not approve a
+# withdrawal while a release is rolling out: Fleet main is read up to an hour
+# before the signature. The withdrawal is recorded in
+# measurements-withdrawals.json, so nothing signs the entry again without an
+# explicit, reviewed request. A run that stopped after its push is resumed by
+# the same request: it signs nothing, deploys and reads back.
 name: withdraw-release-measurement
 run-name: withdraw-release-measurement ${{ inputs.request_id }}
 
@@ -43,10 +48,17 @@ jobs:
     outputs:
       image_ref: ${{ steps.main.outputs.image_ref }}
       host_data: ${{ steps.main.outputs.host_data }}
+      staging_image_ref: ${{ steps.main.outputs.staging_image_ref }}
+      staging_host_data: ${{ steps.main.outputs.staging_host_data }}
       fleet_commit: ${{ steps.main.outputs.fleet_commit }}
+      read_at: ${{ steps.request.outputs.read_at }}
     steps:
       - name: Refuse any ref but main
-        run: test "$GITHUB_REF" = "refs/heads/main"
+        id: request
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          echo "read_at=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Check out the recomputation code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -86,7 +98,7 @@ jobs:
           echo "$BIN" >> "$GITHUB_PATH"
           python3 -m pip install pyyaml==6.0.2
 
-      - name: The production tuple Fleet main deploys now
+      - name: The production and staging tuples Fleet main deploys now
         id: main
         run: |
           set -euo pipefail
@@ -96,10 +108,23 @@ jobs:
             --main-tuple \
             --github-output "$GITHUB_OUTPUT"
 
-  withdraw:
-    needs: deployed
+  approve:
     # Its required reviewer approves every withdrawal.
+    needs: deployed
     environment: measurements-signing
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+    steps:
+      - name: What was approved
+        run: |
+          echo "approved: withdraw $WITHDRAW_IMAGE_REF host_data $WITHDRAW_HOST_DATA"
+
+  withdraw:
+    needs: [deployed, approve]
+    environment: staging-release-signing
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -107,13 +132,30 @@ jobs:
     concurrency:
       group: measure-release-publication
       cancel-in-progress: false
+      queue: max
     env:
       WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
       WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
       REQUEST_ID: ${{ inputs.request_id }}
       DEPLOYED_IMAGE_REF: ${{ needs.deployed.outputs.image_ref }}
       DEPLOYED_HOST_DATA: ${{ needs.deployed.outputs.host_data }}
+      STAGING_IMAGE_REF: ${{ needs.deployed.outputs.staging_image_ref }}
+      STAGING_HOST_DATA: ${{ needs.deployed.outputs.staging_host_data }}
     steps:
+      - name: Refuse a stale reading of Fleet main
+        # A late approval, a long queue or a re-run of this job alone would
+        # otherwise sign what Fleet said hours or days ago.
+        env:
+          READ_AT: ${{ needs.deployed.outputs.read_at }}
+        run: |
+          set -euo pipefail
+          [[ "$READ_AT" =~ ^[0-9]{10}$ ]]
+          AGE=$(( $(date +%s) - READ_AT ))
+          if [ "$AGE" -lt 0 ] || [ "$AGE" -gt 3600 ]; then
+            echo "Fleet was read $AGE seconds ago, the limit is 3600: re-run all jobs" >&2
+            exit 1
+          fi
+
       - name: Refuse any ref but main and malformed inputs
         run: |
           set -euo pipefail
@@ -123,6 +165,8 @@ jobs:
           [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
           [[ "$DEPLOYED_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
           [[ "$DEPLOYED_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$STAGING_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$STAGING_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
 
       - name: Check out publisher
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -145,6 +189,7 @@ jobs:
             tests/test_release_publication_cli.py
 
       - name: Withdraw and sign
+        id: withdraw
         env:
           TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
         run: |
@@ -154,10 +199,17 @@ jobs:
             --host-data "$WITHDRAW_HOST_DATA" \
             --deployed-image-ref "$DEPLOYED_IMAGE_REF" \
             --deployed-host-data "$DEPLOYED_HOST_DATA" \
+            --staging-image-ref "$STAGING_IMAGE_REF" \
+            --staging-host-data "$STAGING_HOST_DATA" \
             --request-id "$REQUEST_ID" \
             --withdrawals measurements-withdrawals.json \
             --document public/.well-known/tee-measurements.json \
             --result-file "$RUNNER_TEMP/withdraw-result.json"
+          ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/withdraw-result.json")
+          case "$ACTION" in
+            withdraw|already-withdrawn) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected withdrawal action $ACTION" >&2; exit 1 ;;
+          esac
 
       - name: Validate the complete signed document
         run: |
@@ -184,6 +236,7 @@ jobs:
           grep -q '^NOT ADMITTED: no signed release entry for ' probe.txt
 
       - name: Commit and publish only the signed record
+        if: steps.withdraw.outputs.action == 'withdraw'
         run: |
           set -euo pipefail
           git config user.name "kubetee-attestation-bot"
