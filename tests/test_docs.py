@@ -4,6 +4,8 @@ These tests need no build. tests/test_docs_pages.py checks the built pages.
 """
 
 import ast
+import base64
+import hashlib
 import json
 import os
 import re
@@ -213,6 +215,35 @@ class DocsDataTest(unittest.TestCase):
         self.assertEqual(steps, sorted(steps))
         self.assertEqual(code.count("HTTPSConnection("), 1)  # evidence and request use one connection
         self.assertNotIn("assert ", code)  # python -O would skip it
+
+    def test_the_provider_lines_accept_only_evidence_the_gateway_signed_and_could_verify(self):
+        program = self.examples["attested-request"]["code"]
+        lines = self.examples["provider-read"]["code"]
+        self.assertIn("# 5. ", program)
+        self.assertTrue(lines.startswith("# 6. "))
+        envelope = json.dumps({"schema": "kubetee.provider-evidence.v1", "kind": "chutes-e2ee/1", "provider": "chutes",
+                               "exchanges": [{"instance_id": "made-up", "outcome": "admitted"}]}).encode()
+        coded = base64.urlsafe_b64encode(envelope).decode().rstrip("=")
+        good = {"X-KubeTEE-Backend-Attested": "provider-evidence (provider: chutes; made up)", "X-KubeTEE-Backend-Evidence": coded}
+        must = program[program.index("def must("):program.index("# 1. ")]
+        for change, digest, stop in (
+                ({}, hashlib.sha256(envelope).hexdigest(), None),
+                ({}, hashlib.sha256(b"other").hexdigest(), "not the evidence the gateway signed"),
+                ({"X-KubeTEE-Backend-Evidence": None}, "", "no evidence from the provider"),
+                ({"X-KubeTEE-Backend-Attested": "not available (provider: chutes; instance not admitted: made_up)"},
+                 hashlib.sha256(envelope).hexdigest(), "could not verify it")):
+            start = ("import base64, hashlib, json\nclass answer:\n    getheader = staticmethod(%r.get)\n"
+                     "signed = %r\n%s\n" % ({**good, **change}, {"backend_evidence_digest": digest}, must))
+            r = subprocess.run([sys.executable, "-c", start + lines], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 1 if stop else 0, r.stderr)
+            self.assertIn(stop or "", r.stderr)
+            self.assertEqual("made-up admitted" in r.stdout, not stop)
+
+    def test_the_provider_check_takes_the_program_and_the_image_from_one_signed_release(self):
+        code = self.examples["provider-check"]["code"]
+        for needle in (".provenance.image_ref", ".provenance.source_commit", "litellm/$commit/", "-e KUBETEE_API_KEY", '"$image"'):
+            self.assertIn(needle, code)
+        self.assertNotIn("KUBETEE_API_KEY=", code)
 
     def test_the_configuration_check_accepts_the_published_files_and_refuses_changed_ones(self):
         folder = next(d for d in sorted((ROOT / "public/.well-known/tee-gateway-configs").iterdir()) if d.is_dir())

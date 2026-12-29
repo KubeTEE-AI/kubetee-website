@@ -869,6 +869,60 @@ must(signed["response_digest"] == digest, "the answer is not the signed one")
 print("Checked:", text)`,
   },
   {
+    id: 'provider-curl', page: 'evidence-reference', lang: 'bash', label: 'curl', kind: 'request',
+    code: `curl -sS -o answer.json -D - https://llm.kubetee.ai/v1/chat/completions \\
+  -H "Authorization: Bearer $KUBETEE_API_KEY" \\
+  -H "X-KubeTEE-Proof: $(openssl rand -hex 32)" \\
+${json}  -d '{
+    "model": "moonshotai/kimi-k3.1-pro-tee",
+    "max_tokens": 1000,
+    "messages": [{"role": "user", "content": "What is 17 + 25?"}]
+  }' | grep -i x-kubetee-backend`,
+  },
+  { id: 'provider-answer', page: 'evidence-reference', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `x-kubetee-backend: moonshotai/kimi-k3.1-pro-tee
+x-kubetee-backend-endpoint: https://inference.phala.com/v1
+x-kubetee-backend-attested: provider-evidence (provider: phala; gateway quote, signed release and receipt verified by this gateway; model upstream as stated by the provider: private-ai-verifier/phala-direct/v1, scope model_instance)
+x-kubetee-backend-evidence-schema: kubetee.provider-evidence.v1
+x-kubetee-backend-evidence-subject: provider:phala
+x-kubetee-backend-evidence-tee: tdx
+x-kubetee-backend-evidence-source: gateway-check
+x-kubetee-backend-evidence-digest: 6d2e4a51a64f1d59a531803d0d51e6ce156c1b3dcb06247e2432d590296220cf
+x-kubetee-backend-evidence: eyJleGNoYW5nZXMiOlt7ImFuc3dlcmVkIjp0cnVl...` },
+  {
+    // Lines for the end of attested-request: they use its names. A test runs them on a made-up answer.
+    id: 'provider-read', page: 'evidence-reference', lang: 'python', label: 'Python: add this to the end of the program', kind: 'setup',
+    code: `# 6. Take the evidence of the provider, and check that the gateway signed it
+said = answer.getheader("X-KubeTEE-Backend-Attested") or "nothing"
+coded = answer.getheader("X-KubeTEE-Backend-Evidence")
+must(coded, "no evidence from the provider: " + said)
+envelope = base64.urlsafe_b64decode(coded + "=" * (-len(coded) % 4))
+must(hashlib.sha256(envelope).hexdigest() == signed["backend_evidence_digest"],
+     "this is not the evidence the gateway signed")
+must(said.startswith("provider-evidence ("), "the gateway could not verify it: " + said)
+evidence = json.loads(envelope)
+print(evidence["provider"], evidence["kind"])
+for exchange in evidence["exchanges"]:
+    print(exchange.get("instance_id") or exchange.get("receipt_id"), exchange["outcome"])`,
+  },
+  {
+    // The program and the image are those of the release in the signed list, so the two always fit.
+    id: 'provider-check', page: 'evidence-reference', lang: 'bash', label: 'Ask once and check the provider (needs Docker and jq)', kind: 'request',
+    code: `release="$(curl -fsS https://kubetee.ai/.well-known/tee-measurements.json)"
+image="$(jq -r .provenance.image_ref <<< "$release")"
+commit="$(jq -r .provenance.source_commit <<< "$release")"
+mkdir -p provider-check
+curl -fsS -o provider-check/check_provider_evidence.py \\
+  "https://raw.githubusercontent.com/KubeTEE-AI/litellm/$commit/tools/kubetee-litellm-overlay/client_checks/check_provider_evidence.py"
+docker run --rm --platform linux/amd64 -e KUBETEE_API_KEY \\
+  -v "$PWD/provider-check:/check:ro" --entrypoint /app/.venv/bin/python "$image" \\
+  /check/check_provider_evidence.py \\
+  --gateway https://llm.kubetee.ai --model qwen/qwen4-35b-a3b-tee`,
+  },
+  { id: 'provider-check-answer', page: 'evidence-reference', lang: 'text', label: 'Answer for a model at Chutes', kind: 'answer', code: `gateway says: provider-evidence (provider: chutes; tdx instance verified by this gateway: admitted)
+gateway signature: verified over the envelope and the request (not the answer) (3783 characters of evidence, 1 instance(s))
+instance 6729e6df-0683-4acc-a51b-4dbf8cb79fe0: verified with our own nonce: admitted, VM image 1.6.1, TCB UpToDate
+not checked here: the gateway's own SNP report, GPU evidence, the model's weights` },
+  {
     id: 'config-check', page: 'evidence-reference', lang: 'python', label: 'Python: fetch the configuration of the gateway you checked', kind: 'request',
     code: `import hashlib, json, re, urllib.request
 from pathlib import Path

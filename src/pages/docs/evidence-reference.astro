@@ -1,9 +1,9 @@
 ---
 // The page for people who build their own client. Say here only what is live in
-// production. One feature is to come. When it is live, add its key to `toc` and
-// its section at the place marked below, its examples to docs-examples.ts, and
-// remove its words from the list of what is not live in tests/test_docs_pages.py:
-//   evidence from a model provider   -> section "provider", and "limits" on evidence.astro
+// production. The sections on the provider follow the gateway's own source
+// (KubeTEE-AI/litellm, tools/kubetee-litellm-overlay: README.md and
+// client_checks/check_provider_evidence.py). The sentences under "users" are
+// approved word for word: do not change one without a new approval.
 // Encryption by the client has its own page: client-encryption.astro.
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
@@ -18,6 +18,10 @@ const toc = {
   proof: 'Signed answers',
   headers: 'Evidence with an answer',
   provider: 'Who ran the model',
+  'provider-evidence': 'Evidence from the provider',
+  'provider-check': 'Check the provider',
+  'provider-proves': 'What the provider check proves',
+  users: 'What you may tell your users',
   published: 'What we publish',
   limits: 'Limits and errors',
 };
@@ -35,7 +39,8 @@ const statement = [
   ['request_anchor', 'Your number, or the digest of your request if you sent `1`'],
   ['response_digest', 'The digest of the answer or, for `request-bound`, of the request'],
   ['response_input', 'How that digest is made. `jcs` is JSON in the fixed form of RFC 8785'],
-  ['backend_endpoint', 'The address of the service that ran the model'],
+  ['backend_endpoint', 'The address of the provider, as in `X-KubeTEE-Backend-Endpoint`'],
+  ['backend_evidence_digest', 'The digest of the evidence from the provider. Empty when there is none'],
   ['keyset_digest', 'The digest of the key set without its part `phase6_key_attestation`. It is not the digest in the evidence, so do not compare the two'],
   ['issued_at', 'The time of the signature'],
 ];
@@ -50,6 +55,23 @@ const compact = [
   ['X-KubeTEE-Attestation-SNP-Report', 'The report, as base64url'],
   ['X-KubeTEE-Attestation-SNP-Certs', 'The names of the certificates, in order: `VCEK,ASK,ARK`'],
   ['X-KubeTEE-Attestation-SNP-Cert-1', 'The first certificate, as base64url. The others are in `-Cert-2` and `-Cert-3`'],
+];
+const provided = [
+  ['X-KubeTEE-Backend-Evidence', 'The evidence: JSON, written as base64url. At most 8,190 characters'],
+  ['X-KubeTEE-Backend-Evidence-Digest', 'The SHA-256 of that JSON. The signed statement has the same value in `backend_evidence_digest`'],
+  ['X-KubeTEE-Backend-Evidence-Schema', 'The form of the JSON: `kubetee.provider-evidence.v1`'],
+  ['X-KubeTEE-Backend-Evidence-Subject', 'The provider, for example `provider:phala`'],
+  ['X-KubeTEE-Backend-Evidence-Tee', 'The kind of TEE. `tdx` is the one of Intel processors'],
+  ['X-KubeTEE-Backend-Evidence-Source', '`gateway-check`: this is what the gateway found when it checked the provider'],
+];
+const exchanges = [
+  ['Phala, RedPill', 'host, tls_spki_sha256', 'The address the gateway sent your request to, and the key of that connection'],
+  ['Phala, RedPill', 'request_sha256, response_sha256', 'The digests of what the gateway sent and received. The gateway rewrites both, so they are not the digests of your own request and answer'],
+  ['Phala, RedPill', 'receipt', 'A receipt for these two digests, signed by the gateway of the provider'],
+  ['Phala, RedPill', 'session_id, upstream', 'What stands behind that gateway and ran the model, and what the provider says about it'],
+  ['Chutes', 'chute_id, instance_id', 'A server at Chutes that got your request'],
+  ['Chutes', 'e2e_pubkey', 'The public key of that server. The gateway encrypted your request to it'],
+  ['Chutes', 'admitted, outcome', 'Whether that server passed the check of the gateway, and the result in one word'],
 ];
 const published = [
   ['/.well-known/tee-measurements.json', 'The signed list of releases. An entry of `release_measurements` must match the report'],
@@ -144,14 +166,14 @@ const errors = [
     <tbody>
       {
         proofCoverage.map((p) => (
-          <tr><th scope="row"><Text text={p.what} /></th><td data-label="Mode"><code class="whole">{p.mode}</code></td><td data-label="It covers">{p.covers}</td></tr>
+          <tr><th scope="row"><Text text={p.what} /></th><td data-label="Mode"><code class="whole">{p.mode}</code></td><td data-label="It covers"><Text text={p.covers} /></td></tr>
         ))
       }
     </tbody>
   </table>
   <p>
-    On other addresses, such as <code>/v1/responses</code> and embeddings, the request works as usual and the answer has <code>X-KubeTEE-Proof-Error</code>
-    instead of a proof.
+    On other addresses, such as images and video, the request works as usual and the answer has <code>X-KubeTEE-Proof-Error</code> instead
+    of a proof. So do <code>/v1/responses</code> and embeddings when the answer has no evidence from the provider.
   </p>
   <p>
     The signed text is in <code>X-KubeTEE-Proof-Statement</code>. Check the signature over exactly that text, with the key of the
@@ -191,19 +213,215 @@ const errors = [
 
   <H id="provider" toc={toc} />
   <ul>
-    <li><code>X-KubeTEE-Provider</code> comes with every model answer. It names the service that ran the model.</li>
+    <li><code>X-KubeTEE-Provider</code> comes with every model answer. It names the provider the gateway sent your request to.</li>
     <li>
       <code>X-KubeTEE-Backend</code> comes when you send a nonce or ask for a proof. It names the model that answered, for example when
       you asked for <code>kubetee/auto-tee</code>.
     </li>
-    <li><code>X-KubeTEE-Backend-Endpoint</code> comes with it. It is the address the gateway sent the request to.</li>
     <li>
-      <code>X-KubeTEE-Backend-Attested</code> comes with it too. It says whether the gateway has evidence about that service for this
-      answer. <code>not available</code> means that it has none.
+      <code>X-KubeTEE-Backend-Endpoint</code> comes with it. It is the address of that provider in the settings of the gateway. An encrypted
+      request to Chutes goes to the <code>host</code> in the evidence instead.
+    </li>
+    <li>
+      <code>X-KubeTEE-Backend-Attested</code> comes with it too. It starts with <code>provider-evidence (</code> when the gateway checked
+      evidence of that provider for this answer and every check passed. It starts with <code>not available (</code> when there is no
+      evidence or a check did not pass. The reason follows.
     </li>
   </ul>
-  <p>These are statements of the gateway. They are not evidence about that service or that model.</p>
-  {/* Evidence from a model provider goes here, once it is live in production. */}
+  <p>These are statements of the gateway. Alone they are not evidence about that provider or that model.</p>
+
+  <H id="provider-evidence" toc={toc} />
+  <p>
+    Many models whose name ends in <code>-tee</code> run at one of three providers: Chutes, Phala or RedPill. Add
+    <code>X-KubeTEE-Proof</code> to your request, with a new random number of 64 hex characters. The answer then also brings what the gateway
+    knows about the TEE of that provider, and the gateway signs it.
+  </p>
+  <CodeBlock id="provider-curl" />
+  <CodeBlock id="provider-answer" />
+  <table>
+    <thead><tr><th scope="col">Provider</th><th scope="col">Where you get it</th></tr></thead>
+    <tbody>
+      <tr>
+        <th scope="row">Chutes</th>
+        <td><code>/v1/chat/completions</code>, <code>/v1/messages</code> and <code>/v1/responses</code>, streamed or not: in the headers</td>
+      </tr>
+      <tr>
+        <th scope="row">Phala, RedPill</th>
+        <td>
+          <code>/v1/chat/completions</code> and <code>/v1/embeddings</code>, not streamed: in the headers. On <code>/v1/messages</code> and
+          <code>/v1/responses</code> it depends on the model
+        </td>
+      </tr>
+      <tr>
+        <th scope="row">Phala, RedPill, streamed</th>
+        <td><code>/v1/chat/completions</code> only: in the last part of the stream, if you ask for it</td>
+      </tr>
+    </tbody>
+  </table>
+  <p>
+    Images, video and decisions have no such evidence. The provider of a model can change from one answer to the next, so read the
+    headers of each answer.
+  </p>
+  <table class="routes">
+    <thead><tr><th scope="col">Header</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>{provided.map(([name, text]) => <tr><th scope="row"><code>{name}</code></th><td><Text text={text} /></td></tr>)}</tbody>
+  </table>
+  <p>
+    Longer evidence is left out, and <code>X-KubeTEE-Backend-Attested</code> says so. All headers of such an answer are about 7 KB together,
+    and can reach 12 KB: a proxy between your program and the gateway must accept that. With <code>X-KubeTEE-Nonce</code> alone you get the same evidence without a signature.
+  </p>
+  <p>
+    In the JSON, <code>exchanges</code> lists each request the gateway sent to that provider for yours. <code>answered</code> marks the one
+    your answer came from. The other parts depend on the provider:
+  </p>
+  <table>
+    <thead><tr><th scope="col">Provider</th><th scope="col">Part</th><th scope="col">What it holds</th></tr></thead>
+    <tbody>
+      {exchanges.map(([who, name, text]) => <tr><th scope="row">{who}</th><td data-label="Part"><code class="whole">{name}</code></td><td data-label="It holds"><Text text={text} /></td></tr>)}
+    </tbody>
+  </table>
+  <p>
+    <strong>Streams of Phala and RedPill.</strong> Their receipt exists only after the last byte. Send
+    <code>X-KubeTEE-Stream-Evidence: 1</code> together with <code>X-KubeTEE-Proof</code>, and one more chunk comes right before
+    <code>data: [DONE]</code>. Its <code>choices</code> is empty, and its field <code>kubetee_evidence</code> holds <code>attested</code>,
+    <code>evidence</code>, and a <code>statement</code> with its <code>signature</code>. That statement has the digest of the evidence in
+    <code>evidence_sha256</code>, and in <code>stream_sha256</code> the digest of every byte before the chunk, so here the signature covers
+    the answer too.
+  </p>
+  <p>
+    The answer header <code>X-KubeTEE-Stream-Evidence</code> says at the start whether that chunk will come:
+    <code>kubetee.stream-proof.v1</code>, or <code>not available</code> with the reason. If it was announced and does not come, refuse the answer.
+    <code>X-KubeTEE-Backend-Attested</code> always says <code>not available</code> on such a stream, because there is no receipt yet:
+    <code>attested</code> in the chunk replaces it.
+  </p>
+
+  <H id="provider-check" toc={toc} />
+  <p>So far this is the word of the gateway. Your own server can check it. Every entry of <code>exchanges</code> must pass:</p>
+  <ol>
+    <li>
+      <strong>The gateway.</strong> Check it, and the signature on the answer, as under <a href="#connection">Check first, then send</a>. If
+      this fails, the rest is worth nothing.
+    </li>
+    <li>
+      <strong>The evidence.</strong> Its SHA-256 is <code>backend_evidence_digest</code> in the signed statement, and
+      <code>X-KubeTEE-Backend-Attested</code> starts with <code>provider-evidence (</code>. For a stream of Phala or RedPill, take
+      <code>statement</code>, <code>evidence_sha256</code> and <code>attested</code> of the last chunk instead.
+    </li>
+    <li>
+      <strong>The provider.</strong> Ask it yourself, with a new random number of your own. It needs no key.
+      <ul>
+        <li>
+          Phala and RedPill: <code>{'GET https://<host>/v1/aci/attestation?nonce=<number>'}</code>. Intel's signature on the report is
+          good, and the report holds your number and the keys of the provider's gateway. <code>tls_spki_sha256</code> is one of these keys, and
+          another one signed the <code>receipt</code>. The receipt names <code>request_sha256</code> and <code>response_sha256</code>. The
+          program that runs there is a release that its publisher signed.
+        </li>
+        <li>
+          Chutes: <code>{'GET https://api.chutes.ai/chutes/<chute_id>/evidence?nonce=<number>&include_amd=false'}</code>. For the server
+          in the evidence, Intel's signature on the report is good, and the report holds your number, <code>e2e_pubkey</code>, the
+          <code>chute_id</code> and the container image that Chutes published for it. Its measurement is on the
+          <a href="https://api.chutes.ai/servers/tdx/measurements" rel="noopener">list of Chutes</a>.
+        </li>
+      </ul>
+    </li>
+    <li>
+      <strong>What stands behind Phala and RedPill.</strong> <code>{'GET https://<host>/v1/aci/sessions/<session_id>'}</code> gives a public
+      record. Its digest is the <code>session_id</code> in the signed receipt. In <code>upstream.claims</code>, <code>tee_attested</code> is
+      <code>asserted:hardware_proven</code>.
+    </li>
+  </ol>
+  <p>These lines do point 2. Add them to the end of the program under <a href="#connection">Check first, then send</a>:</p>
+  <CodeBlock id="provider-read" />
+  <p>
+    Our check program does points 3 and 4, and the digest of point 2. Its
+    <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/client_checks/check_provider_evidence.py" rel="noopener">source code</a>
+    is public. It sends one short request, charged to your key, and then asks the provider. The first run downloads the image of the
+    gateway, which is large.
+  </p>
+  <CodeBlock id="provider-check" />
+  <CodeBlock id="provider-check-answer" />
+  <p>
+    <strong>This checks only the answer to that one request.</strong> For the answers to your own users, your server must do the four points
+    each time. The function <code>check_provider</code> in the same file does points 3 and 4 for the evidence of any answer.
+  </p>
+  <ul>
+    <li>
+      <strong>The exit code:</strong> 0 for a pass, 1 for a fail, and 2 when something could not be checked, for example because the provider
+      did not answer. Treat 2 as a fail, or run it again later.
+    </li>
+    <li>
+      <strong>For Chutes a 0 is not enough.</strong> The first line must also start with <code>gateway says: provider-evidence (</code>, and
+      each line of an instance must say <code>admitted,</code>. With <code>admitted_platform_only</code> the TEE is real, but its report does
+      not name the <code>chute_id</code>.
+    </li>
+    <li>
+      <strong>For Phala and RedPill</strong> you can add <code>--upstream-scope model_instance</code>. It then refuses an answer unless the
+      provider says that its evidence is about the machine that ran the model.
+    </li>
+    <li><code>--stream</code> asks for a stream, and <code>--path /v1/embeddings</code> for embeddings.</li>
+  </ul>
+  <p>
+    Without a key, Chutes gives this evidence to one address once a minute for each model. A server there keeps its key for as long as it
+    runs, so you can keep the result for a key that passed. A server that has stopped cannot be checked any more.
+  </p>
+
+  <H id="provider-proves" toc={toc} />
+  <p>When every check passed, you know this about your request:</p>
+  <ul>
+    <li><strong>Phala and RedPill:</strong> the gateway sent it to a service inside an Intel TDX TEE, and that service signed a receipt.</li>
+    <li><strong>Chutes:</strong> the gateway encrypted it to a key that a server inside an Intel TDX TEE holds.</li>
+  </ul>
+  <p>That it was your request is the signed word of the gateway. It is worth as much as your check of the gateway.</p>
+  <p>It does not prove:</p>
+  <ul>
+    <li><strong>Which model ran.</strong> Nothing in the evidence measures the weights of the model.</li>
+    <li>
+      <strong>That nobody can log your request.</strong> The gateway and the TEE of the provider read it without encryption. The evidence shows
+      which program runs there, not what that program writes down.
+    </li>
+    <li>
+      <strong>Who ran the model behind Phala and RedPill.</strong> For some models their gateway passes the request on to a third provider.
+      The receipt then covers only their gateway. <code>upstream</code> is what they say about the machine behind it, and our program does
+      not check the evidence of that machine.
+    </li>
+    <li>
+      <strong>Anything about a server at Chutes that was not admitted.</strong> <code>not available (provider: chutes; instance not admitted: …)</code>
+      means that the gateway could not verify that server. Your request was still sent to it, encrypted. Treat the answer as one without
+      evidence.
+    </li>
+    <li><strong>Anything about the provider when an answer has no evidence.</strong></li>
+    <li>
+      <strong>That no other provider got the request.</strong> When the gateway tried another provider first and that failed, the evidence
+      may not list it.
+    </li>
+  </ul>
+  <p>The evidence comes with the answer. So you can refuse an answer, but the request has been sent by then.</p>
+
+  <H id="users" toc={toc} />
+  <p>
+    Use a sentence only for an answer for which your own server has done these checks, and only if every one passed. "We" in a sentence is
+    you: KubeTEE has not done the checks for you.
+  </p>
+  <p><strong>Phala or RedPill, points 1 to 4 passed:</strong></p>
+  <p class="note">
+    "Your request was processed by KubeTEE's gateway inside an AMD SEV-SNP TEE, sent to an inference gateway inside an Intel TDX TEE, and
+    forwarded to a provider that the attested inference gateway verified. The model weights are not part of what the hardware measures."
+  </p>
+  <p>
+    This says less than the sentence for Chutes, and you should say so: what stands behind the inference gateway is the word of that
+    gateway, and you did not check it yourself.
+  </p>
+  <p><strong>Chutes, points 1 to 3 passed and every server in the evidence was <code>admitted</code>:</strong></p>
+  <p class="note">
+    "Your request was processed by KubeTEE's gateway inside an AMD SEV-SNP TEE and sent encrypted to a model server inside an Intel TDX TEE
+    at Chutes, whose hardware evidence and published measurements we verified. Chutes' own API layer could not read it."
+  </p>
+  <p><strong>Any other answer, when the gateway passed its check on the same connection:</strong></p>
+  <p class="note">"Your request was processed by KubeTEE's gateway inside a TEE."</p>
+  <p>
+    Do not say that the request is encrypted all the way from your user to the model, that nobody can log it, that a certain model is
+    proven, or that KubeTEE verified the provider. For Chutes, do not speak of a receipt: there is none.
+  </p>
 
   <H id="published" toc={toc} />
   <ul>

@@ -49,8 +49,9 @@ const lines = [
   <H id="limits" toc={toc} />
   <ul>
     <li>
-      The evidence is about the gateway. It does not prove which model answered, and it does not prove that the model behind the
-      gateway runs in a TEE.
+      This check is about the gateway. It does not prove which model answered, and it does not prove that the model behind the
+      gateway runs in a TEE. For many answers you can ask for
+      <a href="/docs/evidence-reference#provider-evidence">evidence from the provider</a> too. It has <a href="/docs/evidence-reference#provider-proves">limits of its own</a>.
     </li>
     <li>
       The check covers one connection. The gateway runs in several copies, each with its own key, and a later connection can reach
@@ -98,7 +99,8 @@ const lines = [
   <H id="program" toc={toc} />
   <p>
     Your program can run the same check before it sends a request, and it can ask for a signed answer. The
-    <a href="/docs/evidence-reference">evidence reference</a> has a complete example, the headers and the errors.
+    <a href="/docs/evidence-reference">evidence reference</a> has a complete example, the headers and the errors, and says
+    <a href="/docs/evidence-reference#users">what you may tell your users</a>.
   </p>
   <p>
     Do your users reach KubeTEE through a server of your own? With <a href="/docs/client-encryption">client encryption</a> their browser

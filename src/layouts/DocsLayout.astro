@@ -205,6 +205,12 @@ const title = slug ? `${page.title} — KubeTEE documentation` : 'KubeTEE docume
     color: var(--text-muted);
   }
 
+  /* A list inside a point of a list. */
+  .docs article > ol > li > ul {
+    margin-top: 6px;
+    padding-left: 20px;
+  }
+
   .docs article li + li {
     margin-top: 6px;
   }
