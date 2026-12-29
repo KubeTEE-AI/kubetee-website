@@ -102,12 +102,11 @@ def main() -> int:
         withdrawals = json.loads(args.withdrawals.read_text())
         if (
             action != "already-admitted"
-            and release_measurements.is_withdrawn(
-                withdrawals, image_ref=entry["image_ref"], host_data=entry["host_data"])
+            and release_measurements.is_withdrawn(withdrawals, host_data=entry["host_data"])
             and not args.allow_withdrawn
         ):
             raise ValueError(
-                "this image_ref and host_data were withdrawn before; signing them again needs "
+                "this host_data was withdrawn before; signing it again needs "
                 "allow_withdrawn (a reviewed dispatch)"
             )
         for orphan in release_measurements.unpromoted_derived_entries(

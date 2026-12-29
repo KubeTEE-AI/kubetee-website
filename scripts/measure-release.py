@@ -205,10 +205,9 @@ def main() -> int:
         if not 1 <= args.deadline_seconds <= 3 * 3600:
             raise ValueError("deadline_seconds must be between 1 and 10800")
         if release_measurements.is_withdrawn(
-                json.loads(args.withdrawals.read_text()),
-                image_ref=args.image_ref, host_data=args.host_data):
+                json.loads(args.withdrawals.read_text()), host_data=args.host_data):
             raise ValueError(
-                "this image_ref and host_data were withdrawn before; remove the rows from "
+                "this host_data was withdrawn before; remove its rows from "
                 "measurements-withdrawals.json in a reviewed pull request to measure them again"
             )
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()

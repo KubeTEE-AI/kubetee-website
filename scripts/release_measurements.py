@@ -384,12 +384,14 @@ def validate_withdrawals(record: Any) -> list[dict[str, Any]]:
     return record["withdrawn"]
 
 
-def is_withdrawn(record: Any, *, image_ref: str, host_data: str) -> bool:
-    """Return whether a withdrawal removed this (image_ref, host_data) before."""
-    return any(
-        row["image_ref"] == image_ref and row["host_data"] == host_data
-        for row in validate_withdrawals(record)
-    )
+def is_withdrawn(record: Any, *, host_data: str) -> bool:
+    """Return whether a withdrawal removed this host_data before.
+
+    host_data alone decides: it is what a report proves, and the InitData
+    behind it pins the image, so another image_ref in a request does not make
+    it another release.
+    """
+    return any(row["host_data"] == host_data for row in validate_withdrawals(record))
 
 
 def record_withdrawal(

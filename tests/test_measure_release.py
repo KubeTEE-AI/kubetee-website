@@ -193,10 +193,17 @@ def test_the_collector_never_accepts_a_smaller_set_at_the_deadline():
         )
 
 
-@pytest.mark.parametrize("withdrawn", [True, False])
-def test_a_withdrawn_release_is_refused_before_any_evidence_is_collected(tmp_path, monkeypatch, capsys, withdrawn):
+@pytest.mark.parametrize("image_ref, host_data, withdrawn", [
+    (IMAGE, HOST_DATA, True),
+    # The evidence proves host_data and never the name in the request: another
+    # tag or digest beside a withdrawn host_data is the same guest.
+    (IMAGE.replace("test.1", "test.2"), HOST_DATA, True),
+    (IMAGE, "0f" * 32, False),
+])
+def test_a_withdrawn_release_is_refused_before_any_evidence_is_collected(
+        tmp_path, monkeypatch, capsys, image_ref, host_data, withdrawn):
     row = {
-        "image_ref": IMAGE, "host_data": HOST_DATA if withdrawn else "0f" * 32,
+        "image_ref": image_ref, "host_data": host_data,
         "measurement": MEASUREMENT, "withdrawn_at": "2026-12-19T00:00:00Z", "request_id": "w-1",
     }
     record = tmp_path / "withdrawals.json"

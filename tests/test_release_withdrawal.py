@@ -203,8 +203,8 @@ def test_the_staging_basis_of_a_remaining_production_entry_is_never_withdrawn():
 def test_the_withdrawal_record_is_validated_and_appended():
     record = release_measurements.record_withdrawal(
         {"withdrawn": []}, DROPPED, withdrawn_at="2026-12-19T00:00:00Z", request_id="w-1")
-    assert release_measurements.is_withdrawn(record, image_ref=DROPPED["image_ref"], host_data=DROPPED["host_data"])
-    assert not release_measurements.is_withdrawn(record, image_ref=STAGING["image_ref"], host_data=STAGING["host_data"])
+    assert release_measurements.is_withdrawn(record, host_data=DROPPED["host_data"])
+    assert not release_measurements.is_withdrawn(record, host_data=STAGING["host_data"])
     for broken in ({}, {"withdrawn": {}}, {"withdrawn": [{"image_ref": "x"}]}, {"withdrawn": [], "extra": 1}):
         with pytest.raises(ValueError):
             release_measurements.validate_withdrawals(broken)

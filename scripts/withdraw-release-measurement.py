@@ -63,8 +63,12 @@ measure_release = _load("withdraw_release_measure", "measure-release.py")
 def already_withdrawn(repository_document: dict, withdrawals: dict, *, image_ref: str,
                       host_data: str) -> bool:
     """Return whether an earlier run signed this withdrawal into the repository."""
+    recorded = any(
+        (row["image_ref"], row["host_data"]) == (image_ref, host_data)
+        for row in release_measurements.validate_withdrawals(withdrawals)
+    )
     return (
-        release_measurements.is_withdrawn(withdrawals, image_ref=image_ref, host_data=host_data)
+        recorded
         and not release_measurements.named_entries(
             repository_document, image_ref=image_ref, host_data=host_data)
     )
