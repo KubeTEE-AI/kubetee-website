@@ -385,8 +385,8 @@ class DocsPagesTest(unittest.TestCase):
 
     def test_client_encryption_is_described_up_to_the_gateway_and_no_further(self):
         flat = self.pages["client-encryption"].flat
-        for needle in ("It ends at the gateway", "Not every route", "Your server still sends the page",
-                       "says nothing about the way from the gateway to the model", "It never sends the request without encryption",
+        for needle in ("encrypts a request for the KubeTEE gateway", "Only the gateway can, inside its TEE", "Not every route",
+                       "Your server still sends the page", "It never sends the request without encryption",
                        "x-litellm-model-group", "to within 256 bytes"):
             self.assertIn(needle, flat)
         for route in ("/v1/chat/completions", "/v1/responses", "/v1/messages", "/v1/embeddings", "/v1/decisions",
