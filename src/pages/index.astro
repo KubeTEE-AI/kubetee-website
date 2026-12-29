@@ -40,6 +40,7 @@ const pillars = [
   },
 ];
 
+const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
 ---
 
 <Layout title={title} description={description}>
@@ -68,19 +69,23 @@ const pillars = [
 
   <main>
     <section class="hero">
-      <!-- Deposit bonus. The script below hides both parts once data-until has passed. -->
-      <a class="corner-offer" href="#bonus" data-until="2027-01-01T00:00:00Z">
-        <strong>2&times; credits</strong>
-        <small>until 31 Dec</small>
-      </a>
+      {/* Deposit bonus. Both parts are left out of a build after data-until, and the script below hides them before that build. */}
+      {bonus && (
+        <a class="corner-offer" href="#bonus" data-until="2027-01-01T00:00:00Z">
+          <strong>2&times; credits</strong>
+          <small>until 31 Dec</small>
+        </a>
+      )}
       <div class="container">
-        <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
-          <strong>Until 31 December 2026</strong>
-          <span>
-            Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
-            $500 of bonus.
-          </span>
-        </p>
+        {bonus && (
+          <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
+            <strong>Until 31 December 2026</strong>
+            <span>
+              Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
+              $500 of bonus.
+            </span>
+          </p>
+        )}
         <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
           Decentralized GPU clusters turned into a secure factory for SOTA AI
@@ -114,6 +119,9 @@ const pillars = [
           <a class="hero-alt-download" href="https://hermesagent.com/#downloads" rel="noopener">
             Download Hermes Agent
           </a>
+          <p class="hero-hint">
+            Do you have a Bittensor wallet in your browser? <a href="/start">Pay with it and get an API key</a>, without an agent.
+          </p>
         </div>
       </div>
     </section>
@@ -239,6 +247,7 @@ const pillars = [
         <a href="/agent-tools">Agent Tools</a>
         <a href="/skills-hub">Skills Hub</a>
         <a href="/docs">Docs</a>
+        <a href="/start">Get an API key</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/KUeXm9XQG4" rel="noopener">Discord</a>
