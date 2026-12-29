@@ -1,0 +1,158 @@
+[
+  {
+    "method": "POST",
+    "path": "/v1/chat/completions",
+    "summary": "Chat with a model (OpenAI API)",
+    "required": [
+      "messages",
+      "model"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/responses",
+    "summary": "Create a model response (OpenAI Responses API)",
+    "required": [
+      "input",
+      "model"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/messages",
+    "summary": "Create a message (Anthropic Messages API)",
+    "required": [
+      "max_tokens",
+      "messages",
+      "model"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/embeddings",
+    "summary": "Create embeddings",
+    "required": [
+      "model"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/systemone",
+    "summary": "Ask a decision model named questions",
+    "required": [
+      "model",
+      "questions",
+      "state"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/decisions",
+    "summary": "Ask a decision model a list of questions",
+    "required": [
+      "input",
+      "model",
+      "questions"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/images/generations",
+    "summary": "Generate images",
+    "required": [
+      "model",
+      "prompt"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/images/edits",
+    "summary": "Edit images",
+    "required": [
+      "image",
+      "model",
+      "prompt"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/v1/videos",
+    "summary": "Create a video job",
+    "required": [
+      "model",
+      "prompt",
+      "seconds"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/v1/videos/{video_id}",
+    "summary": "Read a video job",
+    "required": []
+  },
+  {
+    "method": "GET",
+    "path": "/v1/videos/{video_id}/content",
+    "summary": "Download a video",
+    "required": []
+  },
+  {
+    "method": "GET",
+    "path": "/v1/models",
+    "summary": "List the models you can use",
+    "required": []
+  },
+  {
+    "method": "POST",
+    "path": "/key/generate",
+    "summary": "Create an sk- key for an agent or app",
+    "required": [
+      "key_alias"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/key/list",
+    "summary": "List your keys",
+    "required": []
+  },
+  {
+    "method": "POST",
+    "path": "/key/update",
+    "summary": "Rename a key",
+    "required": [
+      "key",
+      "key_alias"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/key/block",
+    "summary": "Block a key",
+    "required": [
+      "key"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/key/unblock",
+    "summary": "Unblock a key",
+    "required": [
+      "key"
+    ]
+  },
+  {
+    "method": "POST",
+    "path": "/key/delete",
+    "summary": "Delete a key",
+    "required": [
+      "key"
+    ]
+  },
+  {
+    "method": "GET",
+    "path": "/gamma/balance",
+    "summary": "Read your gamma balance",
+    "required": []
+  }
+]

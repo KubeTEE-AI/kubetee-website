@@ -1,0 +1,77 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+import { priceOf } from '../../data/docs';
+import { prices } from '../../data/prices';
+import { models } from '../../data/services';
+
+const toc = {
+  request: 'Ask questions about a text',
+  answer: 'Read the answer',
+  systemone: 'The second form: /v1/systemone',
+};
+const mine = models.filter((m) => m.kind === 'Decisions');
+const statusOf = (id: string) => prices.find((p) => p.id === id)?.status;
+---
+
+<DocsLayout slug="decisions" toc={toc}>
+  <p slot="intro">
+    A decision model does not write. You give it a text and closed questions, and it returns a probability for each possible
+    answer. Use it to sort, route and check texts.
+  </p>
+  <ApiFacts slug="decisions">
+    <dt>Models</dt>
+    <dd>
+      <ul>
+        {mine.map((m) => <li><code>{m.id}</code>, {priceOf(m.id)}{statusOf(m.id) && `. ${statusOf(m.id)}`}</li>)}
+      </ul>
+    </dd>
+    <dt>Charge</dt>
+    <dd>For the input only: the text and the questions.</dd>
+  </ApiFacts>
+  <p>These models answer on these two addresses only, not on the chat addresses.</p>
+
+  <H id="request" toc={toc} />
+  <table>
+    <thead><tr><th scope="col">Type</th><th scope="col">Question</th><th scope="col">You give</th></tr></thead>
+    <tbody>
+      <tr><th scope="row"><code>predicate</code></th><td>Yes or no</td><td>The question alone</td></tr>
+      <tr><th scope="row"><code>choice</code></th><td>One of several answers</td><td>The answers in <code>choices</code></td></tr>
+      <tr><th scope="row"><code>score</code></th><td>How much, from low to high</td><td>The steps in <code>levels</code>, lowest first</td></tr>
+    </tbody>
+  </table>
+  <CodeBlock id="decisions-curl" />
+  <p>The Python example needs a recent version of the <code>openai</code> package.</p>
+  <CodeBlock id="decisions-python" />
+
+  <H id="answer" toc={toc} />
+  <CodeBlock id="decisions-answer" />
+  <ul>
+    <li><code>probability</code> is the chance that the answer is yes, from 0 to 1. Here: 0.8552, so probably a refund.</li>
+    <li><code>choice</code> is the most likely answer. <code>probabilities</code> has the figure for each one.</li>
+    <li><code>confidence</code> says how clear the result is: 0 when all answers are equally likely, 1 when one is certain.</li>
+    <li><code>score</code> is the average over your steps, counted from 0. Here 1.125 is close to “annoyed”.</li>
+  </ul>
+  <p>Try your own questions on texts for which you know the right answer, before you let a program act on the result.</p>
+
+  <H id="systemone" toc={toc} />
+  <p>
+    It asks the same models the same questions, in another shape. Use it if your program already speaks it. The names are
+    different, so do not mix the two:
+  </p>
+  <table>
+    <thead><tr><th scope="col">What</th><th scope="col">/v1/decisions</th><th scope="col">/v1/systemone</th></tr></thead>
+    <tbody>
+      <tr><th scope="row">The text</th><td data-label="/v1/decisions"><code>input</code></td><td data-label="/v1/systemone"><code>state</code></td></tr>
+      <tr><th scope="row">The questions</th><td data-label="/v1/decisions">A list, each with a <code>name</code></td><td data-label="/v1/systemone">An object, the name is the key</td></tr>
+      <tr><th scope="row">Yes or no</th><td data-label="/v1/decisions"><code>predicate</code></td><td data-label="/v1/systemone"><code>noul</code></td></tr>
+      <tr><th scope="row">Options of a choice</th><td data-label="/v1/decisions"><code>choices</code></td><td data-label="/v1/systemone"><code>criteria</code></td></tr>
+      <tr><th scope="row">Steps of a score</th><td data-label="/v1/decisions"><code>levels</code></td><td data-label="/v1/systemone"><code>criteria</code></td></tr>
+    </tbody>
+  </table>
+  <CodeBlock id="systemone-curl" />
+  <CodeBlock id="systemone-python" />
+  <CodeBlock id="systemone-answer" />
+</DocsLayout>

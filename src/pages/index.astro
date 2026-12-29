@@ -40,24 +40,6 @@ const pillars = [
   },
 ];
 
-const coming = [
-  {
-    title: 'Agent harness running in a TEE',
-    body: 'The harness that runs your AI agent, hosted by KubeTEE: one per customer, each in its own Trusted Execution Environment that the host cannot read into.',
-  },
-  {
-    title: 'Multi-cluster batch scheduling',
-    body: 'Fine-tuning, evaluation, and multi-step pipelines dispatched across decentralized clusters as confidential batch jobs.',
-  },
-  {
-    title: 'Agent- and chat-driven job deployment',
-    body: 'Deploy compute from an autonomous agent or a chat client — browse the catalogue, get a quote, submit, and track the job to completion.',
-  },
-  {
-    title: 'USDC and TAO billing',
-    body: 'Pay for confidential compute in stablecoins or TAO, alongside subnet-native Alpha.',
-  },
-];
 ---
 
 <Layout title={title} description={description}>
@@ -71,7 +53,7 @@ const coming = [
         <a href="/agent-tools" class="nav-wide">Agent Tools</a>
         <a href="/skills-hub" class="nav-wide">Skills Hub</a>
         <a href="/services" class="nav-narrow">Services</a>
-        <a href="#coming" class="nav-roomy">Coming</a>
+        <a href="/docs">Docs</a>
         <a
           href="https://github.com/KubeTEE-AI"
           class="nav-github"
@@ -86,7 +68,19 @@ const coming = [
 
   <main>
     <section class="hero">
+      <!-- Deposit bonus. The script below hides both parts once data-until has passed. -->
+      <a class="corner-offer" href="#bonus" data-until="2027-01-01T00:00:00Z">
+        <strong>2&times; credits</strong>
+        <small>until 31 Dec</small>
+      </a>
       <div class="container">
+        <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
+          <strong>Until 31 December 2026</strong>
+          <span>
+            Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
+            $500 of bonus.
+          </span>
+        </p>
         <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
           Decentralized GPU clusters turned into a secure factory for SOTA AI
@@ -156,6 +150,7 @@ const coming = [
             prices.map((p) => {
               const cuts = p.theirs?.map((t, i) => saving(p.ours[i], t));
               const lower = cuts?.some((c) => c > 0);
+              const higher = cuts?.some((c) => c < 0);
               return (
                 <li class={`price-card${lower ? ' has-cut' : ''}`}>
                   <div class="price-who">
@@ -177,7 +172,9 @@ const coming = [
                       </>
                     ) : (
                       <span class="price-none">
-                        {cuts
+                        {higher
+                          ? "The maker's price is lower"
+                          : cuts
                           ? `Same price as the maker's${p.basis ? `, ${p.basis}` : ''}`
                           : p.oursText
                             ? 'No price of its own'
@@ -221,23 +218,6 @@ const coming = [
         </div>
       </div>
     </section>
-
-    <section id="coming" class="coming">
-      <div class="container">
-        <span class="section-label">Coming</span>
-        <h2>What we're building next</h2>
-        <div class="coming-grid">
-          {
-            coming.map((item) => (
-              <article class="coming-card">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </article>
-            ))
-          }
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer>
@@ -258,6 +238,7 @@ const coming = [
         <a href="/models">Models</a>
         <a href="/agent-tools">Agent Tools</a>
         <a href="/skills-hub">Skills Hub</a>
+        <a href="/docs">Docs</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/KUeXm9XQG4" rel="noopener">Discord</a>
@@ -271,25 +252,18 @@ const coming = [
 </Layout>
 
 <script>
+  import { copyText } from '../scripts/copy';
+
+  // A dated offer leaves the page by itself once its last day is over.
+  for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
+    const until = Date.parse(offer.dataset.until ?? '');
+    if (!Number.isNaN(until) && Date.now() >= until) offer.hidden = true;
+  }
+
   for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
     const state = box.querySelector('.install-box-state');
     box.addEventListener('click', async () => {
-      const text = box.dataset.copy ?? '';
-      let ok = true;
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Older browsers and non-secure pages: copy through a hidden field.
-        const field = document.createElement('textarea');
-        field.value = text;
-        field.setAttribute('readonly', '');
-        field.style.position = 'fixed';
-        field.style.opacity = '0';
-        document.body.appendChild(field);
-        field.select();
-        ok = document.execCommand('copy');
-        field.remove();
-      }
+      const ok = await copyText(box.dataset.copy ?? '');
       if (state) {
         state.textContent = ok ? 'Copied' : 'Copy failed';
         setTimeout(() => (state.textContent = 'Copy'), 2000);
@@ -358,8 +332,98 @@ const coming = [
 
   /* Hero */
   .hero {
+    position: relative;
+    overflow: hidden;
     padding: 120px 0 100px;
     text-align: center;
+  }
+
+  /* The offer's red: white text on it has a contrast of 5.0 to 1. */
+  .corner-offer {
+    position: absolute;
+    top: 38px;
+    right: -66px;
+    width: 260px;
+    padding: 9px 0 8px;
+    transform: rotate(45deg);
+    background: #d7262e;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    text-transform: uppercase;
+    line-height: 1.15;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .corner-offer[hidden] {
+    display: none;
+  }
+
+  .corner-offer strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .corner-offer small {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+  }
+
+  .corner-offer:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+
+  @media (min-width: 900px) {
+    .corner-offer {
+      top: 62px;
+      right: -88px;
+      width: 350px;
+      padding: 11px 0 10px;
+    }
+
+    .corner-offer strong {
+      font-size: 23px;
+    }
+
+    .corner-offer small {
+      font-size: 13px;
+    }
+  }
+
+  .hero-offer {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px 10px;
+    max-width: 640px;
+    margin: 0 auto 32px;
+    padding: 9px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(215, 38, 46, 0.7);
+    background: rgba(215, 38, 46, 0.14);
+    font-size: 14.5px;
+    line-height: 1.45;
+    color: #fff;
+    scroll-margin-top: 96px;
+  }
+
+  .hero-offer[hidden] {
+    display: none;
+  }
+
+  .hero-offer strong {
+    padding: 2px 11px;
+    border-radius: 999px;
+    background: #d7262e;
+    color: #fff;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .hero h1 {
@@ -683,31 +747,6 @@ const coming = [
     border-color: var(--accent);
   }
 
-  /* Coming */
-  .coming-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 20px;
-    margin-top: 36px;
-  }
-
-  .coming-card {
-    border: 1px dashed var(--border);
-    border-radius: 12px;
-    padding: 28px 24px;
-  }
-
-  .coming-card h3 {
-    font-size: 17px;
-    font-weight: 600;
-    margin-bottom: 10px;
-  }
-
-  .coming-card p {
-    font-size: 14.5px;
-    color: var(--text-muted);
-  }
-
   /* Footer */
   footer {
     border-top: 1px solid var(--border);
@@ -755,7 +794,21 @@ const coming = [
 
   @media (max-width: 640px) {
     .hero {
-      padding: 80px 0 64px;
+      padding: 112px 0 64px;
+    }
+
+    .corner-offer {
+      top: 26px;
+      right: -78px;
+      padding: 7px 0 6px;
+    }
+
+    .corner-offer strong {
+      font-size: 14px;
+    }
+
+    .corner-offer small {
+      font-size: 10px;
     }
 
     /* Keep the logo readable: fewer, tighter links in the header. */
@@ -775,10 +828,6 @@ const coming = [
     header nav {
       gap: 14px;
       font-size: 14px;
-    }
-
-    .nav-roomy {
-      display: none;
     }
 
     .install-box {
@@ -850,6 +899,13 @@ const coming = [
 
     .price-cut .price-none {
       font-size: 12.5px;
+    }
+  }
+
+  /* The footer has the GitHub link too. */
+  @media (max-width: 350px) {
+    .nav-github {
+      display: none;
     }
   }
 </style>

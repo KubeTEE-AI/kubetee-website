@@ -2,6 +2,24 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.17 (2026-12-28)
+
+The verifier of the confidential computing check is pinned to a newer commit. It has its own Cargo.lock, checks AMD's list of withdrawn certificates (the check fails when AMD cannot be reached) and compares the start-up file in the evidence with the signed report.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
+## 2.2.16 (2026-12-28)
+
+Corrections: model ids given with --model, or with /model in Claude Code, are not checked, so use only -tee ids there; OpenCode 2 is not supported yet; Claude Code installs on Node.js 18 or newer; Codex 0.180.0 prints three more warnings; error 429 on a paused model means wait and try once more.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.15 (2026-12-19)
 
 The skill is now licensed under the PolyForm Shield License 1.0.0 and ends with its Required Notice. No step changed; the coding CLI launchers are written again only to carry the new version.

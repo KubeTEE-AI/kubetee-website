@@ -1,0 +1,35 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+
+const toc = { request: 'Send a question', answer: 'Read the answer' };
+---
+
+<DocsLayout slug="responses" toc={toc}>
+  <p slot="intro">
+    The newer OpenAI format. Use it when your program or agent already speaks it. For a new program,
+    <a href="/docs/chat">Chat completions</a> works with more libraries.
+  </p>
+  <ApiFacts slug="responses">
+    <dt>Models</dt>
+    <dd>Every <a href="/docs/models#models">chat model</a>, or <code>kubetee/auto-tee</code> to have one chosen for you.</dd>
+    <dt>Charge</dt>
+    <dd>Per token, input and output, at the <a href="/docs/models#models">price of the model that answers</a>.</dd>
+  </ApiFacts>
+
+  <H id="request" toc={toc} />
+  <CodeBlock id="responses-curl" />
+  <CodeBlock id="responses-python" />
+
+  <H id="answer" toc={toc} />
+  <CodeBlock id="responses-answer" />
+  <p>
+    <code>output</code> is a list. The part with the type <code>message</code> is the answer, and <code>reasoning</code> is the thinking
+    before it. In Python, <code>output_text</code> gives you the answer alone.
+  </p>
+  <p>
+    Give <code>max_output_tokens</code> at least 1,000. The thinking counts too, and with a small number the answer can be empty.
+  </p>
+</DocsLayout>

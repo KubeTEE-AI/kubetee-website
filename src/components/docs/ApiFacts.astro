@@ -1,0 +1,34 @@
+---
+// The facts at the top of an API page: its routes and required fields from the
+// schema, and what the page adds in the slot as <dt> and <dd>.
+import { apiRoutes, docsPages } from '../../data/docs';
+
+interface Props {
+  slug: string;
+}
+
+const { slug } = Astro.props;
+const names = docsPages.find((p) => p.slug === slug)!.routes;
+const routes = apiRoutes.filter((r) => names.includes(`${r.method} ${r.path}`));
+---
+
+<dl class="facts">
+  <dt>{routes.length > 1 ? 'Addresses' : 'Address'}</dt>
+  <dd>
+    <ul>
+      {
+        routes.map((r) => (
+          <li>
+            <code>{r.method} {r.path}</code>
+            {r.required.length > 0 && (
+              <span class="needs">
+                needs {r.required.map((f, i) => (<>{i > 0 && ', '}<code>{f}</code></>))}
+              </span>
+            )}
+          </li>
+        ))
+      }
+    </ul>
+  </dd>
+  <slot />
+</dl>

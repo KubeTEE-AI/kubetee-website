@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Codex
 
-Part of the KubeTEE onboarding skill, version 2.2.15 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.17 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -56,7 +56,7 @@ mkdir -p "$CONF" && chmod 700 "$CONF"
 python3 - "$CONF/codex.key" > "$CONF/codex-mcp-headers.new" <<'EOF'
 import shlex, sys
 print("#!/bin/sh")
-print("# kubetee-helper 2.2.15 codex: prints the KubeTEE MCP Authorization header.")
+print("# kubetee-helper 2.2.17 codex: prints the KubeTEE MCP Authorization header.")
 print("# Codex runs it when it connects; never run it by hand.")
 print("k=\"$(cat %s)\" && printf '{\"Authorization\":\"Bearer %%s\"}\\n' \"$k\"" % shlex.quote(sys.argv[1]))
 EOF
@@ -78,7 +78,7 @@ CH="${CODEX_HOME:-$HOME/.codex}"
 mkdir -p "$CH"
 python3 - "$CH" <<'EOF'
 import json, os, re, sys, time
-VERSION = "2.2.15"
+VERSION = "2.2.17"
 ch = sys.argv[1]
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 cfg = os.path.join(ch, "config.toml")
@@ -190,7 +190,9 @@ for every run with command-line settings, which take priority over
 - only the `kubetee` provider (`forced_login_method = "api"`); `cloud`, `app`,
   `login`, `update`, `remote-control`, `--search`, `--cloud`, `--remote`,
   `-c`, `--config`, `--enable`, `--profile` and `--oss` are refused (use plain
-  `codex`);
+  `codex`). `KUBETEE_MODEL` and the stored model must end in `-tee`; `-m` and
+  `--model` are not checked, so give them only an id that ends in `-tee`:
+  KubeTEE makes no TEE claim for any other id;
 - only the `kubetee` MCP server, and Codex asks before each of its tool calls
   (`codex exec` refuses them);
 - skills only from `~/.codex-kubetee/skills`; bundled, `/etc/codex/skills`
@@ -217,7 +219,7 @@ python3 - > "$HOME/.codex-kubetee/config.toml.new" <<'EOF'
 import json, os
 conf = os.path.join(os.path.expanduser("~"), ".config", "kubetee")
 q = json.dumps  # a JSON string is a valid TOML basic string
-print("# kubetee-managed 2.2.15 codex strict: written by https://kubetee.ai/SKILL.md;")
+print("# kubetee-managed 2.2.17 codex strict: written by https://kubetee.ai/SKILL.md;")
 print("# re-running the skill replaces this file. codex-kubetee adds the confidential settings.")
 print("model_provider = \"kubetee\"")
 print("sandbox_mode = \"workspace-write\"")
@@ -240,7 +242,7 @@ mv "$HOME/.codex-kubetee/config.toml.new" "$HOME/.codex-kubetee/config.toml"
 keep "$HOME/.local/bin/codex-kubetee" launcher
 cat > "$HOME/.local/bin/codex-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.15 codex
+# kubetee-launcher 2.2.17 codex
 # Codex on KubeTEE, confidential, settings in ~/.codex-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -522,7 +524,9 @@ fi
 ```
 
 Expected: `Auth Unknown` in `codex mcp list` (the helper file gives the
-header) and approval `WARNING` lines. In `codex-kubetee`, a line `MCP server
+header), approval `WARNING` lines and, with Codex 0.180.0, three `is
+deprecated` warnings (`web_search`, `model_reasoning_effort`,
+`forced_login_method`): those settings still work. In `codex-kubetee`, a line `MCP server
 unavailable … startup still pending; omitted from this turn` means the config
 has no `required = true`: run the launcher part again. Plain `codex` (Default
 setup) has no `required` line, so that `codex` still starts when the gateway
