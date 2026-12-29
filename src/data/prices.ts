@@ -4,7 +4,7 @@
 // own public API price, read from the linked page on the `checked` date.
 // The saving is computed from the two figures shown, rounded down.
 
-export const checked = '27 December 2026';
+export const checked = '29 December 2026';
 export const ourSource = 'https://llm.kubetee.ai/gamma/pricing.json';
 
 /** A gateway name ends in -tee when every backend behind it runs in a TEE. */
@@ -47,8 +47,8 @@ export const prices: PriceRow[] = [
     oursText: 'Price of the model that answers',
     note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
   },
-  { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [1.24, 6.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
-  { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.225, 3.85], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
+  { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [2.0, 10.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
+  { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.4, 4.4], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
   { id: 'z-ai/glm-5.3-flash-tee', name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
   {
     id: 'deepseek/deepseek-v4.1-flash-1214-tee',
@@ -74,7 +74,7 @@ export const prices: PriceRow[] = [
     src: 'https://openrouter.ai/tencent/hy4.1-flash',
     note: "Tencent's price on OpenRouter, read on 26 December 2026 and marked there as a 50% discount. It is lower than ours.",
   },
-  { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.036, 0.22], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing' },
+  { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.06, 0.36], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing', note: "Alibaba's price in its international region." },
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
   { id: 'qwen/qwen-image-tee', name: 'Qwen Image', maker: 'Alibaba', use: 'Makes an image from a description', unit: 'per image', ours: [0.0119375], note: 'We read no maker price for this exact model.' },
@@ -129,13 +129,13 @@ export const saving = (ours: number, theirs: number) =>
  * the public price list). A model without a figure here has no such price.
  */
 export const cachedInput: Record<string, number> = {
-  'moonshotai/kimi-k3.1-pro-tee': 0.12,
-  'z-ai/glm-5.3-tee': 0.245,
+  'moonshotai/kimi-k3.1-pro-tee': 0.2,
+  'z-ai/glm-5.3-tee': 0.26,
   'z-ai/glm-5.3-flash-tee': 0.03,
   'deepseek/deepseek-v4.1-flash-1214-tee': 0.006,
   'amazon/ergo-1.0-tee': 0.032725,
   'tencent/hy4.1-flash-tee': 0.015,
-  'qwen/qwen4-35b-a3b-tee': 0.0018,
+  'qwen/qwen4-35b-a3b-tee': 0.003,
   'thinkingmachines/inkling-2-mini-tee': 0.02838,
   'google/gemma-4-31b-turbo-tee': 0.0708,
 };
