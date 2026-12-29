@@ -372,6 +372,14 @@ def test_workflow_is_a_human_dispatch_that_signs_once_and_reads_back():
     assert "--main-tuple" in yaml.safe_dump(deployed)
     for name in ("staging_image_ref", "staging_host_data", "read_at"):
         assert deployed["outputs"][name], name
+    # The reviewer sees what the approval is for before giving it.
+    request, *_, shown = deployed["steps"]
+    for name in ("WITHDRAW_HOST_DATA", "WITHDRAW_IMAGE_REF", "REQUEST_ID"):
+        assert f'[[ "${name}" =~ ^' in request["run"], name
+    assert shown["name"] == "What the reviewer is asked to approve"
+    assert "$GITHUB_STEP_SUMMARY" in shown["run"]
+    for name in ("$WITHDRAW_IMAGE_REF", "$WITHDRAW_HOST_DATA"):
+        assert name in shown["run"], name
     approve = document["jobs"]["approve"]
     assert approve["needs"] == "deployed" and "if" not in approve
     assert approve["environment"] == "measurements-signing"

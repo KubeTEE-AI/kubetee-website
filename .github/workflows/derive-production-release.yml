@@ -29,7 +29,9 @@
 # token cannot get a branch signed alone. The approval is a job of its own
 # because it may take long: a job that waits must not hold the signers' shared
 # concurrency group. The release chain's own requests (main, never withdrawn)
-# need no approval. Signing refuses a recomputation older than an hour.
+# need no approval. Signing refuses a recomputation older than an hour, or
+# than three hours for a request that needs no approval: it may wait behind
+# two staging measurements.
 name: derive-production-release
 run-name: derive-production-release ${{ inputs.request_id }}
 
@@ -219,12 +221,13 @@ jobs:
         # otherwise sign what Fleet said hours or days ago.
         env:
           READ_AT: ${{ needs.recompute.outputs.read_at }}
+          MAX_AGE: ${{ needs.approve.result == 'success' && '3600' || '10800' }}
         run: |
           set -euo pipefail
-          [[ "$READ_AT" =~ ^[0-9]{10}$ ]]
+          [[ "$READ_AT" =~ ^[0-9]{10}$ && "$MAX_AGE" =~ ^[0-9]+$ ]]
           AGE=$(( $(date +%s) - READ_AT ))
-          if [ "$AGE" -lt 0 ] || [ "$AGE" -gt 3600 ]; then
-            echo "Fleet was read $AGE seconds ago, the limit is 3600: re-run all jobs" >&2
+          if [ "$AGE" -lt 0 ] || [ "$AGE" -gt "$MAX_AGE" ]; then
+            echo "Fleet was read $AGE seconds ago, the limit is $MAX_AGE: re-run all jobs" >&2
             exit 1
           fi
 
@@ -280,6 +283,8 @@ jobs:
             sign|deploy|already-admitted) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
             *) echo "unexpected derivation action $ACTION" >&2; exit 1 ;;
           esac
+          MEASUREMENT=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["entry"]["measurement"])' "$RUNNER_TEMP/derive-result.json")
+          echo "measurement=$MEASUREMENT" >> "$GITHUB_OUTPUT"
 
       - name: Validate the complete signed document
         if: steps.derive.outputs.action == 'sign'
@@ -296,9 +301,12 @@ jobs:
 
       - name: Independently admit the exact candidate from the signed file
         if: steps.derive.outputs.action == 'sign'
+        env:
+          SIGNED_MEASUREMENT: ${{ steps.derive.outputs.measurement }}
         run: |
           python3 scripts/check-release-publication.py \
             --document public/.well-known/tee-measurements.json \
+            --measurement "$SIGNED_MEASUREMENT" \
             --image-ref "$CANDIDATE_IMAGE_REF" \
             --host-data "$RECOMPUTED_HOST_DATA"
 
@@ -328,10 +336,13 @@ jobs:
           gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
 
       - name: Read back public publication before declaring success
+        env:
+          SIGNED_MEASUREMENT: ${{ steps.derive.outputs.measurement }}
         run: |
           set -euo pipefail
           for attempt in $(seq 1 36); do
             if python3 scripts/check-release-publication.py \
+              --measurement "$SIGNED_MEASUREMENT" \
               --image-ref "$CANDIDATE_IMAGE_REF" \
               --host-data "$RECOMPUTED_HOST_DATA"; then
               exit 0

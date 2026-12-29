@@ -208,7 +208,7 @@ def main() -> int:
                 json.loads(args.withdrawals.read_text()), host_data=args.host_data):
             raise ValueError(
                 "this host_data was withdrawn before; remove its rows from "
-                "measurements-withdrawals.json in a reviewed pull request to measure them again"
+                "measurements-withdrawals.json on main to measure it again"
             )
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:

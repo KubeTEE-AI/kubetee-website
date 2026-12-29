@@ -179,14 +179,35 @@ def test_signing_refuses_a_stale_recomputation_first():
     assert first["env"]["READ_AT"] == "${{ needs.recompute.outputs.read_at }}"
 
 
-@pytest.mark.parametrize("path, job, output", [(DERIVE, "sign", "recompute"), (WITHDRAW, "withdraw", "deployed")])
-@pytest.mark.parametrize("age, fresh", [(0, True), (3500, True), (3700, False), (-60, False), (None, False)])
-def test_the_freshness_step_fails_closed(path, job, output, age, fresh):
+def test_only_a_request_that_was_approved_has_the_one_hour_limit():
+    # A request for main waits in the signers' queue behind measurements that
+    # may take most of an hour each; an approval must not outlive an hour.
+    first = load(DERIVE)["jobs"]["sign"]["steps"][0]
+    assert first["env"]["MAX_AGE"] == "${{ needs.approve.result == 'success' && '3600' || '10800' }}"
+
+
+def test_the_derivation_reads_back_the_measurement_it_signed():
+    # The same release may have an older entry with another measurement.
+    steps = {step["name"]: step for step in load(DERIVE)["jobs"]["sign"]["steps"]}
+    assert "measurement=" in steps["Derive and sign the production entry"]["run"]
+    for name in ("Independently admit the exact candidate from the signed file",
+                 "Read back public publication before declaring success"):
+        assert steps[name]["env"] == {"SIGNED_MEASUREMENT": "${{ steps.derive.outputs.measurement }}"}, name
+        assert '--measurement "$SIGNED_MEASUREMENT"' in steps[name]["run"], name
+
+
+@pytest.mark.parametrize("path, job, output, limit", [
+    (DERIVE, "sign", "recompute", 3600), (DERIVE, "sign", "recompute", 10800), (WITHDRAW, "withdraw", "deployed", 3600),
+])
+@pytest.mark.parametrize("age, fresh", [(0, True), (-100, True), (100, False), ("future", False), (None, False)])
+def test_the_freshness_step_fails_closed(path, job, output, limit, age, fresh):
+    # A number is the distance from the limit, except 0: read just now.
+    age = {None: None, "future": -60, 0: 0}[age] if age in (None, "future", 0) else limit + age
     step = next(step for step in load(path)["jobs"][job]["steps"] if "READ_AT" in step.get("env", {}))
     assert step["env"]["READ_AT"] == f"${{{{ needs.{output}.outputs.read_at }}}}"
     read_at = "" if age is None else str(int(time.time()) - age)
     result = subprocess.run(["bash", "-e", "-c", step["run"]], capture_output=True, text=True,
-                            env={"PATH": os.environ["PATH"], "READ_AT": read_at})
+                            env={"PATH": os.environ["PATH"], "READ_AT": read_at, "MAX_AGE": str(limit)})
     assert (result.returncode == 0) is fresh, result.stderr
 
 

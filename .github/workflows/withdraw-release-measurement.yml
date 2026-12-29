@@ -52,12 +52,19 @@ jobs:
       staging_host_data: ${{ steps.main.outputs.staging_host_data }}
       fleet_commit: ${{ steps.main.outputs.fleet_commit }}
       read_at: ${{ steps.request.outputs.read_at }}
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+      REQUEST_ID: ${{ inputs.request_id }}
     steps:
-      - name: Refuse any ref but main
+      - name: Refuse any ref but main and malformed inputs before anyone is asked
         id: request
         run: |
           set -euo pipefail
           test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$WITHDRAW_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WITHDRAW_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
           echo "read_at=$(date +%s)" >> "$GITHUB_OUTPUT"
 
       - name: Check out the recomputation code
@@ -107,6 +114,19 @@ jobs:
             --main-ref refs/remotes/origin/main \
             --main-tuple \
             --github-output "$GITHUB_OUTPUT"
+
+      - name: What the reviewer is asked to approve
+        env:
+          DEPLOYED: ${{ steps.main.outputs.image_ref }} ${{ steps.main.outputs.host_data }}
+          STAGING: ${{ steps.main.outputs.staging_image_ref }} ${{ steps.main.outputs.staging_host_data }}
+        run: |
+          {
+            echo "Withdraw from the signed list: \`$WITHDRAW_IMAGE_REF\` host_data \`$WITHDRAW_HOST_DATA\`"
+            echo
+            echo "Production deploys: \`$DEPLOYED\`"
+            echo
+            echo "Staging deploys: \`$STAGING\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
 
   approve:
     # Its required reviewer approves every withdrawal.
