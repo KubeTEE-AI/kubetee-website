@@ -198,10 +198,19 @@ def main() -> int:
     parser.add_argument("--gap-seconds", type=float, default=10.0)
     parser.add_argument("--document", type=Path, default=Path(__file__).resolve().parent.parent / "public/.well-known/tee-measurements.json")
     parser.add_argument("--signing-key-file", type=Path)
+    parser.add_argument("--withdrawals", type=Path, default=Path(__file__).resolve().parent.parent / "measurements-withdrawals.json",
+                        help="record of withdrawn entries; a withdrawn release is not measured again")
     args = parser.parse_args()
     try:
         if not 1 <= args.deadline_seconds <= 3 * 3600:
             raise ValueError("deadline_seconds must be between 1 and 10800")
+        if release_measurements.is_withdrawn(
+                json.loads(args.withdrawals.read_text()),
+                image_ref=args.image_ref, host_data=args.host_data):
+            raise ValueError(
+                "this image_ref and host_data were withdrawn before; remove the rows from "
+                "measurements-withdrawals.json in a reviewed pull request to measure them again"
+            )
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:
             key_pem = args.signing_key_file.read_bytes()
