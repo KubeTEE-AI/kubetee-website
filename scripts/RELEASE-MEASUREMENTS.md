@@ -142,13 +142,25 @@ branch, so whoever holds the Fleet dispatch token cannot get a branch signed
 alone. Requests for `main` (the release chain) need no approval. The approval
 is a job of its own, without a concurrency group, so a request that waits for
 it does not hold up the other signers. Signing refuses a recomputation older
-than an hour: re-run all jobs then.
+than an hour, or than three hours for a request that needs no approval, which
+may wait behind two staging measurements: re-run all jobs then.
+
+`measure-release.yml` measures only the staging gateway, with three pods,
+whatever its caller asks. It does not check that `image_ref` names the image
+the measured InitData pins: the signed launch measurement and `host_data` come
+from the reports, the `image_ref` beside them from the caller.
 
 A platform upgrade gives the same release a new launch measurement. Fleet reads
 the one staging measured last (`scripts/newest-staging-measurement.py`) and
 passes it as `measurement` to the publication check and to the derivation: an
 entry signed before the upgrade is not taken for the guest that starts after
-it. Staging has to be measured again after an upgrade for this to work.
+it. Staging has to be measured again after an upgrade for this to work, and
+nothing does that by itself: Fleet's staging step finds the release signed
+already. A new image is measured like any release. To go on with an image that
+was measured before the upgrade, restart all three staging replicas and then
+dispatch `measure-release.yml` by hand for the staging tuple. The script fails
+while the newest measurement has fewer than three pods, as after measuring
+while the replicas still ran on both platforms.
 
 A request that finds its entry signed in the repository but not yet public (an
 earlier run stopped between the push and the deployment) signs nothing and
@@ -180,7 +192,8 @@ has, bumps the version and re-signs with the same key and signer
   signing job refuses a reading older than an hour. Do not approve a
   withdrawal while a release is rolling out.
 - The `approve` job runs in `measurements-signing`: its required reviewer
-  approves every withdrawal.
+  approves every withdrawal. The summary of the `deployed` job names the
+  release to withdraw and the two tuples Fleet `main` deploys.
 - It refuses an unknown name, an entry that is not in the public document, the
   current or previous production release, the two tuples Fleet `main` deploys,
   the staging entry a remaining production entry was derived from (withdraw
@@ -194,7 +207,7 @@ has, bumps the version and re-signs with the same key and signer
   withdrawn tuple again unless dispatched with `allow_withdrawn: true`, which
   also needs the reviewer. `measure-release.py` refuses it before it collects
   any evidence and has no such input: to measure a withdrawn release again,
-  remove its rows from the record in a reviewed pull request.
+  remove its rows from the record on `main`.
 - The configuration published for the release (`tee-gateway-configs/`) and its row
   in the index stay: they say what the release was, not that it is admitted.
 - Every derivation prints a workflow warning for each derived entry that is
@@ -457,11 +470,14 @@ differ.
 
 Entries are ordered newest first. Retention keeps the latest five plus any
 older entries matching the root current or previous production identity, plus
-the two most recently derived production entries (by `derivation.derived_at`).
+every production entry derived after the current one (by
+`derivation.derived_at`), and at least the two most recent of them.
 Every kept derived entry also keeps the staging entry it was derived from: a
 later change that keeps the image derives from that same measurement.
-The root current record is not updated by the derivation lane, so without these
-two rules a live production entry could age out behind newer staging entries. For
+The root current record changes only at the promotion, after the roll, and a
+promotion can be refused. Until it succeeds, production may run any entry
+derived after the current one, so none of them ages out; the next promotion or
+a withdrawal releases them. For
 v11 `previous`, which lacks a measurement, protection conservatively matches its
 full `image_ref` and `host_data`; this is retention only, never admission.
 
