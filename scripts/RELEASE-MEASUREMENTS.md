@@ -138,10 +138,15 @@ release the document's top-level current record and moves the old one to
    the build run, source commit and base image from the verified statement
    (`attested-provenance.py`); a second `cosign verify` binds the image
    signature to that source commit.
-3. `guest` (no environment, no secret) runs only when the dispatch passes
+3. `guest` (no environment, no secret) recomputes a launch measurement the
+   document does not describe yet. Without `kernel_cmdline` it looks for the
+   candidate's signed entries that carry the measurement of another pinned
+   Kata release and recomputes each of those from its pin ("Another Kata
+   version" below); for an ordinary release there is none, and it downloads
+   nothing. When the dispatch passes
    `kernel_cmdline`, the exact QEMU `-append` the production guests boot
-   with. `recompute-snp-launch.py` downloads the Kata release the document
-   names (`snp.guest.kata_version`, tarball SHA-256 pinned in the script),
+   with, `recompute-snp-launch.py` downloads the Kata release the document
+   names (`snp.guest.kata_version`, tarball SHA-256 pinned per version),
    requires the SNP firmware and guest kernel to have the SHA-256 values in
    `snp.guest`, installs the `sev-snp-measure` artifact whose SHA-256 is
    `snp.launch_measurement.tool_artifact_sha256` (with `--no-deps`: its SNP
@@ -167,8 +172,9 @@ release the document's top-level current record and moves the old one to
    `snp.guest.kernel_cmdline`, the command line itself. A recomputation for
    an unchanged measurement is accepted only when it restates the command
    line the document already commits to; the promotion then publishes it.
-   Any other change of launch inputs (Kata version, firmware, vCPUs) is still
-   refused and needs a reviewed edit of `snp.guest`. It updates `provenance`,
+   The one other change of launch inputs it accepts is another pinned Kata
+   version, described below; anything else is refused and needs a reviewed
+   edit of `snp.guest`. It updates `provenance`,
    `snp.host_data`, `snp.images`, `snp.guest.agent_policy_ref`,
    `attestation.machine_identity` and `observed_pod_identities`, sets
    `not_before` to the earliest verification, bumps the version and re-signs.
@@ -180,6 +186,52 @@ to `snp.guest.kernel_cmdline_sha256`, commits, dispatches `deploy.yml` and
 reads the public document back with `check-release-publication.py
 --require-current` (exit 3 means the tuple is allowlisted but another release
 is current).
+
+### Another Kata version
+
+The launch measurement covers the firmware, the guest kernel, the kernel
+command line, the vCPU count and the CPU model, so a guest that starts on
+another Kata version has another measurement. `scripts/kata_releases.py` pins
+each version as a whole: the commit of the release tag, the SHA-256 of the
+official archive, the firmware and kernel hashes, the vCPUs, the CPU model,
+the command line and the measurement they give. `recompute-kata-releases.yml`
+recomputes every pinned measurement from its archive on each pull request
+that changes the pins or the script.
+
+A release on another version goes through the same steps. Staging is measured
+from its live reports, and the production entry is derived from that
+measurement. If the same image was measured on two versions, the derivation
+needs `measurement` to name one. The promotion then describes the new guest
+only when all of this holds:
+
+- every production replica reports one launch measurement, and it is the one
+  pinned for that version;
+- the `guest` job recomputed that measurement in the same run;
+- the firmware, kernel, vCPUs, CPU model and command line of the recomputation
+  are the pinned ones, and the tool is the one the document names;
+- the exact tuple is already an entry of the signed document.
+
+It rewrites `kata_version`, `kata_commit`, `firmware_sha256`,
+`kernel_sha256`, `effective_vcpus`, `cpu_family`, `composition_ref` and the
+command line in `snp.guest`, and `snp.launch_measurement.sha384`, all from the
+pin. An unknown version, a mix of old and new values, replicas on both
+versions, or a version that the live reports do not show is refused. Going
+back to an earlier pinned version is the same promotion, so keep that
+version's pin.
+
+During the rollout, replicas of both versions answer. Each report matches its
+own entry: the new one is published before the rollout starts, and the
+current one stays until the promotion and is protected as `previous` after
+it. `snp` describes the old guest until the promotion.
+
+To add a version, add its record to `scripts/kata_releases.py`, its version
+to the matrix of `recompute-kata-releases.yml` and its CPU model to
+`tee-measurements.schema.json`. Recompute one by hand with:
+
+```bash
+python3 scripts/recompute-snp-launch.py --document public/.well-known/tee-measurements.json \
+  --kata-version 4.5.0 --work-dir /tmp/snp-launch
+```
 
 ### The kernel command line
 
@@ -238,10 +290,10 @@ What each download is checked against:
 |---|---|
 | Firmware and kernel, taken from the Kata release tarball | `snp.guest.firmware_sha256` and `snp.guest.kernel_sha256` in the signed document |
 | `sev-snp-measure` source archive, from PyPI | `snp.launch_measurement.tool_artifact_sha256` in the signed document |
-| Kata release tarball, from GitHub | the SHA-256 pinned in the script (`KATA_RELEASES`), per Kata version |
+| Kata release tarball, from GitHub | the SHA-256 pinned per Kata version in `scripts/kata_releases.py` |
 
 The document names the Kata version, not the tarball, so the tarball's hash
-and the names of the two files inside it are the script's own pin. The result
+and the names of the two files inside it are this repository's own pin. The result
 does not rest on that pin: the firmware and the kernel that are measured must
 have the hashes the document names, whatever tarball they came from.
 
@@ -274,10 +326,12 @@ KATA="$(jq -r .snp.guest.kata_version "$D")"
 jq -r .snp.guest.kernel_cmdline_sha256 "$D"
 
 # Firmware and kernel from the Kata release; their SHA-256 are in snp.guest.
+# The kernel's file name belongs to the release: scripts/kata_releases.py.
+KERNEL=vmlinuz-6.18.62-211   # 4.5.0: vmlinuz-6.18.62-216
 curl -fLO "https://github.com/kata-containers/kata-containers/releases/download/${KATA}/kata-static-${KATA}-amd64.tar.zst"
 zstd -dc "kata-static-${KATA}-amd64.tar.zst" | tar -xf - \
-  ./opt/kata/share/ovmf/AMDSEV.fd ./opt/kata/share/kata-containers/vmlinuz-6.18.62-211
-sha256sum opt/kata/share/ovmf/AMDSEV.fd opt/kata/share/kata-containers/vmlinuz-6.18.62-211
+  ./opt/kata/share/ovmf/AMDSEV.fd "./opt/kata/share/kata-containers/${KERNEL}"
+sha256sum opt/kata/share/ovmf/AMDSEV.fd "opt/kata/share/kata-containers/${KERNEL}"
 jq -r '.snp.guest.firmware_sha256, .snp.guest.kernel_sha256' "$D"
 
 # The tool the document names: its source archive from PyPI, checked against
@@ -293,15 +347,13 @@ PYTHONPATH="$PWD/tool" python3 -m sevsnpmeasure.cli --mode snp \
   --vcpus "$(jq -r .snp.guest.effective_vcpus "$D")" \
   --vcpu-type "$(jq -r .snp.guest.cpu_family "$D")" \
   --ovmf opt/kata/share/ovmf/AMDSEV.fd \
-  --kernel opt/kata/share/kata-containers/vmlinuz-6.18.62-211 \
+  --kernel "opt/kata/share/kata-containers/${KERNEL}" \
   --append "$(jq -r .snp.guest.kernel_cmdline "$D")" \
   --output-format hex
 jq -r .snp.launch_measurement.sha384 "$D"
 ```
 
-The last two lines are equal. The kernel file name belongs to the Kata
-release; `recompute-snp-launch.py` pins it, with the tarball's SHA-256, per
-Kata version (`KATA_RELEASES`). By hand, the firmware, the kernel and the
+The last two lines are equal. By hand, the firmware, the kernel and the
 tool archive are each compared with a hash in the document; the tarball is
 not, and does not need to be.
 
