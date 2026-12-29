@@ -136,10 +136,17 @@ unless:
 - the commit already pins the requested image (nothing is substituted), with
   the deployed checks (`cc_init_data` decompresses to the InitData).
 
-The signing job of a pull request head runs in `measurements-signing`, not
-`staging-release-signing`: its required reviewer approves every signature of
-a branch, so whoever holds the Fleet dispatch token cannot get a branch signed
-alone. Requests for `main` (the release chain) keep `staging-release-signing`.
+A pull request head is signed only after the `approve` job, which runs in
+`measurements-signing`: its required reviewer approves every signature of a
+branch, so whoever holds the Fleet dispatch token cannot get a branch signed
+alone. Requests for `main` (the release chain) need no approval. The approval
+is a job of its own, without a concurrency group, so a request that waits for
+it does not hold up the other signers. Signing refuses a recomputation older
+than an hour: re-run all jobs then.
+
+A request that finds its entry signed in the repository but not yet public (an
+earlier run stopped between the push and the deployment) signs nothing and
+only deploys and reads back.
 
 It reports `on_main=false` and the number; `production_derivation.plan`
 accepts `on_main=false` only together with that same pull request number.
@@ -153,27 +160,37 @@ that is never merged can be withdrawn (below).
 
 ## Withdrawal of a dropped entry
 
-`withdraw-release-measurement.yml` (workflow_dispatch only) removes one entry
-named by its full `image_ref` and `host_data`, bumps the version and re-signs
-with the same key and signer (`scripts/withdraw-release-measurement.py`,
+`withdraw-release-measurement.yml` (workflow_dispatch only) removes one release
+named by its full `image_ref` and `host_data`, with every launch measurement it
+has, bumps the version and re-signs with the same key and signer
+(`scripts/withdraw-release-measurement.py`,
 `release_measurements.withdraw_release_measurement`).
 
 - The `deployed` job (environment `fleet-kubetee-read`, read-only deploy key,
-  no signing key) recomputes the production tuple Fleet `main` deploys now
-  (`recompute-production-host-data.py --main-tuple`). The document's
-  current/previous fields change only at promotion, after the roll, so this is
-  what protects a tuple production runs or is rolling onto.
-- The signing job runs in `measurements-signing`: its required reviewer
+  no signing key) recomputes the production and staging tuples Fleet `main`
+  deploys now (`recompute-production-host-data.py --main-tuple`). The
+  document's current/previous fields change only at promotion, after the roll,
+  so this is what protects a tuple production runs or is rolling onto. The
+  signing job refuses a reading older than an hour. Do not approve a
+  withdrawal while a release is rolling out.
+- The `approve` job runs in `measurements-signing`: its required reviewer
   approves every withdrawal.
-- It refuses an unknown or ambiguous name, an entry that is not in the public
-  document, the current or previous production release, the tuple Fleet `main`
-  deploys, the newest staging measurement, and a withdrawal that would empty
-  the list, all before the key is read. It then requires the signed file and
-  the public document to stop admitting the tuple.
+- It refuses an unknown name, an entry that is not in the public document, the
+  current or previous production release, the two tuples Fleet `main` deploys,
+  the staging entry a remaining production entry was derived from (withdraw
+  that production entry first), and a withdrawal that would empty the list,
+  all before the key is read. It then requires the signed file and the public
+  document to stop admitting the tuple.
+- A run that stopped after its push and before the deployment is resumed by
+  the same request: it signs nothing, deploys and reads back.
 - Each withdrawal is appended to `measurements-withdrawals.json` (repository
   root, not published). `derive-production-release.py` refuses to sign a
   withdrawn tuple again unless dispatched with `allow_withdrawn: true`, which
-  also moves the signing job to `measurements-signing`.
+  also needs the reviewer. `measure-release.py` refuses it before it collects
+  any evidence and has no such input: to measure a withdrawn release again,
+  remove its rows from the record in a reviewed pull request.
+- The configuration published for the release (`tee-gateway-configs/`) and its row
+  in the index stay: they say what the release was, not that it is admitted.
 - Every derivation prints a workflow warning for each derived entry that is
   neither current nor previous production nor the requested tuple: an early
   entry orphaned by a staging re-roll, or by a new head of the same change.

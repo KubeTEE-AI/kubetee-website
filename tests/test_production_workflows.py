@@ -1,14 +1,19 @@
 """Workflow contracts for production derivation and verify-only checks."""
 from __future__ import annotations
 
+import os
 from pathlib import Path
 import re
+import subprocess
+import time
 
+import pytest
 import yaml
 
 WORKFLOWS = Path(__file__).resolve().parent.parent / ".github/workflows"
 DERIVE = WORKFLOWS / "derive-production-release.yml"
 VERIFY = WORKFLOWS / "verify-release.yml"
+WITHDRAW = WORKFLOWS / "withdraw-release-measurement.yml"
 
 
 def load(path):
@@ -53,11 +58,8 @@ def test_fleet_code_runs_without_the_signing_key_and_signing_needs_recomputation
     assert recompute["environment"] == "fleet-kubetee-read"
     assert recompute["permissions"] == {"contents": "read"}
     assert "TEE_MEASUREMENTS_SIGNING_KEY" not in yaml.safe_dump(recompute)
-    assert sign["needs"] == "recompute"
-    assert sign["environment"] == (
-        "${{ (inputs.fleet_pull_request != '' || inputs.allow_withdrawn == 'true') "
-        "&& 'measurements-signing' || 'staging-release-signing' }}"
-    )
+    assert sign["needs"] == ["recompute", "approve"]
+    assert sign["environment"] == "staging-release-signing"
     keyed = [step["name"] for step in sign["steps"]
              if "TEE_MEASUREMENTS_SIGNING_KEY" in yaml.safe_dump(step)]
     assert keyed == ["Derive and sign the production entry"]
@@ -149,3 +151,61 @@ def test_a_pull_request_head_is_checked_out_read_only_only_when_named_and_valida
     text = DERIVE.read_text()
     assert 'PR_ARGS=(--pull-request "$FLEET_PULL_REQUEST" --head-ref HEAD)' in text
     assert '--recomputed-pull-request "$RECOMPUTED_PULL_REQUEST"' in text
+
+
+def test_a_reviewer_approves_a_pull_request_head_or_a_withdrawn_entry_before_signing():
+    jobs = load(DERIVE)["jobs"]
+    approve = jobs["approve"]
+    assert approve["needs"] == "recompute"
+    assert approve["environment"] == "measurements-signing"
+    assert approve["if"] == "${{ inputs.fleet_pull_request != '' || inputs.allow_withdrawn == 'true' }}"
+    assert "secrets." not in yaml.safe_dump(approve)
+    # An approval may take days: it must not hold or cancel the other signers.
+    assert "concurrency" not in approve
+    # Signing without an approval is possible only for a request that needs none.
+    assert jobs["sign"]["if"] == (
+        "${{ !cancelled() && needs.recompute.result == 'success' && "
+        "(needs.approve.result == 'success' || (needs.approve.result == 'skipped' && "
+        "inputs.fleet_pull_request == '' && inputs.allow_withdrawn != 'true')) }}"
+    )
+
+
+def test_signing_refuses_a_stale_recomputation_first():
+    jobs = load(DERIVE)["jobs"]
+    assert jobs["recompute"]["outputs"]["read_at"] == "${{ steps.request.outputs.read_at }}"
+    assert jobs["recompute"]["steps"][0]["id"] == "request"
+    first = jobs["sign"]["steps"][0]
+    assert first["name"] == "Refuse a stale recomputation"
+    assert first["env"]["READ_AT"] == "${{ needs.recompute.outputs.read_at }}"
+
+
+@pytest.mark.parametrize("path, job, output", [(DERIVE, "sign", "recompute"), (WITHDRAW, "withdraw", "deployed")])
+@pytest.mark.parametrize("age, fresh", [(0, True), (3500, True), (3700, False), (-60, False), (None, False)])
+def test_the_freshness_step_fails_closed(path, job, output, age, fresh):
+    step = next(step for step in load(path)["jobs"][job]["steps"] if "READ_AT" in step.get("env", {}))
+    assert step["env"]["READ_AT"] == f"${{{{ needs.{output}.outputs.read_at }}}}"
+    read_at = "" if age is None else str(int(time.time()) - age)
+    result = subprocess.run(["bash", "-e", "-c", step["run"]], capture_output=True, text=True,
+                            env={"PATH": os.environ["PATH"], "READ_AT": read_at})
+    assert (result.returncode == 0) is fresh, result.stderr
+
+
+def test_a_signed_but_undeployed_entry_is_deployed_by_the_next_run():
+    steps = {step["name"]: step for step in load(DERIVE)["jobs"]["sign"]["steps"]}
+    assert steps["Deploy the signed record through GitHub Pages"]["if"] == (
+        "steps.derive.outputs.action != 'already-admitted'")
+    assert steps["Commit and publish only the signed record"]["if"] == "steps.derive.outputs.action == 'sign'"
+    assert "sign|deploy|already-admitted)" in steps["Derive and sign the production entry"]["run"]
+
+
+def test_no_signer_cancels_another_that_waits():
+    # GitHub keeps one waiting job in a group by default and cancels the rest.
+    users = [path.name for path in sorted(WORKFLOWS.glob("*.yml"))
+             if "group: measure-release-publication" in path.read_text()]
+    assert users == ["derive-production-release.yml", "measure-release.yml", "promote-production-release.yml",
+                     "publish-gateway-config.yml", "withdraw-release-measurement.yml"]
+    for name in users:
+        document = load(WORKFLOWS / name)
+        holders = [document, *document["jobs"].values()]
+        groups = [holder["concurrency"] for holder in holders if "concurrency" in holder]
+        assert {"group": "measure-release-publication", "cancel-in-progress": False, "queue": "max"} in groups, name

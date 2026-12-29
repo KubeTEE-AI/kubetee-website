@@ -36,6 +36,7 @@ permissions:
 concurrency:
   group: measure-release-publication
   cancel-in-progress: false
+  queue: max
 
 jobs:
   measure-sign-publish:

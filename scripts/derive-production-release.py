@@ -116,8 +116,14 @@ def main() -> int:
                   + json.dumps({"image_ref": orphan["image_ref"], "host_data": orphan["host_data"]},
                                sort_keys=True))
         if action == "already-admitted":
+            if production_derivation.existing_entry(
+                    public_document, image_ref=entry["image_ref"],
+                    measurement=entry["measurement"], host_data=entry["host_data"]) is None:
+                # An earlier run pushed the signed entry and stopped before the
+                # deployment: nothing to sign, but it is not published yet.
+                action = "deploy"
             args.result_file.write_text(json.dumps({"action": action, "entry": entry}) + "\n")
-            print("ALREADY ADMITTED: " + json.dumps(entry, sort_keys=True))
+            print(f"NOTHING TO SIGN ({action}): " + json.dumps(entry, sort_keys=True))
             return 0
         key_pem = os.environ.get("TEE_MEASUREMENTS_SIGNING_KEY", "").encode()
         if args.signing_key_file is not None:

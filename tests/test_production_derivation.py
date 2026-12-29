@@ -422,6 +422,21 @@ def test_cli_signs_a_new_revision_with_the_derived_entry(tmp_path):
     )
 
 
+def test_cli_asks_for_the_deploy_of_an_entry_that_was_signed_but_never_published(tmp_path):
+    # The first run pushed the signed revision and stopped before the deploy.
+    public = signed(document())
+    first = invoke(tmp_path, public, public)
+    assert first.returncode == 0, first.stderr
+    pushed = json.loads((tmp_path / "repository.json").read_text())
+    again = invoke(tmp_path, public, pushed)
+    assert again.returncode == 0, again.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "deploy"
+    assert json.loads((tmp_path / "repository.json").read_text()) == pushed
+    done = invoke(tmp_path, pushed, pushed)
+    assert done.returncode == 0, done.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "already-admitted"
+
+
 def test_cli_warns_about_an_orphaned_early_entry_of_the_same_image(tmp_path):
     orphan = production_derivation.production_entry(
         staging_entry(), host_data="9d" * 32, fleet_commit=FLEET_COMMIT,
