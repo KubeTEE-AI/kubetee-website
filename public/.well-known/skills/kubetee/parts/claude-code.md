@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.15 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.17 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -114,7 +114,7 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.15 claude-code
+# kubetee-launcher 2.2.17 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
 set -eu
 conf="$HOME/.config/kubetee"
@@ -246,8 +246,10 @@ through `headersHelper`, so no settings file holds the key and no program
 Claude Code starts gets it from the environment. Confidential mode is always
 on. The launcher:
 
-- sends every request to `https://llm.kubetee.ai` with only the KubeTEE key
-  and the `-tee` model ids this key may use, whatever a project sets;
+- sends every request to `https://llm.kubetee.ai` with only the KubeTEE key,
+  whatever a project sets. `KUBETEE_MODEL` and the stored models must end in
+  `-tee`; `--model` and `/model` are not checked, so choose only an id that
+  ends in `-tee` there: KubeTEE makes no TEE claim for any other id;
 - turns off telemetry (OpenTelemetry included), error reports and update
   checks;
 - loads only the user-scope settings of its own config directory
@@ -259,7 +261,8 @@ on. The launcher:
 - denies Claude Code's file tools `~/.config/kubetee` (an approved shell
   command can still read it);
 - lets `/model` list what the gateway offers to the key, so a model
-  published later shows up by itself. A few entries are not chat models
+  published later shows up by itself. The list can hold ids without
+  `-tee`: do not choose those here. A few entries are not chat models
   (video, embeddings, decisions) and fail if chosen. After a switch inside a
   session, Claude Code keeps the context size of the model it started with;
   to start on another model with its own size, run `KUBETEE_MODEL=<id>

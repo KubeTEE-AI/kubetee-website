@@ -1,0 +1,74 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import ApiFacts from '../../components/docs/ApiFacts.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+
+const toc = {
+  request: 'Send a question',
+  answer: 'Read the answer',
+  stream: 'Show the answer while it is written',
+  image: 'Ask about an image',
+  video: 'Ask about a video',
+  json: 'Get an answer as JSON',
+  tools: 'Let the model call your functions',
+};
+---
+
+<DocsLayout slug="chat" toc={toc}>
+  <p slot="intro">
+    Send messages, get an answer. This is the format most programs and libraries know, and every chat model accepts it.
+  </p>
+  <ApiFacts slug="chat">
+    <dt>Models</dt>
+    <dd>Every <a href="/docs/models#models">chat model</a>, or <code>kubetee/auto-tee</code> to have one chosen for you.</dd>
+    <dt>Charge</dt>
+    <dd>Per token, input and output, at the <a href="/docs/models#models">price of the model that answers</a>.</dd>
+  </ApiFacts>
+
+  <H id="request" toc={toc} />
+  <CodeBlock id="chat-curl" />
+  <CodeBlock id="chat-python" />
+
+  <H id="answer" toc={toc} />
+  <CodeBlock id="chat-answer" />
+  <p>
+    The text is in <code>choices[0].message.content</code>. Many models think before they answer. The thinking is in
+    <code>reasoning_content</code>, and you pay for it as output.
+  </p>
+  <p class="note">
+    Give <code>max_tokens</code> at least 1,000. With a small number the thinking can use it all: then <code>content</code> is
+    empty and <code>finish_reason</code> is <code>length</code>.
+  </p>
+
+  <H id="stream" toc={toc} />
+  <p>With <code>stream=True</code> the text arrives in small parts, so a person does not wait for the whole answer.</p>
+  <CodeBlock id="chat-stream" />
+
+  <H id="image" toc={toc} />
+  <p>
+    Send the image inside the message. <code>kubetee/auto-tee</code> accepts images. Some models read text only: see what each one
+    is good for on <a href="/models">Models</a>.
+  </p>
+  <CodeBlock id="chat-image" />
+
+  <H id="video" toc={toc} />
+  <p>
+    <code>qwen/qwen4-35b-a3b-tee</code> also reads video. Send a short clip inside the message, as <code>video_url</code>. To make a video,
+    see <a href="/docs/video">Video</a>.
+  </p>
+  <CodeBlock id="chat-video" />
+
+  <H id="json" toc={toc} />
+  <p>Describe the fields you want, and the answer has that shape. Your program can then read it directly.</p>
+  <CodeBlock id="chat-json" />
+  <p>The shape is right, but the content can still be wrong. Check values that matter.</p>
+
+  <H id="tools" toc={toc} />
+  <p>
+    Describe a function of your own program. The model does not run it: it answers with the name and the arguments. Your
+    program runs the function and sends the result back in a message with the role <code>tool</code>.
+  </p>
+  <CodeBlock id="chat-tools" />
+  <p>For tools that KubeTEE offers, such as web search, see <a href="/docs/tools">Tools for agents</a>.</p>
+</DocsLayout>

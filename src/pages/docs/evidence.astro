@@ -1,0 +1,107 @@
+---
+// The page for a customer: what a check proves, what it does not, how to run
+// it and how to read the result. What a client program needs is on
+// evidence-reference.astro. Say here only what is live in production.
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import CodeBlock from '../../components/docs/CodeBlock.astro';
+import H from '../../components/docs/Heading.astro';
+
+const toc = {
+  proves: 'What a check proves',
+  limits: 'What it does not prove',
+  run: 'Run the check',
+  result: 'Read the result',
+  program: 'Check in your own program',
+};
+
+// Lines of the verifier, in the order it prints them.
+const lines = [
+  ['amd-chain', 'A real AMD processor signed the evidence.'],
+  ['amd-revocation', 'AMD has not withdrawn the certificates that vouch for its processors.'],
+  ['request-binding', 'The signed evidence holds the random number and the key of the gateway.'],
+  ['deployment-config', 'The start-up file in the evidence is the one the processor signed for.'],
+  ['reference-signature', 'The list of releases we published carries our signature.'],
+  ['reference-measurement', 'What runs in the TEE is a release from that list. The line names it.'],
+  ['snp-guest-policy', 'The TEE was started with debugging turned off.'],
+  ['snp-tcb-minimum', 'The firmware of the processor is not older than the minimum in our list.'],
+  ['key-possession', 'The gateway holds the secret half of the key in the evidence.'],
+  ['tls-key-custody', 'The connection that fetched the evidence ended inside the TEE.'],
+];
+---
+
+<DocsLayout slug="evidence" toc={toc}>
+  <p slot="intro">
+    The gateway is the program that receives your requests. It runs in a TEE of an AMD processor (SEV-SNP), and the processor signs
+    a statement about what runs inside. You can ask for that statement and check it, so you do not have to take our word.
+  </p>
+
+  <H id="proves" toc={toc} />
+  <ul>
+    <li><strong>The gateway runs in a TEE.</strong> The processor signed the evidence, and the signature leads back to AMD.</li>
+    <li>
+      <strong>It runs a release we published.</strong> The program and its start-up file match our
+      <a href="/.well-known/tee-measurements.json">signed list of releases</a>.
+    </li>
+    <li><strong>The evidence is new.</strong> It was made for your own random number, a moment ago.</li>
+    <li><strong>Your connection ends inside that TEE.</strong> The key of the connection is part of the evidence.</li>
+  </ul>
+
+  <H id="limits" toc={toc} />
+  <ul>
+    <li>
+      The evidence is about the gateway. It does not prove which model answered, and it does not prove that the model behind the
+      gateway runs in a TEE.
+    </li>
+    <li>
+      The check covers one connection. The gateway runs in several copies, each with its own key, and a later connection can reach
+      another copy.
+    </li>
+    <li>We publish the measurements. A pass shows that the gateway runs that release, not that the release has no faults.</li>
+    <li>
+      The verifier checks whether AMD has withdrawn one of its own certificates. It does not check that for the certificate of a single
+      processor.
+    </li>
+    <li>A <a href="/docs/tools#who">tool call</a> leaves the TEE, whatever the evidence says.</li>
+  </ul>
+
+  <H id="run" toc={toc} />
+  <p>
+    Our <a href="https://github.com/KubeTEE-AI/kubetee-attestation-verifier" rel="noopener">verifier</a> is a program with public
+    source code that runs on your computer. The check needs no key and costs nothing.
+  </p>
+  <p>
+    The verifier also asks AMD (<code>kdsintf.amd.com</code>) for its list of withdrawn certificates. If AMD cannot be reached, the check
+    fails with the line <code>FAIL amd-revocation: no AMD CRL</code>. Then run it again later.
+  </p>
+  <p>
+    <strong>The easy way:</strong> ask your agent to check KubeTEE. The onboarding installs the verifier, and the skill
+    <code>kubetee-attestation-verification</code> uses it.
+  </p>
+  <p><strong>By hand:</strong> run these three steps in one folder.</p>
+  <CodeBlock id="verify-build" />
+  <CodeBlock id="verify-fetch" />
+  <CodeBlock id="verify-run" />
+
+  <H id="result" toc={toc} />
+  <CodeBlock id="verify-answer" />
+  <p>
+    You must see both <code>VERDICT PASS</code> and <code>PASS reference-measurement signed release entry</code>. If one is missing, or a
+    line starts with <code>FAIL</code>, do not send private content, and <a href="/docs/errors#report">report it</a>.
+  </p>
+  <p>These are the most important lines:</p>
+  <table>
+    <thead><tr><th scope="col">Line</th><th scope="col">What a PASS means</th></tr></thead>
+    <tbody>{lines.map(([name, means]) => <tr><th scope="row"><code class="whole">{name}</code></th><td>{means}</td></tr>)}</tbody>
+  </table>
+  <p>One line starts with <code>SKIP</code>: <code>trustee-ear</code>. It is about an optional part that our evidence does not have.</p>
+
+  <H id="program" toc={toc} />
+  <p>
+    Your program can run the same check before it sends a request, and it can ask for a signed answer. The
+    <a href="/docs/evidence-reference">evidence reference</a> has a complete example, the headers and the errors.
+  </p>
+  <p>
+    Do your users reach KubeTEE through a server of your own? With <a href="/docs/client-encryption">client encryption</a> their browser
+    does the check, and your server cannot read what it passes on.
+  </p>
+</DocsLayout>

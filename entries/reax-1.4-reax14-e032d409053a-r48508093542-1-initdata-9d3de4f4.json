@@ -5,7 +5,7 @@
   "subject": "reax-engine-backend",
   "tee": "tdx",
   "runtime_class": "kata-qemu-nvidia-gpu-tdx-runtime-rs",
-  "status": "active",
+  "status": "retired",
   "image_ref": "ghcr.io/kubetee-ai/reax-engine:reax14-e032d409053a-r48508093542-1@sha256:1d53073ab2c8d4954da25bc321bcd335da8e7061030088b8aee44c1881c6a7b6",
   "captured_at": "2026-12-10T17:57:24Z",
   "initdata": {
@@ -41,5 +41,9 @@
         "evidence": "KubeTEE-AI/kubetee-website captures/registry-v5/source-captures/reax-1-4-20261210T175724Z/"
       }
     ]
+  },
+  "retired": {
+    "on": "2026-12-20",
+    "reason": "REAX-1.4 was replaced by REAX-1.5 (record reax-1.5-reax15-1d32244f3d7e-r49347764497-1-initdata-89e45709); no gateway routes to it."
   }
 }

@@ -150,6 +150,7 @@ const generatedAt = new Date(gamma.generatedAt);
       </a>
       <nav aria-label="Primary">
         <a href="/">Home</a>
+        <a href="/docs">Docs</a>
         <a href="https://github.com/KubeTEE-AI" class="nav-github" rel="noopener" target="_blank">
           GitHub
         </a>
@@ -510,6 +511,7 @@ const generatedAt = new Date(gamma.generatedAt);
         </p>
       </div>
       <nav class="footer-links" aria-label="Footer">
+        <a href="/docs">Docs</a>
         <a href="https://saygm.com/" rel="noopener">sayGM</a>
         <a href="https://s3.hippius.com/kubetee-validator/index.html" rel="noopener">
           Validator dashboard
@@ -1057,6 +1059,7 @@ const generatedAt = new Date(gamma.generatedAt);
   }
   .footer-links {
     display: flex;
+    flex-wrap: wrap;
     gap: 28px;
     font-size: 14.5px;
     color: var(--text-muted);
@@ -1072,5 +1075,9 @@ const generatedAt = new Date(gamma.generatedAt);
   @media (max-width: 640px) {
     .dash-hero { padding: 56px 0 40px; }
     .footer-inner { flex-direction: column; }
+    /* Header — matches index */
+    .brand { flex-shrink: 0; }
+    .brand img { width: 124px; height: auto; }
+    header nav { gap: 14px; font-size: 14px; }
   }
 </style>

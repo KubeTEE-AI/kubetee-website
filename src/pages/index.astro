@@ -1,6 +1,6 @@
 ---
 import Layout from '../layouts/Layout.astro';
-import { prices, usd, saving, checked, ourSource } from '../data/prices';
+import { prices, usd, saving, inTee, checked, ourSource } from '../data/prices';
 
 const title = 'KubeTEE — The Confidential AI Factory';
 const description =
@@ -13,7 +13,7 @@ const what = [
   },
   {
     line: 'Protected in use and in transit',
-    body: 'Every service runs in a hardware-secured Trusted Execution Environment that the host cannot read into, and every connection is encrypted.',
+    body: 'Every model marked TEE runs in a hardware-secured Trusted Execution Environment that the host cannot read into, and every connection is encrypted.',
   },
   {
     line: 'Built on open source',
@@ -40,24 +40,6 @@ const pillars = [
   },
 ];
 
-const coming = [
-  {
-    title: 'Permissionless miner onboarding',
-    body: 'Miners register their own cluster and prove control of their hardware without operator involvement.',
-  },
-  {
-    title: 'Multi-cluster batch scheduling',
-    body: 'Fine-tuning, evaluation, and multi-step pipelines dispatched across decentralized clusters as confidential batch jobs.',
-  },
-  {
-    title: 'Agent- and chat-driven job deployment',
-    body: 'Deploy compute from an autonomous agent or a chat client — browse the catalogue, get a quote, submit, and track the job to completion.',
-  },
-  {
-    title: 'USDC and TAO billing',
-    body: 'Pay for confidential compute in stablecoins or TAO, alongside subnet-native Alpha.',
-  },
-];
 ---
 
 <Layout title={title} description={description}>
@@ -71,7 +53,7 @@ const coming = [
         <a href="/agent-tools" class="nav-wide">Agent Tools</a>
         <a href="/skills-hub" class="nav-wide">Skills Hub</a>
         <a href="/services" class="nav-narrow">Services</a>
-        <a href="#coming" class="nav-roomy">Coming</a>
+        <a href="/docs">Docs</a>
         <a
           href="https://github.com/KubeTEE-AI"
           class="nav-github"
@@ -86,7 +68,19 @@ const coming = [
 
   <main>
     <section class="hero">
+      <!-- Deposit bonus. The script below hides both parts once data-until has passed. -->
+      <a class="corner-offer" href="#bonus" data-until="2027-01-01T00:00:00Z">
+        <strong>2&times; credits</strong>
+        <small>until 31 Dec</small>
+      </a>
       <div class="container">
+        <p id="bonus" class="hero-offer" data-until="2027-01-01T00:00:00Z">
+          <strong>Until 31 December 2026</strong>
+          <span>
+            Double your credits: every Gamma deposit from your Bittensor wallet is doubled, up to
+            $500 of bonus.
+          </span>
+        </p>
         <h1>The Confidential<br /><span class="accent">AI Factory</span></h1>
         <p class="hero-sub">
           Decentralized GPU clusters turned into a secure factory for SOTA AI
@@ -113,115 +107,13 @@ const coming = [
           <a href="/.well-known/skills/index.json">published skill index</a> before it installs
           anything.
         </p>
-        <div class="hero-alt" data-hermes>
+        <div class="hero-alt">
           <p class="hero-alt-title">
-            No agent yet? Install
-            <a href="https://hermesagent.com/" rel="noopener">Hermes Agent</a>, then give it the sentence
-            above.
+            No agent yet? Install Hermes Agent, then give it the sentence above.
           </p>
-          <div class="hero-alt-tabs" role="group" aria-label="Operating system" data-os-tabs hidden>
-            <button type="button" data-os="mac" aria-pressed="false">macOS</button>
-            <button type="button" data-os="windows" aria-pressed="false">Windows</button>
-            <button type="button" data-os="linux" aria-pressed="false">Linux</button>
-          </div>
-          <div
-            class="hero-alt-tabs hero-alt-modes"
-            role="group"
-            aria-label="Desktop app or terminal"
-            data-mode-tabs
-            hidden
-          >
-            <button type="button" data-mode-choice="desktop" aria-pressed="true">Desktop</button>
-            <button type="button" data-mode-choice="terminal" aria-pressed="false">Terminal</button>
-          </div>
-          <p class="hero-alt-note" data-mobile-note hidden>
-            Hermes Agent installs on a computer, not on a phone or tablet. These are the options for
-            each system.
-          </p>
-          <p class="hero-alt-note" data-pick-note hidden>
-            Choose your system above, or read every option below.
-          </p>
-
-          <section class="hero-alt-panel" data-panel="mac" aria-labelledby="hermes-mac">
-            <h3 id="hermes-mac">macOS</h3>
-            <div class="hero-alt-mode" data-mode="desktop">
-              <h4>Desktop</h4>
-              <div class="hero-alt-downloads">
-              <a class="hero-alt-download" href="https://hermesagent.com/download/mac" rel="noopener">
-                Download Hermes Desktop for macOS
-              </a>
-              </div>
-              <p class="hero-alt-note">The desktop app needs Apple Silicon and macOS 13 or later. On an Intel Mac, use the Terminal option.</p>
-            </div>
-            <div class="hero-alt-mode" data-mode="terminal">
-              <h4>Terminal</h4>
-              <p class="hero-alt-note">Works on Apple Silicon and Intel Macs. In Terminal:</p>
-              <button
-                type="button"
-                class="install-box install-box-small"
-                data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
-                aria-label="Copy the terminal command that installs Hermes Agent on macOS"
-              >
-                <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
-                <span class="install-box-state" aria-live="polite">Copy</span>
-              </button>
-            </div>
-          </section>
-
-          <section class="hero-alt-panel" data-panel="windows" aria-labelledby="hermes-windows">
-            <h3 id="hermes-windows">Windows</h3>
-            <div class="hero-alt-mode" data-mode="desktop">
-              <h4>Desktop</h4>
-              <div class="hero-alt-downloads">
-              <a class="hero-alt-download" href="https://apps.microsoft.com/detail/9PMXK8CZC7KR" rel="noopener">
-                Get Hermes Desktop from the Microsoft Store
-              </a>
-              </div>
-              <p class="hero-alt-note">The desktop app needs Windows 11 22H2 or later. On an older Windows, use the Terminal option.</p>
-            </div>
-            <div class="hero-alt-mode" data-mode="terminal">
-              <h4>Terminal</h4>
-              <p class="hero-alt-note">Works on older Windows too. In PowerShell:</p>
-              <button
-                type="button"
-                class="install-box install-box-small"
-                data-copy="iex (irm https://hermesagent.com/install.ps1)"
-                aria-label="Copy the PowerShell command that installs Hermes Agent on Windows"
-              >
-                <code>iex (irm https://hermesagent.com/install.ps1)</code>
-                <span class="install-box-state" aria-live="polite">Copy</span>
-              </button>
-            </div>
-          </section>
-
-          <section class="hero-alt-panel" data-panel="linux" aria-labelledby="hermes-linux">
-            <h3 id="hermes-linux">Linux</h3>
-            <div class="hero-alt-mode" data-mode="desktop">
-              <h4>Desktop</h4>
-              <div class="hero-alt-downloads">
-              <a class="hero-alt-download" href="https://hermesagent.com/download/linux" rel="noopener">
-                Download Hermes Desktop for Linux (x86_64 AppImage)
-              </a>
-              <a class="hero-alt-download" href="https://hermesagent.com/download/linux-arm64" rel="noopener">
-                Download Hermes Desktop for Linux (arm64 AppImage)
-              </a>
-              </div>
-              <p class="hero-alt-note">The AppImage needs Ubuntu 22.04 or Debian 12 or later on x86_64, and Ubuntu 24.04 or Debian 13 or later on arm64. On other systems and servers, use the Terminal option.</p>
-            </div>
-            <div class="hero-alt-mode" data-mode="terminal">
-              <h4>Terminal</h4>
-              <p class="hero-alt-note">Works on servers and in WSL2 too. In a terminal:</p>
-              <button
-                type="button"
-                class="install-box install-box-small"
-                data-copy="curl -fsSL https://hermesagent.com/install.sh | bash"
-                aria-label="Copy the terminal command that installs Hermes Agent on Linux"
-              >
-                <code>curl -fsSL https://hermesagent.com/install.sh | bash</code>
-                <span class="install-box-state" aria-live="polite">Copy</span>
-              </button>
-            </div>
-          </section>
+          <a class="hero-alt-download" href="https://hermesagent.com/#downloads" rel="noopener">
+            Download Hermes Agent
+          </a>
         </div>
       </div>
     </section>
@@ -248,23 +140,28 @@ const coming = [
         <span class="section-label">Models and prices</span>
         <h2>Open models in confidential computing, and what they cost</h2>
         <p class="section-intro">
-          Every model below runs in confidential computing (TEE). The green
-          figure is how far our price is below the price the model's maker
-          charges for its own service.
+          Every model marked TEE runs in confidential computing, inside a
+          Trusted Execution Environment. MiniMax H3 video does not: an
+          outside provider runs it. The green figure is how far our price is
+          below the price the model's maker charges for its own service.
         </p>
         <ul class="price-list">
           {
             prices.map((p) => {
               const cuts = p.theirs?.map((t, i) => saving(p.ours[i], t));
               const lower = cuts?.some((c) => c > 0);
+              const higher = cuts?.some((c) => c < 0);
               return (
                 <li class={`price-card${lower ? ' has-cut' : ''}`}>
                   <div class="price-who">
-                    <h3>{p.name}</h3>
+                    <h3>
+                      {p.name}{inTee(p.id) && <span class="tee-tag">TEE</span>}
+                      {p.status && <span class="tee-tag off">{p.status}</span>}
+                    </h3>
                     <p class="price-use">{p.use}</p>
                   </div>
                   <div class="price-ours">
-                    <span class="price-figure">{p.ours.map(usd).join(' / ')}</span>
+                    <span class="price-figure">{p.oursText ?? p.ours.map(usd).join(' / ')}</span>
                     <span class="price-unit">{p.unit}</span>
                   </div>
                   <div class="price-cut">
@@ -275,7 +172,13 @@ const coming = [
                       </>
                     ) : (
                       <span class="price-none">
-                        {cuts ? "Same price as the maker's" : 'No public price to compare'}
+                        {higher
+                          ? "The maker's price is lower"
+                          : cuts
+                          ? `Same price as the maker's${p.basis ? `, ${p.basis}` : ''}`
+                          : p.oursText
+                            ? 'No price of its own'
+                            : 'No public price to compare'}
                       </span>
                     )}
                   </div>
@@ -315,23 +218,6 @@ const coming = [
         </div>
       </div>
     </section>
-
-    <section id="coming" class="coming">
-      <div class="container">
-        <span class="section-label">Coming</span>
-        <h2>What we're building next</h2>
-        <div class="coming-grid">
-          {
-            coming.map((item) => (
-              <article class="coming-card">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
-              </article>
-            ))
-          }
-        </div>
-      </div>
-    </section>
   </main>
 
   <footer>
@@ -352,6 +238,7 @@ const coming = [
         <a href="/models">Models</a>
         <a href="/agent-tools">Agent Tools</a>
         <a href="/skills-hub">Skills Hub</a>
+        <a href="/docs">Docs</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/KUeXm9XQG4" rel="noopener">Discord</a>
@@ -365,97 +252,18 @@ const coming = [
 </Layout>
 
 <script>
-  // Hermes block: pick the visitor's operating system in the browser. Nothing
-  // is sent anywhere and nothing is stored. Without JavaScript, or on a system
-  // we cannot name, every option stays visible under its own heading.
-  type Os = 'mac' | 'windows' | 'linux' | 'mobile' | 'unknown';
+  import { copyText } from '../scripts/copy';
 
-  function detectOs(): Os {
-    const nav = navigator as Navigator & { userAgentData?: { platform?: string; mobile?: boolean } };
-    const ua = nav.userAgent ?? '';
-    const hinted = nav.userAgentData?.platform ?? '';
-    if (nav.userAgentData?.mobile || /Android|iOS/i.test(hinted)) return 'mobile';
-    if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return 'mobile';
-    const platform = hinted || nav.platform || '';
-    // iPadOS reports itself as a Mac; a Mac has no touch points.
-    if (/Mac/i.test(platform) && nav.maxTouchPoints > 1) return 'mobile';
-    if (/Win/i.test(platform) || /Windows/i.test(ua)) return 'windows';
-    if (/Mac/i.test(platform) || /Macintosh|Mac OS X/i.test(ua)) return 'mac';
-    if (/Linux/i.test(platform) || /Linux|X11/i.test(ua)) return 'linux';
-    return 'unknown';
-  }
-
-  for (const block of document.querySelectorAll<HTMLElement>('[data-hermes]')) {
-    const osTabs = block.querySelector<HTMLElement>('[data-os-tabs]');
-    const modeTabs = block.querySelector<HTMLElement>('[data-mode-tabs]');
-    const osButtons = block.querySelectorAll<HTMLButtonElement>('[data-os]');
-    const modeButtons = block.querySelectorAll<HTMLButtonElement>('[data-mode-choice]');
-    const panels = block.querySelectorAll<HTMLElement>('[data-panel]');
-    const modes = block.querySelectorAll<HTMLElement>('[data-mode]');
-    // No system chosen (phone, tablet, unknown): every option stays visible.
-    let chosenOs = '';
-    let chosenMode = 'desktop';
-    const render = () => {
-      for (const panel of panels) panel.hidden = chosenOs !== '' && panel.dataset.panel !== chosenOs;
-      for (const mode of modes) mode.hidden = chosenOs !== '' && mode.dataset.mode !== chosenMode;
-      for (const button of osButtons) button.setAttribute('aria-pressed', String(button.dataset.os === chosenOs));
-      for (const button of modeButtons)
-        button.setAttribute('aria-pressed', String(button.dataset.modeChoice === chosenMode));
-      if (modeTabs) modeTabs.hidden = chosenOs === '';
-      block.classList.toggle('hero-alt-single', chosenOs !== '');
-      const pickNote = block.querySelector<HTMLElement>('[data-pick-note]');
-      if (pickNote) pickNote.hidden = chosenOs !== '' || block.dataset.detected === 'mobile';
-    };
-    for (const button of osButtons)
-      button.addEventListener('click', () => {
-        chosenOs = button.dataset.os ?? '';
-        render();
-      });
-    for (const button of modeButtons)
-      button.addEventListener('click', () => {
-        chosenMode = button.dataset.modeChoice ?? 'desktop';
-        render();
-      });
-    // Left and right arrows move between the buttons of a selector.
-    for (const group of [osTabs, modeTabs]) {
-      group?.addEventListener('keydown', (event) => {
-        if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-        const items = [...group.querySelectorAll<HTMLButtonElement>('button')];
-        const at = items.indexOf(document.activeElement as HTMLButtonElement);
-        if (at < 0) return;
-        event.preventDefault();
-        items[(at + (event.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length].focus();
-      });
-    }
-    if (osTabs) osTabs.hidden = false;
-    const os = detectOs();
-    block.dataset.detected = os;
-    const mobileNote = block.querySelector<HTMLElement>('[data-mobile-note]');
-    if (mobileNote) mobileNote.hidden = os !== 'mobile';
-    // Every listed system has a desktop installer, so Desktop is the default.
-    if (os === 'mac' || os === 'windows' || os === 'linux') chosenOs = os;
-    render();
+  // A dated offer leaves the page by itself once its last day is over.
+  for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
+    const until = Date.parse(offer.dataset.until ?? '');
+    if (!Number.isNaN(until) && Date.now() >= until) offer.hidden = true;
   }
 
   for (const box of document.querySelectorAll<HTMLButtonElement>('.install-box')) {
     const state = box.querySelector('.install-box-state');
     box.addEventListener('click', async () => {
-      const text = box.dataset.copy ?? '';
-      let ok = true;
-      try {
-        await navigator.clipboard.writeText(text);
-      } catch {
-        // Older browsers and non-secure pages: copy through a hidden field.
-        const field = document.createElement('textarea');
-        field.value = text;
-        field.setAttribute('readonly', '');
-        field.style.position = 'fixed';
-        field.style.opacity = '0';
-        document.body.appendChild(field);
-        field.select();
-        ok = document.execCommand('copy');
-        field.remove();
-      }
+      const ok = await copyText(box.dataset.copy ?? '');
       if (state) {
         state.textContent = ok ? 'Copied' : 'Copy failed';
         setTimeout(() => (state.textContent = 'Copy'), 2000);
@@ -524,8 +332,98 @@ const coming = [
 
   /* Hero */
   .hero {
+    position: relative;
+    overflow: hidden;
     padding: 120px 0 100px;
     text-align: center;
+  }
+
+  /* The offer's red: white text on it has a contrast of 5.0 to 1. */
+  .corner-offer {
+    position: absolute;
+    top: 38px;
+    right: -66px;
+    width: 260px;
+    padding: 9px 0 8px;
+    transform: rotate(45deg);
+    background: #d7262e;
+    color: #fff;
+    text-align: center;
+    text-decoration: none;
+    text-transform: uppercase;
+    line-height: 1.15;
+    box-shadow: 0 3px 14px rgba(0, 0, 0, 0.45);
+  }
+
+  .corner-offer[hidden] {
+    display: none;
+  }
+
+  .corner-offer strong {
+    display: block;
+    font-size: 17px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+  }
+
+  .corner-offer small {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.09em;
+  }
+
+  .corner-offer:focus-visible {
+    outline: 2px solid #fff;
+    outline-offset: -4px;
+  }
+
+  @media (min-width: 900px) {
+    .corner-offer {
+      top: 62px;
+      right: -88px;
+      width: 350px;
+      padding: 11px 0 10px;
+    }
+
+    .corner-offer strong {
+      font-size: 23px;
+    }
+
+    .corner-offer small {
+      font-size: 13px;
+    }
+  }
+
+  .hero-offer {
+    display: inline-flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: baseline;
+    gap: 4px 10px;
+    max-width: 640px;
+    margin: 0 auto 32px;
+    padding: 9px 18px;
+    border-radius: 14px;
+    border: 1px solid rgba(215, 38, 46, 0.7);
+    background: rgba(215, 38, 46, 0.14);
+    font-size: 14.5px;
+    line-height: 1.45;
+    color: #fff;
+    scroll-margin-top: 96px;
+  }
+
+  .hero-offer[hidden] {
+    display: none;
+  }
+
+  .hero-offer strong {
+    padding: 2px 11px;
+    border-radius: 999px;
+    background: #d7262e;
+    color: #fff;
+    font-weight: 700;
+    white-space: nowrap;
   }
 
   .hero h1 {
@@ -618,124 +516,6 @@ const coming = [
     color: var(--text-muted);
   }
 
-  .hero-alt-title a {
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .hero-alt-tabs {
-    display: inline-flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 6px;
-    margin-bottom: 16px;
-  }
-
-  .hero-alt-tabs[hidden],
-  .hero-alt-panel[hidden],
-  .hero-alt-mode[hidden],
-  .hero-alt-note[hidden] {
-    display: none;
-  }
-
-  .hero-alt-tabs button {
-    padding: 5px 14px;
-    border-radius: 999px;
-    border: 1px solid var(--border);
-    background: transparent;
-    color: var(--text-muted);
-    font: inherit;
-    font-size: 13px;
-    cursor: pointer;
-  }
-
-  .hero-alt-tabs button:hover,
-  .hero-alt-tabs button:focus-visible {
-    border-color: var(--accent);
-  }
-
-  .hero-alt-tabs button:focus-visible,
-  .hero-alt-download:focus-visible,
-  .install-box-small:focus-visible {
-    outline: 2px solid var(--accent);
-    outline-offset: 2px;
-  }
-
-  /* Second selector: Desktop or Terminal, under the system. */
-  .hero-alt-modes {
-    display: flex;
-    margin-top: -6px;
-  }
-
-  .hero-alt-modes button {
-    border-radius: 6px;
-  }
-
-  .hero-alt-mode {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-  }
-
-  .hero-alt-panel h4 {
-    margin-top: 6px;
-    font-size: 13px;
-    font-weight: 600;
-    color: var(--text-muted);
-  }
-
-  .hero-alt-single .hero-alt-panel h4 {
-    display: none;
-  }
-
-  .hero-alt-tabs button[aria-pressed='true'] {
-    border-color: var(--accent-border);
-    background: var(--bg-elevated);
-    color: var(--accent);
-    font-weight: 600;
-  }
-
-  .hero-alt-panel {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 10px;
-    max-width: 640px;
-    margin: 0 auto 28px;
-    /* Sections get page padding by default; these are small groups. */
-    padding: 0;
-  }
-
-  .hero-alt-panel:last-child {
-    margin-bottom: 0;
-  }
-
-  .hero-alt-panel h3 {
-    font-size: 14px;
-    font-weight: 600;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
-    color: var(--text-faint);
-  }
-
-  /* One system chosen: the pressed buttons already name it. */
-  .hero-alt-single .hero-alt-panel h3 {
-    display: none;
-  }
-
-  .hero-alt-note {
-    max-width: 560px;
-    margin: 0 auto;
-    font-size: 13px;
-    color: var(--text-faint);
-  }
-
-  .hero-alt-note[data-mobile-note] {
-    margin-bottom: 20px;
-  }
-
   .hero-alt-download {
     display: inline-block;
     padding: 9px 18px;
@@ -747,34 +527,14 @@ const coming = [
     text-decoration: none;
   }
 
-  .hero-alt-downloads {
-    display: flex;
-    flex-wrap: wrap;
-    justify-content: center;
-    gap: 10px;
-  }
-
   .hero-alt-download:hover,
   .hero-alt-download:focus-visible {
     border-color: var(--accent);
   }
 
-  .install-box-small {
-    justify-content: space-between;
-    width: 640px;
-    padding: 10px 12px 10px 16px;
-    border-color: var(--border);
-  }
-
-  .install-box-small code {
-    font-size: clamp(12px, 3vw, 13px);
-    color: var(--text-muted);
-  }
-
-  .install-box-small .install-box-state {
-    background: transparent;
-    border: 1px solid var(--accent-border);
-    color: var(--accent);
+  .hero-alt-download:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
   }
 
   /* What is */
@@ -883,6 +643,24 @@ const coming = [
     line-height: 1.3;
   }
 
+  .tee-tag {
+    display: inline-block;
+    margin-left: 8px;
+    padding: 1px 8px;
+    border-radius: 999px;
+    border: 1px solid var(--accent-border);
+    color: var(--accent);
+    font-size: 11.5px;
+    font-weight: 600;
+    white-space: nowrap;
+    vertical-align: 2px;
+  }
+
+  .tee-tag.off {
+    border-color: rgba(217, 164, 65, 0.45);
+    color: #e0b354;
+  }
+
   .price-use {
     margin-top: 4px;
     font-size: 14.5px;
@@ -969,31 +747,6 @@ const coming = [
     border-color: var(--accent);
   }
 
-  /* Coming */
-  .coming-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 20px;
-    margin-top: 36px;
-  }
-
-  .coming-card {
-    border: 1px dashed var(--border);
-    border-radius: 12px;
-    padding: 28px 24px;
-  }
-
-  .coming-card h3 {
-    font-size: 17px;
-    font-weight: 600;
-    margin-bottom: 10px;
-  }
-
-  .coming-card p {
-    font-size: 14.5px;
-    color: var(--text-muted);
-  }
-
   /* Footer */
   footer {
     border-top: 1px solid var(--border);
@@ -1041,7 +794,21 @@ const coming = [
 
   @media (max-width: 640px) {
     .hero {
-      padding: 80px 0 64px;
+      padding: 112px 0 64px;
+    }
+
+    .corner-offer {
+      top: 26px;
+      right: -78px;
+      padding: 7px 0 6px;
+    }
+
+    .corner-offer strong {
+      font-size: 14px;
+    }
+
+    .corner-offer small {
+      font-size: 10px;
     }
 
     /* Keep the logo readable: fewer, tighter links in the header. */
@@ -1061,10 +828,6 @@ const coming = [
     header nav {
       gap: 14px;
       font-size: 14px;
-    }
-
-    .nav-roomy {
-      display: none;
     }
 
     .install-box {
@@ -1136,6 +899,13 @@ const coming = [
 
     .price-cut .price-none {
       font-size: 12.5px;
+    }
+  }
+
+  /* The footer has the GitHub link too. */
+  @media (max-width: 350px) {
+    .nav-github {
+      display: none;
     }
   }
 </style>

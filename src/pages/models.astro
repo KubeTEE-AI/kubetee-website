@@ -1,11 +1,11 @@
 ---
 import ServiceLayout from '../layouts/ServiceLayout.astro';
 import { checked, models, boards, rivalNote } from '../data/services';
-import { prices, usd, saving, ourSource } from '../data/prices';
+import { prices, usd, saving, inTee, ourSource } from '../data/prices';
 
 const title = 'AI models in confidential computing (TEE) — KubeTEE';
 const description =
-  'The open AI models KubeTEE serves from confidential computing (TEE): what each is good for, its published results, and the closest models from Anthropic, OpenAI and xAI.';
+  'The open AI models KubeTEE serves, with a TEE label on each one that runs in a TEE: what each is good for, its published results, and the closest models from Anthropic, OpenAI and xAI.';
 
 const kinds = [...new Set(models.map((m) => m.kind))];
 ---
@@ -15,8 +15,9 @@ const kinds = [...new Set(models.map((m) => m.kind))];
   <Fragment slot="intro">
     Open models from leading AI labs, served through one address that works
     with the tools your teams already use for OpenAI and Anthropic models.
-    Every model on this list runs in confidential computing (TEE); that is
-    what the <code>-tee</code> at the end of each model name stands for.
+    Every model marked TEE runs in confidential computing, inside a Trusted
+    Execution Environment; the <code>-tee</code> at the end of its name
+    stands for that. MiniMax H3 does not, as its card says.
   </Fragment>
 
   <section id="models">
@@ -63,9 +64,10 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                 <div class="model-main">
                   <header class="card-head">
                     <span class="kind">{m.kind}</span>
-                    <h4>{m.name}</h4>
+                    <h4>{m.name}{inTee(m.id) && <span class="tag">TEE</span>}</h4>
                     <p class="maker">by {m.maker}</p>
                   </header>
+                  {m.notice && <p class="notice">{m.notice}</p>}
                   {m.about && <p class="about">{m.about}</p>}
                   <p class="good"><strong>Good for:</strong> {m.goodFor}</p>
                   {m.links && (
@@ -153,15 +155,18 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                 prices.map((p) => (
                   <tr>
                     <th scope="row">
-                      {p.name}
+                      {p.name}{inTee(p.id) && <span class="tag">TEE</span>}
+                      {p.status && <span class="tag off">{p.status}</span>}
                       <span class="cell-note">{p.unit}</span>
                     </th>
-                    <td class="num">{p.ours.map(usd).join(' / ')}</td>
+                    <td class="num">{p.oursText ?? p.ours.map(usd).join(' / ')}</td>
                     <td>
                       {p.theirs ? (
                         <a href={p.src} rel="noopener" target="_blank">
                           {p.theirs.map(usd).join(' / ')}
                         </a>
+                      ) : p.oursText ? (
+                        '–'
                       ) : (
                         'No public reference'
                       )}
@@ -171,6 +176,8 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                       {p.theirs
                         ? p.theirs.every((t, i) => saving(p.ours[i], t) === 0)
                           ? 'same price'
+                          : p.theirs.some((t, i) => p.ours[i] > t)
+                          ? 'ours is higher'
                           : p.theirs.map((t, i) => `${saving(p.ours[i], t)}%`).join(' / ')
                         : '–'}
                     </td>

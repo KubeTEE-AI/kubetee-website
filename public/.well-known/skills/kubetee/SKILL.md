@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.15
+version: 2.2.17
 author: KubeTEE AI
 license: PolyForm-Shield-1.0.0
 metadata:
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.15"
+THIS_COPY = "2.2.17"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.15"
+THIS_COPY = "2.2.17"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -490,7 +490,9 @@ in the order. Report anything that needs a decision in Pause 3.
 
 - **Confidential profile: a new confidential KubeTEE agent** (stored as policy `strict`), created for
   every agent the user chose. It uses only KubeTEE's provider, models whose
-  id ends in `-tee` (a hard rule: every block refuses any other id), and
+  id ends in `-tee` (every setup block refuses any other id; `--model` in
+  Claude Code and Codex, and `/model` in Claude Code, are not checked: use only
+  `-tee` ids there), and
   KubeTEE's MCP server and skills, with telemetry, update checks and tools
   that send content elsewhere off where the agent allows it. Its privacy
   fixes are part of that choice, so they are applied with no separate question. Where a path cannot be closed, the
@@ -1048,6 +1050,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | Privacy check after a Hermes update: `FINDING: plugin google (catalog:…) is on` (or `qqbot`, `weixin`) | Hermes 1.0.0 and later: the update installed and turned on new plugins in a profile that allows it | Run the privacy check block of Step 4: `kubetee-tee` switches them off; elsewhere ask in Pause 3 |
 | `FINDING: copies of .env left by a Hermes update hold the KubeTEE key` | Hermes 1.0.0 and later: the update migrated the profile's settings and kept `.env.bak-<date>` copies (mode 600) | Ask the user; on a yes, run the printed `rm` line |
 | `Waiting for the default plugin install to finish…` | Hermes 1.0.0 and later: `plugins disable` waits (up to 2 minutes) for Hermes's background plugin install | Wait; the privacy check block runs `--apply` again until nothing is left to fix |
+| `429` `all_deployments_in_cooldown` | The model is paused for a few seconds after an error | Wait the seconds the message names, then try once more; if it stays, use the next row |
 | Any other error from KubeTEE (`5xx`, a model that stops answering, credit that does not arrive, an MCP tool that fails), or a response not in this table | A problem on the KubeTEE side or in this skill | Stop; offer a GitHub issue (Issues and suggestions) |
 | `provider '<name>' is disabled in config`, or `installed but disabled`, in `kubetee-tee` | The strict privacy check disabled that provider or its plugin | Expected: `kubetee-tee` uses only KubeTEE |
 
@@ -1098,7 +1101,7 @@ Install the independent verifier from source at a pinned commit (needs Rust
 1.88 or later, `cargo`), into its own directory, not on your `PATH`:
 
 ```bash
-VERIFIER_REV=a91c52f11e38e06113ec723d10282d4e845c8eb5
+VERIFIER_REV=4475bc780d5f5aa047d53ebb069c8810acb864d8
 VERIFIER_HOME="$HOME/.local/share/kubetee-attestation-verifier"
 cargo --version >/dev/null 2>&1 \
   || { echo "cargo does not work here (not installed, or rustup has no default toolchain): see the text below, then run this block again"; false; } \
@@ -1113,10 +1116,11 @@ Before this block, and when it prints `cargo does not work here`, follow
 it installs or updates Rust, and never changes the pin above.
 
 [//]: # (part parts/hub-skills.md rust)
-It must print one line with `rev=a91c52f11e38e06113ec723d10282d4e845c8eb5` and
+It must print one line with `rev=4475bc780d5f5aa047d53ebb069c8810acb864d8` and
 exit 0; if not, stop and tell the user. A re-run keeps that copy or replaces
 an older one. The commit pins the source and `--locked` pins every dependency
-to its `Cargo.lock`.
+to its `Cargo.lock`. When it runs, it also fetches AMD's list of withdrawn
+certificates from `kdsintf.amd.com`; without that list the check fails.
 
 Check the evidence and the reference with it, and fail closed on any
 mismatch:

@@ -1,0 +1,62 @@
+---
+import DocsLayout from '../../layouts/DocsLayout.astro';
+import H from '../../components/docs/Heading.astro';
+import { apiRoutes, docsPages, groups, moreRoutes, urlOf } from '../../data/docs';
+
+const toc = { find: 'Find what you need', routes: 'Every address of the API' };
+const routes = [
+  ...apiRoutes.map((r) => ({ ...r, page: docsPages.find((p) => p.routes.includes(`${r.method} ${r.path}`))!.slug })),
+  ...moreRoutes,
+];
+const labelOf = (slug: string) => docsPages.find((p) => p.slug === slug)!.label;
+---
+
+<DocsLayout slug="" toc={toc}>
+  <Fragment slot="intro">
+    <p>
+      KubeTEE gives you AI models that run in TEEs: protected parts of a computer that the owner of the machine cannot read into.
+      A model that does not run in one is marked “Not in a TEE”. You reach every model through one address, with the OpenAI or Anthropic client you already know.
+    </p>
+    <p>
+      You pay from a prepaid balance, and there is no account, email or card.
+      New here? Start with the <a href="/docs/quickstart">Quickstart</a>.
+    </p>
+  </Fragment>
+
+  <H id="find" toc={toc} />
+  {
+    groups.map((g) => (
+      <>
+        <h3>{g}</h3>
+        <div class="cards">
+          {docsPages.filter((p) => p.group === g && p.slug).map((p) => (
+            <a class="card" href={urlOf(p.slug)}><strong>{p.label}</strong>{p.summary}</a>
+          ))}
+        </div>
+      </>
+    ))
+  }
+
+  <H id="routes" toc={toc} />
+  <p>
+    All of them start with <code>https://llm.kubetee.ai</code>. The fields of the model, key and balance
+    requests are in the <a href="https://llm.kubetee.ai/gamma/openapi.json">schema</a>, which many tools can read.
+  </p>
+  <table class="routes">
+    <thead><tr><th scope="col">Address</th><th scope="col">What it does</th><th scope="col">Page</th></tr></thead>
+    <tbody>
+      {
+        routes.map((r) => (
+          <tr>
+            <th scope="row"><code>{r.method} {r.path}</code></th>
+            <td>{r.summary}</td>
+            <td>{r.page ? <a href={urlOf(r.page)}>{labelOf(r.page)}</a> : 'This page'}</td>
+          </tr>
+        ))
+      }
+    </tbody>
+  </table>
+  <p>
+    Is an AI agent reading for you? Give it <a href="/llms-full.txt">llms-full.txt</a>: the same facts, written for agents.
+  </p>
+</DocsLayout>

@@ -1,0 +1,131 @@
+[
+ {
+  "name": "kimi-k3.1-pro-kata450 (real quote, lu-b300-39, 4.5.0 guest)",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "expect": "kimi-k3.1-pro-kata450-mtls-evidence-freshgpu-3117f580-20261127-initdata-0c1be93d"
+ },
+ {
+  "name": "kimi lu-b300-40, 4.4.0 guest, this revision's quote (real quote)",
+  "envelope": "results/kimi-40-check/kimi-k3-1-pro40-kata440-20261219T234450Z/envelope.json",
+  "verification": "results/kimi-40-check/kimi-k3-1-pro40-kata440-20261219T234450Z/verification.json",
+  "expect": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2"
+ },
+ {
+  "name": "kimi lu-b300-39, 4.4.0 guest, 2026-12-10 quote (real quote)",
+  "envelope": "../registry-v5/source-captures/kimi-k3-1-pro-lu-b300-39-20261210T175827Z/envelope.json",
+  "verification": "../registry-v5/source-captures/kimi-k3-1-pro-lu-b300-39-20261210T175827Z/verification.json",
+  "expect": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2"
+ },
+ {
+  "name": "kimi lu-b300-40, 4.4.0 guest, 2026-12-10 quote (real quote)",
+  "envelope": "../registry-v5/source-captures/kimi-k3-1-pro-lu-b300-40-20261210T180433Z/envelope.json",
+  "verification": "../registry-v5/source-captures/kimi-k3-1-pro-lu-b300-40-20261210T180433Z/verification.json",
+  "expect": "kimi-k3.1-pro-mtls-evidence-freshgpu-3117f580-20261127-initdata-ed5d68f2"
+ },
+ {
+  "name": "reax-1.5 (real quote)",
+  "envelope": "../registry-v7/source-captures/reax-1-5-20261216T111410Z/envelope.json",
+  "verification": "../registry-v7/source-captures/reax-1-5-20261216T111410Z/verification.json",
+  "expect": "reax-1.5-reax15-1d32244f3d7e-r49347764497-1-initdata-89e45709"
+ },
+ {
+  "name": "h3-image (real quote)",
+  "envelope": "../registry-v5/source-captures/minimax-h3-image-20261210T175747Z/envelope.json",
+  "verification": "../registry-v5/source-captures/minimax-h3-image-20261210T175747Z/verification.json",
+  "expect": "minimax-h3-image-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-0ea758e8"
+ },
+ {
+  "name": "h3 video (real quote)",
+  "envelope": "../registry-v5/source-captures/minimax-h3-20261210T180112Z/envelope.json",
+  "verification": "../registry-v5/source-captures/minimax-h3-20261210T180112Z/verification.json",
+  "expect": "minimax-h3-vllm-omni-v0.34.0-kubetee-14d4fb9b76a5-202612100740-initdata-46cd3059"
+ },
+ {
+  "name": "deepseek-1214 (real quote)",
+  "envelope": "../registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/envelope.json",
+  "verification": "../registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/verification.json",
+  "expect": "deepseek-v4.1-flash-1214-mtls-evidence-freshgpu-3117f580-20261127-initdata-27ce8887"
+ },
+ {
+  "name": "reax-1.4 (real quote; its record is retired in revision 8)",
+  "envelope": "../registry-v5/source-captures/reax-1-4-20261210T175724Z/envelope.json",
+  "verification": "../registry-v5/source-captures/reax-1-4-20261210T175724Z/verification.json",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + kimi lu-b300-40, 4.4.0 guest, this revision's quote InitData",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "ed5d68f2999a99e0df9a1537c756feab06bd6ba613e771668d6bc6f88f5c963354979cee3acd0616c8d7540a58cc5399",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + reax-1.5 InitData",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "89e4570912b769dfdb9a8e11109cdf5412bf31dd6ad57199097800965bd15883e1b5ef27f7c18bd59bfdbe102e54fa0d",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + deepseek-1214 InitData",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "27ce8887fb45efd799550d46c0b4aa52df859b00f90db7786fd3c3feced1baf7308ddc11e5a84825e6341f22941444ad",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + REAX-1.4 InitData (retired record)",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "9d3de4f4db7b0da53e15959f850712582f284504dcb5c3f6be81b1505a36ab5aa84d98614d4ae475892238478799965b",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + canary InitData",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "69a50a27bb74ce87e2d4522d22bed1fcd2588a6f13df2eb1354e31137ed9fc0bb0ebee80ec8dc34668034be9b8734be5",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi-k3.1-pro-kata450 registers + the retired InitData 0484a58e",
+  "envelope": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/envelope.json",
+  "verification": "source-captures/kimi-k3-1-pro39-kata450-20261219T234401Z/verification.json",
+  "mrconfigid": "0484a58e5927efd31bf871c74bcc9f1768f4335bb92340176989b3c5b320f9341d772b9e3e9c4fe4d824613cc19e6e0b",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi lu-b300-40, 4.4.0 guest, this revision's quote registers + kimi-k3.1-pro-kata450 InitData",
+  "envelope": "results/kimi-40-check/kimi-k3-1-pro40-kata440-20261219T234450Z/envelope.json",
+  "verification": "results/kimi-40-check/kimi-k3-1-pro40-kata440-20261219T234450Z/verification.json",
+  "mrconfigid": "0c1be93d2950b70309915db78bee0fdd1b17c01b71beedf3fcb2301418a3cae81037b488e5373e4729e59bd9dd83c2df",
+  "expect": "no-match"
+ },
+ {
+  "name": "reax-1.5 registers + kimi-k3.1-pro-kata450 InitData",
+  "envelope": "../registry-v7/source-captures/reax-1-5-20261216T111410Z/envelope.json",
+  "verification": "../registry-v7/source-captures/reax-1-5-20261216T111410Z/verification.json",
+  "mrconfigid": "0c1be93d2950b70309915db78bee0fdd1b17c01b71beedf3fcb2301418a3cae81037b488e5373e4729e59bd9dd83c2df",
+  "expect": "no-match"
+ },
+ {
+  "name": "deepseek-1214 registers + kimi-k3.1-pro-kata450 InitData",
+  "envelope": "../registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/envelope.json",
+  "verification": "../registry-v6/source-captures/deepseek-v4-1-flash-1214-20261215T063845Z/verification.json",
+  "mrconfigid": "0c1be93d2950b70309915db78bee0fdd1b17c01b71beedf3fcb2301418a3cae81037b488e5373e4729e59bd9dd83c2df",
+  "expect": "no-match"
+ },
+ {
+  "name": "kimi before the restart (2026-12-08 quote, retired record)",
+  "envelope": "../registry-g2/source-captures/kimi-k3-1-pro-20261208T170016Z/envelope.json",
+  "verification": "../registry-g2/source-captures/kimi-k3-1-pro-20261208T170016Z/verification.json",
+  "expect": "no-match"
+ },
+ {
+  "name": "mimo before the restart (2026-12-08 quote, retired record)",
+  "envelope": "../registry-g2/source-captures/mimo-v2-6-pro-20261208T170855Z/envelope.json",
+  "verification": "../registry-g2/source-captures/mimo-v2-6-pro-20261208T170855Z/verification.json",
+  "expect": "no-match"
+ }
+]

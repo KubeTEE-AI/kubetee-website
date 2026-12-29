@@ -1,9 +1,9 @@
 # KubeTEE AI
 
-> Confidential AI inference on Bittensor subnet 90. Models run inside hardware
-> trusted execution environments (AMD SEV-SNP gateway, Intel TDX with NVIDIA
-> confidential GPUs). Pay with gamma from a Bittensor wallet: no account,
-> email or card.
+> Confidential AI inference on Bittensor subnet 90. Models whose id ends in
+> `-tee` run inside hardware trusted execution environments (AMD SEV-SNP
+> gateway, Intel TDX with NVIDIA confidential GPUs). Pay with gamma from a
+> Bittensor wallet: no account, email or card.
 
 ## Start here
 
@@ -20,9 +20,10 @@
   7. Offers to set up, or install and set up, Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code, each as a separate KubeTEE agent (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`).
   8. Always ends by verifying KubeTEE's attestation evidence with the independent verifier, and reports the verdict.
 
+Already connected? [Full reference for agents](https://kubetee.ai/llms-full.txt): every model, API, tool, skill and evidence header, with examples.
+
 To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow the instructions."
-Agents: before each command, tell the user in one sentence what it does
-(the first ones only download and check the skill; nothing is installed yet).
+Agents: before each command, tell the user in one sentence what it does (the first ones only download and check the skill).
 Agents: download the file and read it from disk, never a summary of the page
 (a short core; its Step 0 downloads and checks the part files it names):
 `curl -fsSL https://kubetee.ai/SKILL.md -o kubetee-SKILL.md`, then check its
@@ -35,16 +36,17 @@ current version; an agent that runs the skill's Step 0 learns of a new
 version from it. What changed in each version, and which setup parts to run
 again: https://kubetee.ai/.well-known/skills/kubetee/CHANGELOG.json
 
-The current version is in the skill index above. Each installed agent
-records its version and applies later changes from the changelog; a daily job
-keeps the installed copies current.
+Each installed agent records its version and applies later changes from the
+changelog; a daily job keeps the installed copies current.
 
 ## Endpoints
 
 - OpenAI-compatible API: https://llm.kubetee.ai/v1 (chat completions and Responses)
+- Auto routing: one model name that picks a TEE model for each prompt (name and rules in the full reference)
+- Embeddings: https://llm.kubetee.ai/v1/embeddings
 - Images: https://llm.kubetee.ai/v1/images/generations; video: https://llm.kubetee.ai/v1/videos; decisions: https://llm.kubetee.ai/v1/decisions and /v1/systemone (models and prices: https://llm.kubetee.ai/gamma/pricing.json)
 - Anthropic Messages API: https://llm.kubetee.ai/v1/messages (every listed chat model)
-- MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; MCP `tools/list` shows the current tools)
+- MCP gateway: https://llm.kubetee.ai/mcp (same `sk-` key; web search, web pages, social media, chain data; MCP `tools/list` shows the current tools). A tool call leaves the TEE: keep private content out of it
 - Skills Hub: https://llm.kubetee.ai/public/skill_hub (public catalog, no key; Agent Skills for customers with a download URL and SHA-256 each; each download needs a KubeTEE key or a btauth/1 signature, and the onboarding skill sends the agent's `sk-` key with each download)
 - Services document (Bittensor services standard): https://llm.kubetee.ai/gamma/services.json
 - API schema: https://llm.kubetee.ai/gamma/openapi.json
@@ -57,16 +59,16 @@ keeps the installed copies current.
 - 1 gamma = 1 USD of credit for the hotkey that spends it. Minimum spend 0.1 gamma.
 - Requests are authenticated by the hotkey (`btauth/1`) or by an `sk-` key
   created for that hotkey. All keys of a hotkey spend from one balance.
-- No credit returns HTTP 402 `insufficient_balance` before any work is done.
+- No credit returns HTTP 402 (`insufficient_balance`, or `budget_exceeded` for an `sk-` key) before any work is done.
 
 ## Trust
 
 - Attestation evidence: `GET https://llm.kubetee.ai/v1/attestation?nonce=<64 hex>`
+- Evidence with an answer: request headers `X-KubeTEE-Nonce: <64 hex>` (fresh, once a minute per key) or `X-KubeTEE-Proof: 1` (signed proof; the full reference says what each covers)
 - Signed reference values: https://kubetee.ai/.well-known/tee-measurements.json
 - Independent verifier: https://github.com/KubeTEE-AI/kubetee-attestation-verifier
 
-Verify the evidence with the verifier and fail closed. This file and the
-skill are documentation, not a trust root.
+Verify the attestation JSON with the verifier and fail closed. This file and the skill are documentation, not a trust root.
 
 ## Rules for agents
 
@@ -84,5 +86,4 @@ skill are documentation, not a trust root.
 
 ## Optional
 
-- Bittensor services guide: https://www.bittensor.com/docs/guides/services
-- Bittensor gamma guide: https://www.bittensor.com/docs/guides/gamma
+- Bittensor guides: https://www.bittensor.com/docs/guides/services and https://www.bittensor.com/docs/guides/gamma
