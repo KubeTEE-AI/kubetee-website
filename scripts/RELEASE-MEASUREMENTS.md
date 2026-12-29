@@ -172,9 +172,9 @@ with the same key and signer (`scripts/withdraw-release-measurement.py`,
   root, not published). `derive-production-release.py` refuses to sign a
   withdrawn tuple again unless dispatched with `allow_withdrawn: true`, which
   also moves the signing job to `measurements-signing`.
-- Every derivation prints `UNPROMOTED DERIVED ENTRY` for derived entries that
-  are neither current nor previous production and not for the candidate image
-  (an early entry orphaned by a staging re-roll), so they can be withdrawn.
+- Every derivation prints a workflow warning for each derived entry that is
+  neither current nor previous production nor the requested tuple: an early
+  entry orphaned by a staging re-roll, or by a new head of the same change.
   Nothing withdraws them automatically.
 
 Nothing in the release chain dispatches the withdrawal.
@@ -435,8 +435,8 @@ older entries matching the root current or previous production identity, plus
 the two most recently derived production entries (by `derivation.derived_at`).
 Every kept derived entry also keeps the staging entry it was derived from: a
 later change that keeps the image derives from that same measurement.
-The root current record is not updated by the derivation lane, so without the
-last rule a live production entry could age out behind newer staging entries. For
+The root current record is not updated by the derivation lane, so without these
+two rules a live production entry could age out behind newer staging entries. For
 v11 `previous`, which lacks a measurement, protection conservatively matches its
 full `image_ref` and `host_data`; this is retention only, never admission.
 

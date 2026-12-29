@@ -142,8 +142,12 @@ def test_the_list_is_never_emptied():
 
 def test_a_derived_early_entry_is_withdrawn_and_reported_unpromoted():
     before = document(EARLY, STAGING, CURRENT, PREVIOUS)
-    assert release_measurements.unpromoted_derived_entries(before, keep_image_ref=image(9)) == [EARLY]
-    assert release_measurements.unpromoted_derived_entries(before, keep_image_ref=EARLY["image_ref"]) == []
+    unpromoted = release_measurements.unpromoted_derived_entries
+    assert unpromoted(before, keep=(image(9), "99" * 32)) == [EARLY]
+    assert unpromoted(before, keep=(EARLY["image_ref"], EARLY["host_data"])) == []
+    # Another early entry of the same image (an earlier head of the same
+    # change) is an orphan too, not a sibling to stay silent about.
+    assert unpromoted(before, keep=(EARLY["image_ref"], "99" * 32)) == [EARLY]
     after, withdrawn = release_measurements.withdraw_release_measurement(
         before, image_ref=EARLY["image_ref"], host_data=EARLY["host_data"],
     )

@@ -403,13 +403,16 @@ def record_withdrawal(
     return updated
 
 
-def unpromoted_derived_entries(document: dict[str, Any], *, keep_image_ref: str) -> list[dict[str, Any]]:
+def unpromoted_derived_entries(
+    document: dict[str, Any], *, keep: tuple[str, str],
+) -> list[dict[str, Any]]:
     """Return derived entries that are neither current nor previous production
-    and are not for ``keep_image_ref``: early entries whose release was
-    re-rolled or dropped. They stay admitted until retention or a withdrawal."""
+    and are not the ``(image_ref, host_data)`` in ``keep``: early entries whose
+    release was re-rolled or dropped, or whose change got another head. They
+    stay admitted until retention or a withdrawal."""
     return [
         entry for entry in accepted_release_entries(document)
         if is_derived(entry)
-        and entry["image_ref"] != keep_image_ref
+        and (entry["image_ref"], entry["host_data"]) != tuple(keep)
         and not _is_protected_production_entry(entry, document)
     ]

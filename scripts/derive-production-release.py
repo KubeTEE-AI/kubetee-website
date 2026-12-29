@@ -111,8 +111,8 @@ def main() -> int:
                 "allow_withdrawn (a reviewed dispatch)"
             )
         for orphan in release_measurements.unpromoted_derived_entries(
-                repository_document, keep_image_ref=entry["image_ref"]):
-            print("UNPROMOTED DERIVED ENTRY (withdraw it if its release was dropped): "
+                repository_document, keep=(entry["image_ref"], entry["host_data"])):
+            print("::warning title=Unpromoted derived entry::Withdraw it if its release was dropped: "
                   + json.dumps({"image_ref": orphan["image_ref"], "host_data": orphan["host_data"]},
                                sort_keys=True))
         if action == "already-admitted":

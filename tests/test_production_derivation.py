@@ -422,6 +422,19 @@ def test_cli_signs_a_new_revision_with_the_derived_entry(tmp_path):
     )
 
 
+def test_cli_warns_about_an_orphaned_early_entry_of_the_same_image(tmp_path):
+    orphan = production_derivation.production_entry(
+        staging_entry(), host_data="9d" * 32, fleet_commit=FLEET_COMMIT,
+        website_run_id=1, derived_at="2026-12-04T00:00:00Z",
+    )
+    live = signed(document(staging_entry(), orphan))
+    result = invoke(tmp_path, live, live)
+    assert result.returncode == 0, result.stderr
+    warnings = [line for line in result.stdout.splitlines() if line.startswith("::warning ")]
+    assert len(warnings) == 1
+    assert IMAGE in warnings[0] and "9d" * 32 in warnings[0]
+
+
 def withdrawn_record(tmp_path):
     path = tmp_path / "withdrawals.json"
     path.write_text(json.dumps({"withdrawn": [{
