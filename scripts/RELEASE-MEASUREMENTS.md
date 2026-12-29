@@ -158,9 +158,10 @@ release the document's top-level current record and moves the old one to
    a URL with user information or a parameter named like a credential: the
    command line is published, so it must hold nothing secret.
 4. `promote` (environment `staging-release-signing`) verifies the public and
-   repository documents, returns `already-current` without signing when the
-   release is already current, and otherwise authenticates fresh evidence from
-   all three production replicas and applies
+   repository documents and authenticates fresh evidence from all three
+   production replicas. When the current record already names the image, the
+   host_data and the launch measurement those reports carry, it returns
+   `already-current` without signing. Otherwise it applies
    `scripts/production_promotion.py`: the exact tuple must already be an
    entry, every pod must report the candidate host_data with one launch
    measurement, and no CHIP_ID may be revoked. That measurement must equal the
@@ -184,8 +185,12 @@ release the document's top-level current record and moves the old one to
 The job then validates the schema, requires a published command line to hash
 to `snp.guest.kernel_cmdline_sha256`, commits, dispatches `deploy.yml` and
 reads the public document back with `check-release-publication.py
---require-current` (exit 3 means the tuple is allowlisted but another release
-is current).
+--measurement <the live one> --require-current`. Exit 3 means that the tuple
+is allowlisted but the current record names another release, or the same
+release on another launch measurement. A caller that passes no `--measurement`
+for a release that is signed on more than one also gets exit 3, because the
+document alone cannot say which one runs; dispatch the promotion then, it asks
+the live replicas.
 
 ### Another Kata version
 
@@ -196,7 +201,7 @@ each version as a whole: the commit of the release tag, the SHA-256 of the
 official archive, the firmware and kernel hashes, the vCPUs, the CPU model,
 the command line and the measurement they give. `recompute-kata-releases.yml`
 recomputes every pinned measurement from its archive on each pull request
-that changes the pins or the script.
+that changes the pins, the script or a module it imports.
 
 A release on another version goes through the same steps. Staging is measured
 from its live reports, and the production entry is derived from that
@@ -218,6 +223,14 @@ pin. An unknown version, a mix of old and new values, replicas on both
 versions, or a version that the live reports do not show is refused. Going
 back to an earlier pinned version is the same promotion, so keep that
 version's pin.
+
+The current release can restart on another version without any change of its
+image or InitData. The record then describes a guest that no replica runs, so
+the release does not count as current: the same dispatch promotes it again, by
+the same rules, and `previous` names the same release. Without an entry for
+the new measurement, or while the replicas run on both versions, it is
+refused. Sign that entry before the first replica restarts: until then a
+client that checks the reports refuses the replica.
 
 During the rollout, replicas of both versions answer. Each report matches its
 own entry: the new one is published before the rollout starts, and the
@@ -251,8 +264,8 @@ the workflow for that release with `kernel_cmdline`. The `guest` job must
 reproduce the signed launch measurement from it, and its hash must equal the
 signed `kernel_cmdline_sha256`. The `promote` job then signs one revision
 that adds the field and bumps the version (action `publish-kernel-cmdline`),
-without reading production evidence, because no identity changes. The same
-dispatch a second time signs nothing.
+after the live reports showed that production still runs on that launch
+measurement. The same dispatch a second time signs nothing.
 
 It holds nothing secret: Kata builds it from its configuration, the
 dm-verity parameters of the guest image and the pod's kernel parameters, and
@@ -312,6 +325,7 @@ python3 -m venv /tmp/kubetee-check
 /tmp/kubetee-check/bin/python scripts/check-release-publication.py --document /tmp/tee-measurements.json \
   --image-ref "$(jq -r .provenance.image_ref /tmp/tee-measurements.json)" \
   --host-data "$(jq -r .snp.host_data.sha384_uncompressed_initdata_toml_prefix32 /tmp/tee-measurements.json)" \
+  --measurement "$(jq -r .snp.launch_measurement.sha384 /tmp/tee-measurements.json)" \
   --require-current --require-kernel-cmdline
 ```
 

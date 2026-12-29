@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from pathlib import Path
+import re
 
+import pytest
 import yaml
 
 WORKFLOW = Path(__file__).resolve().parent.parent / ".github/workflows/promote-production-release.yml"
@@ -84,6 +86,13 @@ def test_a_new_launch_class_is_recomputed_without_secrets_and_gates_the_promotio
     assert pinned["if"] == "inputs.kernel_cmdline == ''"
     assert '--candidate-image-ref "$CANDIDATE_IMAGE_REF"' in pinned["run"]
     assert '--candidate-host-data "$REQUESTED_HOST_DATA"' in pinned["run"]
+    # What each step hands over is what the job hands over.
+    assert guest["outputs"] == {
+        "update": "${{ steps.recompute.outputs.update }}",
+        "pinned_updates": "${{ steps.pinned.outputs.updates }}",
+    }
+    assert (given["id"], pinned["id"]) == ("recompute", "pinned")
+    assert 'echo "update=' in given["run"] and 'echo "updates=' in pinned["run"]
     assert "environment" not in guest
     assert guest["permissions"] == {"contents": "read"}
     assert "secrets." not in yaml.safe_dump(guest)
@@ -138,8 +147,33 @@ def test_publication_reads_back_the_current_record_after_pages():
     readback = "- name: Read back public publication before declaring success"
     assert text.index(deploy) < text.index(readback)
     assert text.count("--require-current") == 2
-    assert "continue-on-error" not in text
     assert "derive-production-release.py" not in text and "measure-release.py" not in text
+
+
+def test_the_read_backs_name_the_launch_measurement_the_live_reports_carry():
+    steps = {step["name"]: step for step in load()["jobs"]["promote"]["steps"]}
+    sign = steps["Authenticate every production replica, promote and sign"]["run"]
+    assert '["measurement"]' in sign and 'echo "measurement=$MEASUREMENT" >> "$GITHUB_OUTPUT"' in sign
+    assert '[[ "$MEASUREMENT" =~ ^[0-9a-f]{96}$ ]]' in sign
+    for name in (
+        "Independently admit the new current record from the signed file",
+        "Read back public publication before declaring success",
+    ):
+        assert steps[name]["env"]["MEASUREMENT"] == "${{ steps.promote.outputs.measurement }}", name
+        assert '--measurement "$MEASUREMENT"' in steps[name]["run"], name
+        assert "--require-current" in steps[name]["run"], name
+    # A release that is already current is read back as well.
+    assert "if" not in steps["Read back public publication before declaring success"]
+
+
+@pytest.mark.parametrize("workflow", ["promote-production-release.yml", "recompute-kata-releases.yml"])
+def test_no_step_may_fail_and_every_action_is_pinned_by_commit(workflow):
+    text = (WORKFLOW.parent / workflow).read_text()
+    assert "continue-on-error" not in text
+    used = [step["uses"] for job in yaml.safe_load(text)["jobs"].values() for step in job["steps"] if "uses" in step]
+    assert used
+    for action in used:
+        assert re.fullmatch(r"[\w.-]+/[\w./-]+@[0-9a-f]{40}", action), action
 
 
 def test_the_command_line_of_the_current_release_is_published_like_a_promotion():
@@ -174,7 +208,7 @@ def test_the_command_line_of_the_current_release_is_published_like_a_promotion()
     assert "git add public/.well-known/tee-measurements.json" in commit["run"]
     # The release was current before, so the read-back looks for the new field.
     readback = steps["Read back public publication before declaring success"]
-    assert readback["env"] == {"ACTION": "${{ steps.promote.outputs.action }}"}
+    assert readback["env"]["ACTION"] == "${{ steps.promote.outputs.action }}"
     assert 'if [ "$ACTION" = "publish-kernel-cmdline" ]; then' in readback["run"]
     assert "EXTRA=(--require-kernel-cmdline)" in readback["run"]
     assert '--require-current "${EXTRA[@]}"' in readback["run"]

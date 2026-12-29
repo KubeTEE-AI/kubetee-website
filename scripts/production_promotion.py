@@ -357,10 +357,31 @@ def _current_identity(document: dict[str, Any]) -> tuple[str, str, str]:
         raise ValueError("document has no complete current production record") from exc
 
 
-def is_current(document: dict[str, Any], *, image_ref: str, host_data: str) -> bool:
-    """Return whether the current record already names this exact release."""
-    current_image, _, current_host_data = _current_identity(document)
-    return current_image == image_ref and current_host_data == host_data
+def is_current(document: dict[str, Any], *, image_ref: str, host_data: str, measurement: str) -> bool:
+    """Return whether the current record describes this release as it runs.
+
+    ``measurement`` is the one the live reports carry. The same image and
+    InitData in a guest with another launch measurement (another Kata version,
+    another command line) is not current: the record describes a guest that no
+    replica runs any more.
+    """
+    return _current_identity(document) == (image_ref, measurement, host_data)
+
+
+def live_identity(
+    document: dict[str, Any], observations: Any, *, host_data: str, expected_pods: int = 3,
+) -> tuple[str, list[dict[str, str]]]:
+    """Return the one launch measurement the live reports carry, and the pods."""
+    attestation = document.get("attestation")
+    if not isinstance(attestation, dict) or not isinstance(attestation.get("machine_identity"), dict):
+        raise ValueError("document has no machine identity record")
+    revoked = {
+        entry["chip_id"] for entry in attestation["machine_identity"].get("revoked", [])
+        if isinstance(entry, dict) and isinstance(entry.get("chip_id"), str)
+    }
+    return _validate_observations(
+        observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
+    )
 
 
 def _validate_observations(
@@ -419,6 +440,8 @@ def promote(
     previous current record becomes ``previous``; ``release_measurements`` is
     kept byte for byte. ``guest_update`` is the recomputation described in the
     module docstring, required exactly when the launch measurement changes.
+    The current release whose guests restarted with another launch measurement
+    is promoted by the same rules; ``previous`` then names the same release.
     """
     tag, digest = _split_image_ref(image_ref)
     _require(_HEX64, host_data, "host_data")
@@ -442,19 +465,12 @@ def promote(
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise ValueError("document has no positive version")
     current_image, current_measurement, current_host_data = _current_identity(document)
-    if current_image == image_ref and current_host_data == host_data:
-        raise ValueError("the candidate is already the current production record")
     entries = release_measurements.accepted_release_entries(document)
-    attestation = document.get("attestation")
-    if not isinstance(attestation, dict) or not isinstance(attestation.get("machine_identity"), dict):
-        raise ValueError("document has no machine identity record")
-    revoked = {
-        entry["chip_id"] for entry in attestation["machine_identity"].get("revoked", [])
-        if isinstance(entry, dict) and isinstance(entry.get("chip_id"), str)
-    }
-    measurement, pods = _validate_observations(
-        observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
+    measurement, pods = live_identity(
+        document, observations, host_data=host_data, expected_pods=expected_pods,
     )
+    if is_current(document, image_ref=image_ref, host_data=host_data, measurement=measurement):
+        raise ValueError("the candidate is already the current production record")
     if guest_update is not None:
         guest_update = _validated_guest_update(guest_update)
     if measurement != current_measurement:

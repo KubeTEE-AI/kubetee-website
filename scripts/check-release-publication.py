@@ -96,7 +96,8 @@ def main() -> int:
     parser.add_argument(
         "--require-current", action="store_true",
         help="also require the top-level current production record to name this "
-             "image_ref and host_data (exit 3 when it names another release)",
+             "image_ref, host_data and measurement (exit 3 when it names another one, "
+             "or when the release is signed on several and --measurement names none)",
     )
     parser.add_argument(
         "--require-kernel-cmdline", action="store_true",
@@ -126,10 +127,23 @@ def main() -> int:
         if args.require_current:
             current_image = document["provenance"]["image_ref"]
             current_host_data = document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"]
+            current_measurement = document["snp"]["launch_measurement"]["sha384"]
+            named = f"{current_image} host_data={current_host_data} measurement={current_measurement}"
             if (current_image, current_host_data) != (args.image_ref, args.host_data):
-                print(f"NOT CURRENT: the production record names {current_image} host_data={current_host_data}")
+                print(f"NOT CURRENT: the production record names {named}")
                 return 3
-            print(f"CURRENT: the production record names {current_image} host_data={current_host_data}")
+            # The same release can run in guests with another launch measurement.
+            # The document cannot say which one runs, so a caller that names none
+            # gets an answer only while there is one.
+            if {entry["measurement"] for entry in matches} != {current_measurement}:
+                print(
+                    f"NOT CURRENT: the production record names {named}; the release is also signed on "
+                    "another launch measurement, so name the one production runs with --measurement"
+                    if args.measurement is None
+                    else f"NOT CURRENT: the production record names {named}"
+                )
+                return 3
+            print(f"CURRENT: the production record names {named}")
         if args.require_kernel_cmdline:
             # Imported here: the checks above keep their imports as they were.
             import production_promotion

@@ -49,6 +49,16 @@ def key_pem():
     )
 
 
+def is_current(document, **changes):
+    return production_promotion.is_current(
+        document, **{"image_ref": IMAGE, "host_data": HOST_DATA, "measurement": MEASUREMENT, **changes})
+
+
+def ends_differently(value):
+    """The same value but for its last hex digit."""
+    return value[:-1] + ("0" if value[-1] != "0" else "1")
+
+
 def document_with_candidate(measurement=MEASUREMENT, base=LIVE):
     # The synthetic candidate must survive retention as the real allowlist grows.
     measured_at = (
@@ -178,9 +188,18 @@ def test_the_promoted_and_signed_document_validates_and_protects_current_and_pre
 
 def test_a_release_that_is_already_current_is_reported_and_never_promoted_twice():
     updated = promote()
-    assert production_promotion.is_current(updated, image_ref=IMAGE, host_data=HOST_DATA)
+    assert is_current(updated)
     with pytest.raises(ValueError, match="already the current"):
         promote(updated)
+
+
+def test_a_release_on_another_launch_measurement_is_not_the_current_record():
+    updated = promote()
+    assert not is_current(updated, measurement=NEW_MEASUREMENT)
+    # Not even one that only ends differently.
+    assert not is_current(updated, measurement=ends_differently(MEASUREMENT))
+    assert not is_current(updated, host_data=ends_differently(HOST_DATA))
+    assert not is_current(updated, image_ref=ends_differently(IMAGE))
 
 
 @pytest.mark.parametrize("changes, message", [
@@ -300,7 +319,7 @@ def test_a_recomputed_command_line_change_becomes_current():
     for key, value in before["snp"]["launch_measurement"].items():
         if key != "sha384":
             assert updated["snp"]["launch_measurement"][key] == value, key
-    assert production_promotion.is_current(updated, image_ref=IMAGE, host_data=HOST_DATA)
+    assert is_current(updated, measurement=NEW_MEASUREMENT)
     assert updated["previous"]["image_ref"] == before["provenance"]["image_ref"]
     assert updated["release_measurements"] == before["release_measurements"]
 
@@ -662,17 +681,28 @@ def test_cli_signs_once_and_reports_already_current(tmp_path, monkeypatch):
     argv = _cli_argv(tmp_path)
     monkeypatch.setattr(sys, "argv", argv)
     assert promote_cli.main() == 0
-    assert json.loads((tmp_path / "result.json").read_text())["action"] == "promote"
+    assert json.loads((tmp_path / "result.json").read_text()) == {
+        "action": "promote", "version": signed["version"] + 1, "measurement": MEASUREMENT,
+    }
     promoted = json.loads((tmp_path / "document.json").read_text())
     promote_cli.checker.verify_document_signature(promoted, key_document)
     assert promoted["provenance"]["image_ref"] == IMAGE
     assert promoted["version"] == signed["version"] + 1
 
     (tmp_path / "public.json").write_text(json.dumps(promoted))
-    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: pytest.fail("no evidence needed"))
     assert promote_cli.main() == 0
-    assert json.loads((tmp_path / "result.json").read_text()) == {"action": "already-current"}
+    assert json.loads((tmp_path / "result.json").read_text()) == {
+        "action": "already-current", "measurement": MEASUREMENT,
+    }
     assert json.loads((tmp_path / "document.json").read_text()) == promoted
+
+    # Current is what the live reports say, so without them nothing is reported.
+    (tmp_path / "result.json").unlink()
+    for unproven in (observations()[:2], new_class_observations(), observations(**{PODS[0]: {"host_data": "2a" * 32}})):
+        monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: unproven)
+        assert promote_cli.main() == 1
+        assert not (tmp_path / "result.json").exists()
+        assert json.loads((tmp_path / "document.json").read_text()) == promoted
 
     # A refused promotion never writes the document.
     (tmp_path / "document.json").write_text(json.dumps(signed))
@@ -711,8 +741,34 @@ def test_cli_promotes_a_new_launch_class_only_with_its_recomputation(tmp_path, m
 # describes that guest comes from one pinned release, or the promotion refuses.
 # The tests put their own version into the document, so they hold whatever
 # version the live document names; both directions are a promotion (the second
-# is a rollback).
+# is a rollback). The promotion runs them against the live document before it
+# signs, so they must also hold for every document that can follow it.
 VERSION_CHANGES = [("4.4.0", "4.5.0"), ("4.5.0", "4.4.0")]
+
+
+def listed_on(document, version, *, every=False):
+    """The document with its current release, or every one, also signed on this version."""
+    measurement = kata_releases.KATA_RELEASES[version]["launch_measurement"]
+    document = deepcopy(document)
+    document.pop("signature", None)
+    current = document["provenance"]["image_ref"]
+    listed = {release_measurements._release_identity(entry) for entry in document["release_measurements"]}
+    for entry in list(document["release_measurements"]):
+        identity = (entry["image_ref"], measurement, entry["host_data"])
+        if (every or entry["image_ref"] == current) and identity not in listed:
+            listed.add(identity)
+            document["release_measurements"].append({**deepcopy(entry), "measurement": measurement})
+    return document
+
+
+def documents_that_can_follow():
+    documents = {"live": LIVE}
+    for _, version in VERSION_CHANGES:
+        documents[f"current release also on {version}"] = listed_on(LIVE, version)
+        documents[f"every release also on {version}"] = listed_on(LIVE, version, every=True)
+        documents[f"current record on {version}"] = on_kata(LIVE, version)
+        documents[f"current record moved to {version}"] = on_kata(listed_on(LIVE, version, every=True), version)
+    return documents
 
 
 def on_kata(document, version):
@@ -722,9 +778,13 @@ def on_kata(document, version):
     document.pop("signature", None)
     old = document["snp"]["launch_measurement"]["sha384"]
     document["snp"]["launch_measurement"]["sha384"] = release["launch_measurement"]
+    # A release that is listed on both versions keeps one entry.
+    entries = {}
     for entry in document["release_measurements"]:
         if entry["measurement"] == old:
             entry["measurement"] = release["launch_measurement"]
+        entries.setdefault(release_measurements._release_identity(entry), entry)
+    document["release_measurements"] = list(entries.values())
     document["snp"]["guest"].update({
         "kata_version": version,
         "kata_commit": release["commit"],
@@ -758,26 +818,27 @@ def kata_update(version, **changes):
     return update
 
 
-def version_change_document(old, new):
+def version_change_document(old, new, base=LIVE):
     """Production runs on ``old``; the candidate was measured on ``new``."""
     return document_with_candidate(
-        measurement=kata_releases.KATA_RELEASES[new]["launch_measurement"], base=on_kata(LIVE, old),
+        measurement=kata_releases.KATA_RELEASES[new]["launch_measurement"], base=on_kata(base, old),
     )
 
 
-def promote_version_change(old, new, **changes):
+def promote_version_change(old, new, base=LIVE, **changes):
     arguments = {
         "observations": new_class_observations(kata_releases.KATA_RELEASES[new]["launch_measurement"]),
         "guest_update": kata_update(new),
     }
     arguments.update(changes)
-    return promote(version_change_document(old, new), **arguments)
+    return promote(version_change_document(old, new, base), **arguments)
 
 
 @pytest.mark.parametrize("old, new", VERSION_CHANGES)
-def test_a_pinned_kata_version_change_becomes_current_as_a_whole(old, new):
-    before, release = version_change_document(old, new), kata_releases.KATA_RELEASES[new]
-    updated = promote_version_change(old, new)
+@pytest.mark.parametrize("base", documents_that_can_follow().values(), ids=documents_that_can_follow())
+def test_a_pinned_kata_version_change_becomes_current_as_a_whole(old, new, base):
+    before, release = version_change_document(old, new, base), kata_releases.KATA_RELEASES[new]
+    updated = promote_version_change(old, new, base)
     # Exactly the guest a document that always ran on the new version describes.
     expected = on_kata(before, new)["snp"]["guest"]
     expected["agent_policy_ref"] = updated["snp"]["guest"]["agent_policy_ref"]
@@ -926,6 +987,151 @@ def test_cli_ignores_a_pinned_recomputation_the_pods_do_not_need(tmp_path, monke
     assert promoted["snp"]["guest"]["kata_version"] == LIVE["snp"]["guest"]["kata_version"]
 
 
+def test_every_value_of_another_kata_version_is_published_from_its_pin(monkeypatch):
+    # The two pinned releases share their firmware and vCPU count, so a made-up
+    # third one shows that these are published too.
+    pin = {
+        **kata_releases.KATA_RELEASES["4.5.0"],
+        "commit": "1c" * 20, "firmware_sha256": "1d" * 32, "kernel_sha256": "1e" * 32,
+        "vcpus": 17, "launch_measurement": "1f" * 48, "kernel_cmdline": "console=hvc0 init=/sbin/made-up",
+    }
+    shared = [name for name in pin if name != "vcpu_type" and any(
+        pin[name] == release[name] for release in kata_releases.KATA_RELEASES.values())]
+    assert not {"commit", "firmware_sha256", "kernel_sha256", "vcpus", "launch_measurement", "kernel_cmdline"} & set(shared)
+    monkeypatch.setitem(kata_releases.KATA_RELEASES, "9.9.9", pin)
+    updated = promote_version_change("4.4.0", "9.9.9")
+    guest = updated["snp"]["guest"]
+    assert updated["snp"]["launch_measurement"]["sha384"] == pin["launch_measurement"]
+    assert {name: guest[name] for name in (
+        "kata_version", "kata_commit", "firmware_sha256", "kernel_sha256", "effective_vcpus", "cpu_family",
+        "kernel_cmdline", "kernel_cmdline_sha256", "composition_ref",
+    )} == {
+        "kata_version": "9.9.9",
+        "kata_commit": pin["commit"],
+        "firmware_sha256": "sha256:" + pin["firmware_sha256"],
+        "kernel_sha256": "sha256:" + pin["kernel_sha256"],
+        "effective_vcpus": 17,
+        "cpu_family": pin["vcpu_type"],
+        "kernel_cmdline": pin["kernel_cmdline"],
+        "kernel_cmdline_sha256": "sha256:" + production_promotion.kernel_cmdline_sha256(pin["kernel_cmdline"]),
+        "composition_ref": "https://github.com/kata-containers/kata-containers/blob/9.9.9/versions.yaml",
+    }
+    signed = promote_cli.measure_release.publisher.sign_record(updated, key_pem())
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(signed)
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_a_live_measurement_that_only_ends_differently_from_the_recomputed_one_is_refused(old, new):
+    # The allowlist names what the pods report, so only the comparison with the
+    # recomputation can refuse it.
+    live = ends_differently(kata_releases.KATA_RELEASES[new]["launch_measurement"])
+    document = document_with_candidate(measurement=live, base=on_kata(LIVE, old))
+    with pytest.raises(ValueError, match="is not the one the live reports carry"):
+        promote(document, observations=new_class_observations(live), guest_update=kata_update(new))
+
+
+# The same release, image and InitData unchanged, whose guests restarted on
+# another Kata version: the record describes a guest nobody runs any more.
+def restarted_document(old, new, *, listed=True):
+    """The candidate is the current record on ``old`` and may be listed on ``new``."""
+    values = {version: kata_releases.KATA_RELEASES[version]["launch_measurement"] for version in (old, new)}
+    current = promote(
+        document_with_candidate(measurement=values[old], base=on_kata(LIVE, old)),
+        observations=new_class_observations(values[old]),
+    )
+    return document_with_candidate(measurement=values[new], base=current) if listed else current
+
+
+def on(version):
+    return new_class_observations(kata_releases.KATA_RELEASES[version]["launch_measurement"])
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_the_current_release_on_another_kata_version_becomes_current_again(old, new):
+    before = restarted_document(old, new)
+    old_value, new_value = (kata_releases.KATA_RELEASES[version]["launch_measurement"] for version in (old, new))
+    assert is_current(before, measurement=old_value) and not is_current(before, measurement=new_value)
+    updated = promote(before, observations=on(new), guest_update=kata_update(new))
+    assert is_current(updated, measurement=new_value) and not is_current(updated, measurement=old_value)
+    assert updated["version"] == before["version"] + 1
+    assert updated["release_measurements"] == before["release_measurements"]
+    expected = on_kata(before, new)["snp"]
+    assert updated["snp"] == expected
+    # The release itself did not change: the record before it is the same one.
+    assert updated["provenance"] == before["provenance"]
+    assert updated["previous"]["image_ref"] == IMAGE
+    assert updated["previous"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] == HOST_DATA
+    assert updated["previous"]["version"] == before["version"]
+    # Later entries evict neither: a server can still go back.
+    crowded = updated
+    for index in range(7):
+        crowded = document_with_candidate(measurement=f"{0x60 + index:02x}" * 48, base=crowded)
+    for value in (old_value, new_value):
+        assert release_measurements.release_is_admitted(
+            crowded, image_ref=IMAGE, measurement=value, host_data=HOST_DATA)
+    signed = promote_cli.measure_release.publisher.sign_record(updated, key_pem())
+    jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(signed)
+    # And back again.
+    returned = promote(updated, observations=on(old), guest_update=kata_update(old))
+    assert is_current(returned, measurement=old_value)
+    assert returned["snp"] == on_kata(before, old)["snp"]
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_the_current_release_on_another_kata_version_follows_the_rules_of_a_new_release(old, new):
+    listed = restarted_document(old, new)
+    with pytest.raises(ValueError, match="need a reviewed update"):
+        promote(listed, observations=on(new))
+    with pytest.raises(ValueError, match="not an entry of the signed document"):
+        promote(restarted_document(old, new, listed=False), observations=on(new), guest_update=kata_update(new))
+    with pytest.raises(ValueError, match="more than one launch measurement"):
+        promote(listed, observations=[on(new)[0], *on(old)[1:]], guest_update=kata_update(new))
+    with pytest.raises(ValueError, match="already the current"):
+        promote(listed, observations=on(old))
+
+
+@pytest.mark.parametrize("old, new", VERSION_CHANGES)
+def test_cli_never_reports_a_release_that_restarted_on_another_kata_version_as_current(old, new, tmp_path, monkeypatch):
+    key_document = _cli_key(tmp_path)
+    signed = promote_cli.measure_release.publisher.sign_record(restarted_document(old, new), key_pem())
+    (tmp_path / "public.json").write_text(json.dumps(signed))
+    (tmp_path / "document.json").write_text(json.dumps(signed))
+    updates = tmp_path / "updates.json"
+    argv = _cli_argv(tmp_path)
+    value = kata_releases.KATA_RELEASES[new]["launch_measurement"]
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: on(new))
+
+    # Without its recomputation it is refused, not reported as current.
+    updates.write_text("[]")
+    for arguments in (argv, argv + ["--pinned-guest-updates", str(updates)]):
+        monkeypatch.setattr(sys, "argv", arguments)
+        assert promote_cli.main() == 1
+        assert not (tmp_path / "result.json").exists()
+        assert json.loads((tmp_path / "document.json").read_text()) == signed
+
+    updates.write_text(json.dumps([kata_update(new)]))
+    # While the servers restart one by one there is no single guest to describe.
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: [on(new)[0], *on(old)[1:]])
+    assert promote_cli.main() == 1
+    assert json.loads((tmp_path / "document.json").read_text()) == signed
+
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: on(new))
+    assert promote_cli.main() == 0
+    assert json.loads((tmp_path / "result.json").read_text()) == {
+        "action": "promote", "version": signed["version"] + 1, "measurement": value,
+    }
+    promoted = json.loads((tmp_path / "document.json").read_text())
+    promote_cli.checker.verify_document_signature(promoted, key_document)
+    assert promoted["snp"]["guest"]["kata_version"] == new
+    assert promoted["snp"]["launch_measurement"]["sha384"] == value
+
+    # The same dispatch again signs nothing.
+    (tmp_path / "public.json").write_text(json.dumps(promoted))
+    assert promote_cli.main() == 0
+    assert json.loads((tmp_path / "result.json").read_text()) == {"action": "already-current", "measurement": value}
+    assert json.loads((tmp_path / "document.json").read_text()) == promoted
+
+
 # The current release's command line can be published without a new release:
 # one signed revision that adds the preimage of a hash that is already signed.
 def current_document(*, published=False):
@@ -945,7 +1151,7 @@ def test_publishing_the_command_line_adds_one_field_and_one_version():
     assert updated == expected
     signed = promote_cli.measure_release.publisher.sign_record(updated, key_pem())
     jsonschema.Draft202012Validator(SCHEMA, format_checker=jsonschema.FormatChecker()).validate(signed)
-    assert production_promotion.is_current(signed, image_ref=IMAGE, host_data=HOST_DATA)
+    assert is_current(signed)
 
 
 def test_a_command_line_that_is_already_published_is_not_signed_again():
@@ -1002,7 +1208,7 @@ def test_cli_publishes_the_command_line_of_the_current_release_once(tmp_path, mo
     signed = promote_cli.measure_release.publisher.sign_record(current_document(), key_pem())
     (tmp_path / "public.json").write_text(json.dumps(signed))
     (tmp_path / "document.json").write_text(json.dumps(signed))
-    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: pytest.fail("no evidence needed"))
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations())
 
     # A recomputation with another command line is refused and nothing is written.
     (tmp_path / "guest.json").write_text(json.dumps(recomputed(launch_measurement=MEASUREMENT)))
@@ -1012,10 +1218,17 @@ def test_cli_publishes_the_command_line_of_the_current_release_once(tmp_path, mo
     assert json.loads((tmp_path / "document.json").read_text()) == signed
     assert not (tmp_path / "result.json").exists()
 
+    # So is a good one while production runs on another launch measurement.
     (tmp_path / "guest.json").write_text(json.dumps(restated()))
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: new_class_observations())
+    assert promote_cli.main() == 1
+    assert json.loads((tmp_path / "document.json").read_text()) == signed
+    assert not (tmp_path / "result.json").exists()
+    monkeypatch.setattr(promote_cli, "collect", lambda **kwargs: observations())
+
     assert promote_cli.main() == 0
     assert json.loads((tmp_path / "result.json").read_text()) == {
-        "action": "publish-kernel-cmdline", "version": signed["version"] + 1,
+        "action": "publish-kernel-cmdline", "version": signed["version"] + 1, "measurement": MEASUREMENT,
     }
     published = json.loads((tmp_path / "document.json").read_text())
     promote_cli.checker.verify_document_signature(published, key_document)
@@ -1027,7 +1240,9 @@ def test_cli_publishes_the_command_line_of_the_current_release_once(tmp_path, mo
     # The same dispatch again signs nothing.
     (tmp_path / "public.json").write_text(json.dumps(published))
     assert promote_cli.main() == 0
-    assert json.loads((tmp_path / "result.json").read_text()) == {"action": "already-current"}
+    assert json.loads((tmp_path / "result.json").read_text()) == {
+        "action": "already-current", "measurement": MEASUREMENT,
+    }
     assert json.loads((tmp_path / "document.json").read_text()) == published
 
     # Without a recomputation the current release is still reported, not signed.
@@ -1035,5 +1250,7 @@ def test_cli_publishes_the_command_line_of_the_current_release_once(tmp_path, mo
     (tmp_path / "document.json").write_text(json.dumps(signed))
     monkeypatch.setattr(sys, "argv", _cli_argv(tmp_path))
     assert promote_cli.main() == 0
-    assert json.loads((tmp_path / "result.json").read_text()) == {"action": "already-current"}
+    assert json.loads((tmp_path / "result.json").read_text()) == {
+        "action": "already-current", "measurement": MEASUREMENT,
+    }
     assert json.loads((tmp_path / "document.json").read_text()) == signed
