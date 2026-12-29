@@ -74,7 +74,7 @@ export const prices: PriceRow[] = [
     src: 'https://openrouter.ai/tencent/hy4.1-flash',
     note: "Tencent's price on OpenRouter, read on 26 December 2026 and marked there as a 50% discount. It is lower than ours.",
   },
-  { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.06, 0.37], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing', note: "Alibaba's price in its international region. Its output price is $0.01 lower than ours." },
+  { id: 'qwen/qwen4-35b-a3b-tee', name: 'Qwen4 35B', maker: 'Alibaba', use: 'Agent tasks and office work', unit: tokens, ours: [0.06, 0.36], theirs: [0.06, 0.36], src: 'https://www.alibabacloud.com/help/en/model-studio/model-pricing', note: "Alibaba's price in its international region." },
   { id: 'thinkingmachines/inkling-2-mini-tee', name: 'Inkling 2 Mini', maker: 'Thinking Machines Lab', use: 'Coding help at a very low cost', unit: tokens, ours: [0.06, 0.24], theirs: [0.15, 0.5], src: 'https://tinker-docs.thinkingmachines.ai/tinker/models/models_and_pricing/' },
   { id: 'google/gemma-4-31b-turbo-tee', name: 'Gemma 4 31B', maker: 'Google', use: 'General questions and summaries', unit: tokens, ours: [0.12, 0.37], note: 'Google sells no paid service for this model.' },
   { id: 'qwen/qwen-image-tee', name: 'Qwen Image', maker: 'Alibaba', use: 'Makes an image from a description', unit: 'per image', ours: [0.0119375], note: 'We read no maker price for this exact model.' },
