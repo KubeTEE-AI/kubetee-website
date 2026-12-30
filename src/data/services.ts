@@ -4,6 +4,9 @@
 
 export const checked = '28 December 2026';
 
+/** The day on which every figure of the leaderboard tables was read. */
+export const boardsChecked = '30 December 2026';
+
 export interface Result {
   value: string;
   label: string;
@@ -13,7 +16,7 @@ export interface Result {
   src?: string;
 }
 
-/** The four independent leaderboards used for the like-for-like rows. */
+/** The independent leaderboards used for the like-for-like rows. */
 export const boards = {
   aa: {
     name: 'Artificial Analysis Intelligence Index',
@@ -39,6 +42,12 @@ export const boards = {
     what: 'overall score on long, practical tasks such as reports, bug fixes and apps, out of 100',
     src: 'https://livebench.ai/',
   },
+  cost: {
+    name: 'LiveBench, cost per solved task',
+    short: 'LiveBench, cost per solved task',
+    what: 'the cost of the LiveBench test for each task solved, in US dollars; lower is better. LiveBench works it out, and it is not our price',
+    src: 'https://livebench.ai/',
+  },
 } as const;
 
 type BoardKey = keyof typeof boards;
@@ -46,10 +55,11 @@ type Scores = Partial<Record<BoardKey, string>>;
 
 /** Current models of the three vendors, as each leaderboard printed them. */
 const rivals = {
-  haiku: { name: 'Claude Haiku 5.5', aa: '34', tb: '40.0%', vals: '57.18%', lb: '67.5' },
-  terra: { name: 'GPT-6.1 Terra', aa: '47', tb: '53.3%', vals: '59.84%', lb: '76.9' },
-  luna: { name: 'GPT-6 Luna', aa: '24', tb: '15.2%', lb: '58.3' },
-  grok: { name: 'Grok 4.7', aa: '34', tb: '38.8%', lb: '64.2' },
+  sonnet: { name: 'Claude Sonnet 5.6', aa: '59', tb: '69.4%', vals: '68.28%', lb: '82.8', cost: '$3.17' },
+  opus: { name: 'Claude Opus 5.6', aa: '65', tb: '70.3%', vals: '70.03%', lb: '87.4', cost: '$5.75' },
+  terra: { name: 'GPT-6.1 Terra', aa: '47', tb: '53.3%', vals: '59.84%', lb: '76.9', cost: '$0.71' },
+  luna: { name: 'GPT-6 Luna', aa: '24', tb: '15.2%', lb: '58.3', cost: '$0.14' },
+  grok: { name: 'Grok 4.7', aa: '34', tb: '38.8%', lb: '64.2', cost: '$4.77' },
 } satisfies Record<string, Scores & { name: string }>;
 
 type Rival = (typeof rivals)[keyof typeof rivals];
@@ -60,10 +70,12 @@ export interface Compare {
   rows: { board: { short: string }; values: (string | undefined)[] }[];
 }
 
-function compare(name: string, ours: Scores, picks: [Rival, Rival, Rival]): Compare {
+/** Claude 5.6 stands in every table; `closest` is the nearest model of OpenAI and of xAI. */
+function compare(name: string, ours: Scores, closest: [Rival, Rival]): Compare {
+  const picks: Rival[] = [rivals.sonnet, rivals.opus, ...closest];
   const keys = (Object.keys(boards) as BoardKey[]).filter((k) => ours[k]);
   return {
-    heads: [name, picks[0].name, picks[1].name, picks[2].name],
+    heads: [name, ...picks.map((p) => p.name)],
     rows: keys.map((k) => ({
       board: boards[k],
       values: [ours[k], ...picks.map((p) => (p as Scores)[k])],
@@ -87,7 +99,7 @@ export interface Model {
   /** Shown under the results, or in their place when there are none. */
   resultsNote?: string;
   compare?: Compare;
-  /** Heading of the comparison, when it is not with Anthropic, OpenAI and xAI. */
+  /** Heading of the comparison, when it is not with Claude 5.6, OpenAI and xAI. */
   compareHeading?: string;
   /** Plain sentences on the closest products, with or without a table. */
   versus: string;
@@ -96,7 +108,8 @@ export interface Model {
 /** LMArena's own copy of its leaderboards: rank, score and date of each model. */
 const arena = 'https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset';
 
-const small: [Rival, Rival, Rival] = [rivals.haiku, rivals.luna, rivals.grok];
+const large: [Rival, Rival] = [rivals.terra, rivals.grok];
+const small: [Rival, Rival] = [rivals.luna, rivals.grok];
 
 export const models: Model[] = [
   {
@@ -130,11 +143,11 @@ export const models: Model[] = [
     ],
     compare: compare(
       'Kimi K3.1 Pro',
-      { aa: '43', tb: '59.7%', vals: '61.15%', lb: '66.3' },
-      [rivals.haiku, rivals.terra, rivals.grok],
+      { aa: '43', tb: '59.7%', vals: '61.15%', lb: '66.3', cost: '$1.13' },
+      large,
     ),
     versus:
-      'Above Claude Haiku 5.5 on three of these four boards, and just below it on LiveBench. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the other two. Above Grok 4.7 on every board that lists both. The top models score higher: Claude Opus 5.6 has 65 on the Intelligence Index, and Claude Fable 5.2 has 62.',
+      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards, and closest to them on the Vals Index. In LiveBench, a solved task cost about a third of what it cost with Claude Sonnet 5.6. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the other two. Above Grok 4.7 on every board that lists both.',
   },
   {
     id: 'z-ai/glm-5.4-tee',
@@ -153,11 +166,11 @@ export const models: Model[] = [
       'The figures on this card were read on 30 December 2026. The leaderboards list them for GLM-5.4, not for the version that runs here: a compressed, mostly 4-bit version made by Canada Quant Labs. Our service takes text only; the original also reads images and video.',
     compare: compare(
       'GLM-5.4',
-      { aa: '37', tb: '44.2%', vals: '56.09%', lb: '66.1' },
-      [rivals.haiku, rivals.terra, rivals.grok],
+      { aa: '37', tb: '44.2%', vals: '56.09%', lb: '66.1', cost: '$1.89' },
+      large,
     ),
     versus:
-      'Above Claude Haiku 5.5 on the Intelligence Index and Terminal-Bench 4.1, and just below it on the Vals Index and LiveBench. Above Grok 4.7 on every board that lists both, and below GPT-6.1 Terra on all four. Among our models, Kimi K3.1 Pro and DeepSeek V4.1 Flash 1214 score higher on all four boards; GLM-5.4 is ahead of both in the research tasks of LiveBench.',
+      'In the research tasks of LiveBench it is close to Claude Sonnet 5.6 (86.0 against 86.3), and Claude Opus 5.6 has 93.4. Overall it is below both, on all four boards. Above Grok 4.7 on every board that lists both, and below GPT-6.1 Terra on all four. Among our models, Kimi K3.1 Pro and DeepSeek V4.1 Flash 1214 score higher on all four boards; GLM-5.4 is ahead of both in the research tasks of LiveBench.',
   },
   {
     id: 'z-ai/glm-5.3-tee',
@@ -172,9 +185,9 @@ export const models: Model[] = [
       { value: '84.5', label: 'CyberGym: finding security flaws in software', src: 'https://z.ai/blog/glm-5.3' },
       { value: '62.5', label: "Humanity's Last Exam, with tools: very hard expert questions", src: 'https://z.ai/blog/glm-5.3' },
     ],
-    compare: compare('GLM-5.3', { tb: '41.2%' }, [rivals.haiku, rivals.terra, rivals.grok]),
+    compare: compare('GLM-5.3', { tb: '41.2%' }, large),
     versus:
-      'A little above Claude Haiku 5.5 and Grok 4.7 on Terminal-Bench 4.1, and below GPT-6.1 Terra. The newer GLM-5.4 scores a little higher there (44.2%). The Intelligence Index shows no score for it, so the closest models were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
+      'Well below Claude Sonnet 5.6 and Claude Opus 5.6 on Terminal-Bench 4.1. A little above Grok 4.7 there, and below GPT-6.1 Terra. The newer GLM-5.4 scores a little higher (44.2%). The Intelligence Index shows no score for it, so the closest models from OpenAI and xAI were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
   },
   {
     id: 'z-ai/glm-5.3-flash-tee',
@@ -189,8 +202,8 @@ export const models: Model[] = [
       { value: '78.4', label: 'Toolathlon Verified: using many tools to finish a task', src: 'https://z.ai/blog/glm-5.3-flash' },
       { value: '59.1', label: 'OSWorld 2.0: operating a computer like a person would', src: 'https://z.ai/blog/glm-5.3-flash' },
     ],
-    compare: compare('GLM-5.3-Flash', { aa: '26', tb: '37.0%', vals: '49.57%', lb: '59.4' }, small),
-    versus: 'A little above GPT-6 Luna on the Intelligence Index and LiveBench, and well above it on Terminal-Bench 4.1. Below Claude Haiku 5.5 and Grok 4.7 on every board that lists them.',
+    compare: compare('GLM-5.3-Flash', { aa: '26', tb: '37.0%', vals: '49.57%', lb: '59.4', cost: '$0.19' }, small),
+    versus: 'A smaller model, well below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards. In LiveBench, a solved task cost $0.19, against $3.17 with Claude Sonnet 5.6. A little above GPT-6 Luna on the Intelligence Index and LiveBench, and well above it on Terminal-Bench 4.1. Below Grok 4.7 on every board that lists both.',
   },
   {
     id: 'deepseek/deepseek-v4.1-flash-1214-tee',
@@ -205,9 +218,9 @@ export const models: Model[] = [
       { value: '65.7', label: 'THU-ResearchMath: 65 research-level mathematics problems, a private benchmark from Tsinghua University', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
     ],
     resultsNote: 'DeepSeek ran the coding-agent tests with the Claude Code harness.',
-    compare: compare('DeepSeek V4.1 Flash 1214', { aa: '40', tb: '57.0%', vals: '61.46%', lb: '70.2' }, [rivals.haiku, rivals.terra, rivals.grok]),
+    compare: compare('DeepSeek V4.1 Flash 1214', { aa: '40', tb: '57.0%', vals: '61.46%', lb: '70.2', cost: '$0.16' }, large),
     versus:
-      'Above Claude Haiku 5.5 and Grok 4.7 on every board that lists them. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the Intelligence Index and LiveBench.',
+      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards, at a much lower cost: in LiveBench, a solved task cost $0.16, against $3.17 with Claude Sonnet 5.6. Above Grok 4.7 on every board that lists both. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the Intelligence Index and LiveBench.',
   },
   {
     id: 'amazon/ergo-1.0-tee',
@@ -223,9 +236,9 @@ export const models: Model[] = [
       { value: '46.2', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://www.aboutamazon.com/amazon-ergo' },
       { value: '86.2', label: 'GDPval-AA 1.0: everyday professional work', src: 'https://www.aboutamazon.com/amazon-ergo' },
     ],
-    compare: compare('Amazon Ergo 1.0', { aa: '35', tb: '33.9%', vals: '56.59%', lb: '60.5' }, small),
+    compare: compare('Amazon Ergo 1.0', { aa: '35', tb: '33.9%', vals: '56.59%', lb: '60.5', cost: '$0.74' }, small),
     versus:
-      'Level with Claude Haiku 5.5 and Grok 4.7 on the Intelligence Index, a little below them on the other boards, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
+      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards. Level with Grok 4.7 on the Intelligence Index, a little below it on Terminal-Bench 4.1 and LiveBench, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
   },
   {
     id: 'tencent/hy4.1-flash-tee',
@@ -259,9 +272,9 @@ export const models: Model[] = [
     ],
     resultsNote:
       'Alibaba publishes its own results for this model only as a picture, so we quote independent measurements instead.',
-    compare: compare('Qwen4 35B', { aa: '24', lb: '57.4' }, small),
+    compare: compare('Qwen4 35B', { aa: '24', lb: '57.4', cost: '$0.06' }, small),
     versus:
-      'Close to GPT-6 Luna, and below Claude Haiku 5.5 and Grok 4.7. Terminal-Bench and the Vals Index do not list it.',
+      'A small model, far below Claude Sonnet 5.6 and Claude Opus 5.6. In LiveBench, a solved task cost $0.06, against $3.17 with Claude Sonnet 5.6. Close to GPT-6 Luna, and below Grok 4.7. Terminal-Bench and the Vals Index do not list it.',
   },
   {
     id: 'thinkingmachines/inkling-2-mini-tee',
@@ -276,9 +289,9 @@ export const models: Model[] = [
       { value: '86.6%', label: 'GPQA Diamond: graduate-level science questions', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
       { value: '74.9%', label: 'MMMU Pro: understanding images and charts', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
     ],
-    compare: compare('Inkling 2 Mini', { aa: '19', vals: '44.10%', lb: '52.9' }, small),
+    compare: compare('Inkling 2 Mini', { aa: '19', vals: '44.10%', lb: '52.9', cost: '$0.17' }, small),
     versus:
-      'A small model: below the small models of Anthropic, OpenAI and xAI on these boards. Terminal-Bench 4.1 does not list it.',
+      'A small model, far below Claude Sonnet 5.6 and Claude Opus 5.6, and below GPT-6 Luna and Grok 4.7 on the boards that list them. Terminal-Bench 4.1 does not list it.',
   },
   {
     id: 'google/gemma-4-31b-turbo-tee',
@@ -423,7 +436,7 @@ export const models: Model[] = [
 ];
 
 export const rivalNote =
-  'For each chat model we show the current model from Anthropic, OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to it, or whose Terminal-Bench 4.1 score is when the Index shows none. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
+  'Every chat model with a table stands next to Claude Sonnet 5.6 and Claude Opus 5.6 from Anthropic, so each card shows the distance to the strongest models. Next to them we show the current models from OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to ours, or whose Terminal-Bench 4.1 score is when the Index shows none. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
 
 export const mcpServices = [
   {
