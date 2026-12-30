@@ -40,24 +40,6 @@ const pillars = [
   },
 ];
 
-const coming = [
-  {
-    title: 'Agent harness running in a TEE',
-    body: 'The harness that runs your AI agent, hosted by KubeTEE: one per customer, each in its own Trusted Execution Environment that the host cannot read into.',
-  },
-  {
-    title: 'Multi-cluster batch scheduling',
-    body: 'Fine-tuning, evaluation, and multi-step pipelines dispatched across decentralized clusters as confidential batch jobs.',
-  },
-  {
-    title: 'Agent- and chat-driven job deployment',
-    body: 'Deploy compute from an autonomous agent or a chat client — browse the catalogue, get a quote, submit, and track the job to completion.',
-  },
-  {
-    title: 'USDC and TAO billing',
-    body: 'Pay for confidential compute in stablecoins or TAO, alongside subnet-native Alpha.',
-  },
-];
 ---
 
 <Layout title={title} description={description}>
@@ -72,7 +54,6 @@ const coming = [
         <a href="/skills-hub" class="nav-wide">Skills Hub</a>
         <a href="/services" class="nav-narrow">Services</a>
         <a href="/docs">Docs</a>
-        <a href="#coming" class="nav-roomy">Coming</a>
         <a
           href="https://github.com/KubeTEE-AI"
           class="nav-github"
@@ -231,23 +212,6 @@ const coming = [
               <article class="pillar-card">
                 <h3>{p.title}</h3>
                 <p>{p.body}</p>
-              </article>
-            ))
-          }
-        </div>
-      </div>
-    </section>
-
-    <section id="coming" class="coming">
-      <div class="container">
-        <span class="section-label">Coming</span>
-        <h2>What we're building next</h2>
-        <div class="coming-grid">
-          {
-            coming.map((item) => (
-              <article class="coming-card">
-                <h3>{item.title}</h3>
-                <p>{item.body}</p>
               </article>
             ))
           }
@@ -783,31 +747,6 @@ const coming = [
     border-color: var(--accent);
   }
 
-  /* Coming */
-  .coming-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 20px;
-    margin-top: 36px;
-  }
-
-  .coming-card {
-    border: 1px dashed var(--border);
-    border-radius: 12px;
-    padding: 28px 24px;
-  }
-
-  .coming-card h3 {
-    font-size: 17px;
-    font-weight: 600;
-    margin-bottom: 10px;
-  }
-
-  .coming-card p {
-    font-size: 14.5px;
-    color: var(--text-muted);
-  }
-
   /* Footer */
   footer {
     border-top: 1px solid var(--border);
@@ -889,10 +828,6 @@ const coming = [
     header nav {
       gap: 14px;
       font-size: 14px;
-    }
-
-    .nav-roomy {
-      display: none;
     }
 
     .install-box {

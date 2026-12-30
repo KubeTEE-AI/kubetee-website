@@ -23,6 +23,15 @@ const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
     <li>Credit belongs to a hotkey, which is a part of your Bittensor wallet. There is no account, email or card.</li>
     <li>All keys of one hotkey spend from the same balance.</li>
     <li>You buy credit with TAO, the coin of the Bittensor network, from your own wallet. <strong>A purchase cannot be undone.</strong></li>
+    <li>
+      Do you already hold SN90 alpha, the coin of our subnet? You can pay with that too: the alpha is burned, and you get the credit. You
+      still need a little TAO for the network fee. You do not need alpha to start.
+    </li>
+    <li>New credit is normally there within a minute: we add it once your purchase is final on the Bittensor network.</li>
+    {/* Deposit bonus. The script below hides this line once data-until has passed. */}
+    <li data-until="2027-01-01T00:00:00Z">
+      <strong>Until 31 December 2026 (23:59 UTC) your purchases are doubled</strong>, up to 500 gamma of bonus for each hotkey.
+    </li>
     <li>The onboarding agent does the first purchase with you. To add more, ask it again: it shows the exact purchase and waits for your yes.</li>
     <li>Back up the recovery phrase of the wallet offline, for example on paper. It is the only way back if the computer is lost.</li>
   </ul>
@@ -72,3 +81,10 @@ const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
     website”. The commands it uses are in Step 5 of the <a href="/SKILL.md">onboarding skill</a>.
   </p>
 </DocsLayout>
+
+<script>
+  for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
+    const until = Date.parse(offer.dataset.until ?? '');
+    if (!Number.isNaN(until) && Date.now() >= until) offer.hidden = true;
+  }
+</script>

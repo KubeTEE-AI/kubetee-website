@@ -17,7 +17,9 @@ const toc = {
 // Lines of the verifier, in the order it prints them.
 const lines = [
   ['amd-chain', 'A real AMD processor signed the evidence.'],
+  ['amd-revocation', 'AMD has not withdrawn the certificates that vouch for its processors.'],
   ['request-binding', 'The signed evidence holds the random number and the key of the gateway.'],
+  ['deployment-config', 'The start-up file in the evidence is the one the processor signed for.'],
   ['reference-signature', 'The list of releases we published carries our signature.'],
   ['reference-measurement', 'What runs in the TEE is a release from that list. The line names it.'],
   ['snp-guest-policy', 'The TEE was started with debugging turned off.'],
@@ -47,15 +49,19 @@ const lines = [
   <H id="limits" toc={toc} />
   <ul>
     <li>
-      The evidence is about the gateway. It does not prove which model answered, and it does not prove that the model behind the
-      gateway runs in a TEE.
+      This check is about the gateway. It does not prove which model answered, and it does not prove that the model behind the
+      gateway runs in a TEE. For many answers you can ask for
+      <a href="/docs/evidence-reference#provider-evidence">evidence from the provider</a> too. It has <a href="/docs/evidence-reference#provider-proves">limits of its own</a>.
     </li>
     <li>
       The check covers one connection. The gateway runs in several copies, each with its own key, and a later connection can reach
       another copy.
     </li>
     <li>We publish the measurements. A pass shows that the gateway runs that release, not that the release has no faults.</li>
-    <li>The verifier does not check whether AMD has withdrawn the certificate of a processor.</li>
+    <li>
+      The verifier checks whether AMD has withdrawn one of its own certificates. It does not check that for the certificate of a single
+      processor.
+    </li>
     <li>A <a href="/docs/tools#who">tool call</a> leaves the TEE, whatever the evidence says.</li>
   </ul>
 
@@ -63,6 +69,10 @@ const lines = [
   <p>
     Our <a href="https://github.com/KubeTEE-AI/kubetee-attestation-verifier" rel="noopener">verifier</a> is a program with public
     source code that runs on your computer. The check needs no key and costs nothing.
+  </p>
+  <p>
+    The verifier also asks AMD (<code>kdsintf.amd.com</code>) for its list of withdrawn certificates. If AMD cannot be reached, the check
+    fails with the line <code>FAIL amd-revocation: no AMD CRL</code>. Then run it again later.
   </p>
   <p>
     <strong>The easy way:</strong> ask your agent to check KubeTEE. The onboarding installs the verifier, and the skill
@@ -89,6 +99,11 @@ const lines = [
   <H id="program" toc={toc} />
   <p>
     Your program can run the same check before it sends a request, and it can ask for a signed answer. The
-    <a href="/docs/evidence-reference">evidence reference</a> has a complete example, the headers and the errors.
+    <a href="/docs/evidence-reference">evidence reference</a> has a complete example, the headers and the errors, and says
+    <a href="/docs/evidence-reference#users">what you may tell your users</a>.
+  </p>
+  <p>
+    Do your users reach KubeTEE through a server of your own? With <a href="/docs/client-encryption">client encryption</a> their browser
+    does the check, and your server cannot read what it passes on.
   </p>
 </DocsLayout>

@@ -4,9 +4,12 @@ These tests need no build. tests/test_docs_pages.py checks the built pages.
 """
 
 import ast
+import base64
+import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -121,7 +124,7 @@ class DocsDataTest(unittest.TestCase):
         for name, e in self.examples.items():
             if name.startswith("error-"):  # shows a wrong name on purpose
                 continue
-            for model in re.findall(r"\"model\": \"([^\"]+)\"|model=\"([^\"]+)\"|-F model=(\S+)", e["code"]):
+            for model in re.findall(r"\"model\": \"([^\"]+)\"|model=\"([^\"]+)\"|-F model=(\S+)|\bmodel: \"([^\"]+)\"", e["code"]):
                 model = next(filter(None, model))
                 self.assertIn(model, known, name)
                 self.assertEqual(known[model], "", "%s uses %s: %s" % (name, model, known.get(model)))
@@ -135,6 +138,12 @@ class DocsDataTest(unittest.TestCase):
                 self.assertEqual(r.returncode, 0, "%s: %s" % (name, r.stderr))
             elif e["lang"] == "json":
                 json.loads(e["code"])
+            elif e["lang"] == "javascript":
+                with tempfile.TemporaryDirectory() as d:
+                    file = Path(d) / "example.mjs"
+                    file.write_text(e["code"], encoding="utf-8")
+                    r = subprocess.run([NODE, "--check", str(file)], capture_output=True, text=True)
+                self.assertEqual(r.returncode, 0, "%s: %s" % (name, r.stderr))
 
     def test_every_answer_is_filled_in(self):
         for name, e in self.examples.items():
@@ -186,6 +195,9 @@ class DocsDataTest(unittest.TestCase):
         self.assertIn("--rev " + pinned, build)
         self.assertIn("--locked", build)
 
+    def test_the_encryption_library_is_copied_from_one_fixed_commit(self):
+        self.assertRegex(self.examples["e2ee-install"]["code"], r"checkout --quiet [0-9a-f]{40}\n")
+
     def test_the_evidence_check_never_uses_old_files(self):
         fetch = self.examples["verify-fetch"]["code"]
         run = self.examples["verify-run"]["code"]
@@ -204,6 +216,83 @@ class DocsDataTest(unittest.TestCase):
         self.assertEqual(steps, sorted(steps))
         self.assertEqual(code.count("HTTPSConnection("), 1)  # evidence and request use one connection
         self.assertNotIn("assert ", code)  # python -O would skip it
+
+    def test_the_provider_lines_accept_only_evidence_the_gateway_signed_and_could_verify(self):
+        program = self.examples["attested-request"]["code"]
+        lines = self.examples["provider-read"]["code"]
+        self.assertIn("# 5. ", program)
+        self.assertTrue(lines.startswith("# 6. "))
+        envelope = json.dumps({"schema": "kubetee.provider-evidence.v1", "kind": "chutes-e2ee/1", "provider": "chutes",
+                               "exchanges": [{"instance_id": "made-up", "outcome": "admitted"}]}).encode()
+        coded = base64.urlsafe_b64encode(envelope).decode().rstrip("=")
+        good = {"X-KubeTEE-Backend-Attested": "provider-evidence (provider: chutes; made up)", "X-KubeTEE-Backend-Evidence": coded}
+        must = program[program.index("def must("):program.index("# 1. ")]
+        for change, digest, stop in (
+                ({}, hashlib.sha256(envelope).hexdigest(), None),
+                ({}, hashlib.sha256(b"other").hexdigest(), "not the evidence the gateway signed"),
+                ({"X-KubeTEE-Backend-Evidence": None}, "", "no evidence from the provider"),
+                ({"X-KubeTEE-Backend-Attested": "not available (provider: chutes; instance not admitted: made_up)"},
+                 hashlib.sha256(envelope).hexdigest(), "could not verify it")):
+            start = ("import base64, hashlib, json\nclass answer:\n    getheader = staticmethod(%r.get)\n"
+                     "signed = %r\n%s\n" % ({**good, **change}, {"backend_evidence_digest": digest}, must))
+            r = subprocess.run([sys.executable, "-c", start + lines], capture_output=True, text=True, timeout=30)
+            self.assertEqual(r.returncode, 1 if stop else 0, r.stderr)
+            self.assertIn(stop or "", r.stderr)
+            self.assertEqual("made-up admitted" in r.stdout, not stop)
+
+    def test_the_provider_check_uses_nothing_from_a_list_that_is_not_signed(self):
+        # The script hands the reader's key to an image that the list names. The verifier, curl and docker are stand-ins.
+        code = self.examples["provider-check"]["code"]
+        self.assertTrue(code.startswith("set -euo pipefail\n"))
+        self.assertNotIn("KUBETEE_API_KEY=", code)
+        self.assertNotIn("tee-measurements.json", code)  # no second download of the list
+        image = "ghcr.io/kubetee-ai/litellm-database:1.0.0-made.up@sha256:" + "a" * 64
+        commit = "b" * 40
+        signed = "PASS reference-signature ed25519"
+        listed = "PASS reference-measurement signed release entry " + image
+        runs = (
+            ("good", image, commit, (signed, listed), 0, 0, None),
+            ("verifier fails", image, commit, (signed, listed), 1, 0, "STOP: PASS reference-signature"),
+            ("not signed", image, commit, ("FAIL reference-signature: made up", listed), 0, 0, "STOP: the signature of the list"),
+            ("not authenticated", image, commit, (signed, listed.replace(" signed ", " unauthenticated reference ")), 0, 0,
+             "STOP: the gateway runs no release"),
+            ("other image", "ghcr.io/other/litellm-database:1@sha256:" + "a" * 64, commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("image without digest", image.split("@")[0], commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("second line in the image", image + "\n--privileged", commit, (signed, listed), 0, 0, "STOP: image: "),
+            ("branch instead of commit", image, "main", (signed, listed), 0, 0, "STOP: commit: main"),
+            ("no program", image, commit, (signed, listed), 0, 22, ""))
+        for name, image_ref, source_commit, lines, verifier_exit, curl_exit, stop in runs:
+            for shell in sorted({shutil.which("bash"), "/bin/bash"}):
+                with self.subTest(name, shell=shell), tempfile.TemporaryDirectory() as made:
+                    folder = Path(made)
+                    (folder / "verifier/bin").mkdir(parents=True)
+                    (folder / "stand-ins").mkdir()
+                    old = folder / "provider-check.old"
+                    old.mkdir()
+                    (old / "check_provider_evidence.py").write_text("old")
+                    (folder / "reference.json").write_text(json.dumps(
+                        {"provenance": {"image_ref": image_ref, "source_commit": source_commit}}))
+                    stand_ins = {
+                        "verifier/bin/kubetee-attestation-verifier":
+                            "printf '%%s\\n' %s\nexit %d" % (" ".join(map(shlex.quote, lines)), verifier_exit),
+                        "stand-ins/curl": 'echo "curl $*" >> calls\n[ %d = 0 ] || exit %d\necho new > "$3"' % (curl_exit, curl_exit),
+                        "stand-ins/docker": 'echo "docker $*" >> calls'}
+                    for path, body in stand_ins.items():
+                        (folder / path).write_text("#!/bin/sh\n" + body + "\n")
+                        (folder / path).chmod(0o755)
+                    r = subprocess.run([shell, "-c", code], cwd=folder, capture_output=True, text=True, timeout=30,
+                                       env={**os.environ, "PATH": "%s:%s" % (folder / "stand-ins", os.environ["PATH"])})
+                    calls = (folder / "calls").read_text().splitlines() if (folder / "calls").exists() else []
+                    if stop is None:
+                        self.assertEqual(r.returncode, 0, r.stderr)
+                        self.assertEqual([c.split()[0] for c in calls], ["curl", "docker"])
+                        self.assertIn("/litellm/%s/" % commit, calls[0])
+                        self.assertIn(" %s /check/check_provider_evidence.py " % image, calls[1])
+                        self.assertNotIn("provider-check.old", calls[1])
+                    else:
+                        self.assertNotEqual(r.returncode, 0)
+                        self.assertIn(stop, r.stderr)
+                        self.assertEqual([c.split()[0] for c in calls], ["curl"] if curl_exit else [])
 
     def test_the_configuration_check_accepts_the_published_files_and_refuses_changed_ones(self):
         folder = next(d for d in sorted((ROOT / "public/.well-known/tee-gateway-configs").iterdir()) if d.is_dir())

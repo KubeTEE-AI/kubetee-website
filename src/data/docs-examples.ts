@@ -12,7 +12,7 @@ export interface Example {
   id: string;
   /** Slug of the page that shows it. */
   page: string;
-  lang: 'bash' | 'python' | 'json' | 'text';
+  lang: 'bash' | 'python' | 'javascript' | 'json' | 'text';
   /** Heading of the code block. */
   label: string;
   code: string;
@@ -30,6 +30,9 @@ const decision = pick('Decisions');
 const video = pick('Video');
 const image = imageModels[0].id;
 const imageEdit = imageModels[1].id;
+
+/** The commit of the public verifier repository that the client encryption page copies the library from. */
+const libraryRevision = '9fea1c264d79be0d3d225a3b81b801b9b95214ba';
 
 const openai = (extra = '') => `import os
 from openai import OpenAI
@@ -142,6 +145,26 @@ answer = client.chat.completions.create(
         "content": [
             {"type": "text", "text": "What is in this picture?"},
             {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + photo}},
+        ],
+    }],
+)
+print(answer.choices[0].message.content)`,
+  },
+  {
+    id: 'chat-video', page: 'chat', lang: 'python', label: 'Python', kind: 'request',
+    code: `import base64
+${openai()}
+with open("clip.mp4", "rb") as f:
+    clip = base64.b64encode(f.read()).decode()
+
+answer = client.chat.completions.create(
+    model="qwen/qwen4-35b-a3b-tee",
+    max_tokens=1000,
+    messages=[{
+        "role": "user",
+        "content": [
+            {"type": "text", "text": "What happens in this clip?"},
+            {"type": "video_url", "video_url": {"url": "data:video/mp4;base64," + clip}},
         ],
     }],
 )
@@ -581,8 +604,8 @@ x-litellm-complexity-router-tier: SIMPLE` },
     "id": 1,
     "method": "tools/call",
     "params": {
-      "name": "firecrawl-firecrawl_search",
-      "arguments": {"query": "bittensor subnet 90", "limit": 3}
+      "name": "desearch_web-search-api",
+      "arguments": {"query": "bittensor subnet 90", "count": 10}
     }
   }'`,
   },
@@ -620,7 +643,7 @@ x-kubetee-proof-signature-alg: ES256` },
     id: 'verify-build', page: 'evidence', lang: 'bash', label: '1. Build the verifier (needs Rust 1.88 or later)', kind: 'setup',
     code: `cargo install --locked --root verifier \\
   --git https://github.com/KubeTEE-AI/kubetee-attestation-verifier \\
-  --rev a91c52f11e38e06113ec723d10282d4e845c8eb5 \\
+  --rev 4475bc780d5f5aa047d53ebb069c8810acb864d8 \\
   kubetee-attestation-verifier`,
   },
   {
@@ -657,13 +680,115 @@ for f, content in zip(files, [evidence, certificate, reference]):
   --reference reference.json \\
   --tls-leaf certificate.der --tls-domain llm.kubetee.ai`,
   },
-  { id: 'verify-answer', page: 'evidence', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `PASS amd-chain ark->ask->vcek + report-signature
+  { id: 'verify-answer', page: 'evidence', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `PASS amd-chain ark->ask->vcek + report-signature (Genoa, signing key VCEK)
+PASS amd-revocation ARK-Genoa CRL number 13 ...: ARK 020000 and ASK 020002 not revoked
 PASS request-binding report_data = SHA-384(tag||framed(pkix,nonce,context))||16-zeros
+PASS deployment-config sha384(vm_config.initdata_toml)[..32] is HOST_DATA of the SNP report
 PASS reference-signature ed25519
 PASS reference-measurement signed release entry ...
 PASS tls-key-custody the connection key is the quote-bound per-boot key
 VERDICT PASS
 keyset_digest sha256:...` },
+  {
+    id: 'e2ee-install', page: 'client-encryption', lang: 'bash', label: '1. Get the library', kind: 'setup',
+    code: `git clone https://github.com/KubeTEE-AI/kubetee-attestation-verifier library-source
+git -C library-source checkout --quiet ${libraryRevision}
+cp -R library-source/js kubetee-e2ee
+cp library-source/LICENSE kubetee-e2ee/`,
+  },
+  {
+    id: 'e2ee-ask', page: 'client-encryption', lang: 'javascript', label: '2. Try it: ask.mjs', kind: 'request',
+    code: `import { createClient } from "./kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai",
+  headers: { Authorization: \`Bearer \${process.env.KUBETEE_API_KEY}\` },
+});
+
+// Checks the gateway. It stops here with an error when a check fails.
+const gateway = await kubetee.verify();
+console.log("Checked:", gateway.domain, "runs", gateway.imageRef);
+
+const answer = await kubetee.chat({
+  model: "${auto}",
+  max_tokens: 1000,
+  messages: [{ role: "user", content: "Say hello in one short sentence." }],
+});
+if (!answer.ok) throw new Error(\`\${answer.status}: \${await answer.text()}\`);
+console.log((await answer.json()).choices[0].message.content);`,
+  },
+  {
+    id: 'e2ee-server', page: 'client-encryption', lang: 'javascript', label: '3. On your server: the route /api/kubetee', kind: 'setup',
+    code: `import { createRelay } from "./kubetee-e2ee/examples/relay.mjs";
+import { isSignedIn } from "./auth.mjs"; // your own check
+
+const relay = createRelay({ apiKey: process.env.KUBETEE_API_KEY });
+
+async function handle(request) {
+  if (!(await isSignedIn(request))) return new Response("Sign in first", { status: 401 });
+  return relay(request);
+}
+
+export const GET = handle; // /api/kubetee/v1/attestation
+export const POST = handle; // /api/kubetee/v1/chat/completions and your other routes`,
+  },
+  {
+    id: 'e2ee-page', page: 'client-encryption', lang: 'javascript', label: '4. In the page of your app', kind: 'setup',
+    code: `import { createClient, KubeTeeE2eeError } from "/kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai", // only a key made for this name is used
+  endpoint: "/api/kubetee", // your server
+  storage: localStorage, // remembers the newest lists between visits
+});
+
+export async function ask(question, show) {
+  try {
+    const answer = await kubetee.chat({
+      model: "${auto}",
+      max_tokens: 1000,
+      stream: true,
+      messages: [{ role: "user", content: question }],
+    });
+    if (!answer.stream) return show("KubeTEE refused: " + (await answer.text()));
+    for await (const event of answer.events()) {
+      const part = JSON.parse(event);
+      if (part.error) return show("The model stopped: " + part.error.message);
+      show(part.choices[0]?.delta?.content ?? "");
+    }
+  } catch (error) {
+    if (!(error instanceof KubeTeeE2eeError)) throw error;
+    show("No complete, checked answer: " + error.check);
+  }
+}`,
+  },
+  {
+    id: 'e2ee-routes', page: 'client-encryption', lang: 'javascript', label: 'Two other routes, tried like ask.mjs', kind: 'request',
+    code: `import { createClient } from "./kubetee-e2ee/kubetee-e2ee.mjs";
+
+const kubetee = createClient({
+  gateway: "llm.kubetee.ai",
+  headers: { Authorization: \`Bearer \${process.env.KUBETEE_API_KEY}\` },
+});
+
+const answer = await kubetee.responses({
+  model: "${auto}",
+  store: false, // without this the gateway refuses the request
+  max_output_tokens: 1000,
+  input: "Say hello in one short sentence.",
+});
+if (!answer.ok) throw new Error(\`\${answer.status}: \${await answer.text()}\`);
+const { output } = await answer.json();
+console.log(output.find((item) => item.type === "message").content[0].text);
+
+const vectors = await kubetee.embeddings({
+  model: "${embedding}",
+  input: ["The first text", "The second text"],
+});
+if (!vectors.ok) throw new Error(\`\${vectors.status}: \${await vectors.text()}\`);
+const { data } = await vectors.json();
+for (const { embedding } of data) console.log(embedding.length, "numbers");`,
+  },
   { id: 'install-cryptography', page: 'evidence-reference', lang: 'bash', label: 'Terminal', kind: 'setup', code: 'pip install --upgrade cryptography' },
   {
     id: 'attested-request', page: 'evidence-reference', lang: 'python', label: 'Python: check first, then send, on one connection', kind: 'request',
@@ -743,6 +868,79 @@ digest = "sha256:" + hashlib.sha256(content.encode()).hexdigest()
 must(signed["response_digest"] == digest, "the answer is not the signed one")
 print("Checked:", text)`,
   },
+  {
+    id: 'provider-curl', page: 'evidence-reference', lang: 'bash', label: 'curl', kind: 'request',
+    code: `curl -sS -o answer.json -D - https://llm.kubetee.ai/v1/chat/completions \\
+  -H "Authorization: Bearer $KUBETEE_API_KEY" \\
+  -H "X-KubeTEE-Proof: $(openssl rand -hex 32)" \\
+${json}  -d '{
+    "model": "moonshotai/kimi-k3.1-pro-tee",
+    "max_tokens": 1000,
+    "messages": [{"role": "user", "content": "What is 17 + 25?"}]
+  }' | grep -i x-kubetee-backend`,
+  },
+  { id: 'provider-answer', page: 'evidence-reference', lang: 'text', label: 'Answer, shortened', kind: 'answer', code: `x-kubetee-backend: moonshotai/kimi-k3.1-pro-tee
+x-kubetee-backend-endpoint: https://inference.phala.com/v1
+x-kubetee-backend-attested: provider-evidence (provider: phala; gateway quote, signed release and receipt verified by this gateway; model upstream as stated by the provider: private-ai-verifier/phala-direct/v1, scope model_instance)
+x-kubetee-backend-evidence-schema: kubetee.provider-evidence.v1
+x-kubetee-backend-evidence-subject: provider:phala
+x-kubetee-backend-evidence-tee: tdx
+x-kubetee-backend-evidence-source: gateway-check
+x-kubetee-backend-evidence-digest: 6d2e4a51a64f1d59a531803d0d51e6ce156c1b3dcb06247e2432d590296220cf
+x-kubetee-backend-evidence: eyJleGNoYW5nZXMiOlt7ImFuc3dlcmVkIjp0cnVl...` },
+  {
+    // Lines for the end of attested-request: they use its names. A test runs them on a made-up answer.
+    id: 'provider-read', page: 'evidence-reference', lang: 'python', label: 'Python: add this to the end of the program', kind: 'setup',
+    code: `# 6. Take the evidence of the provider, and check that the gateway signed it
+said = answer.getheader("X-KubeTEE-Backend-Attested") or "nothing"
+coded = answer.getheader("X-KubeTEE-Backend-Evidence")
+must(coded, "no evidence from the provider: " + said)
+envelope = base64.urlsafe_b64decode(coded + "=" * (-len(coded) % 4))
+must(hashlib.sha256(envelope).hexdigest() == signed["backend_evidence_digest"],
+     "this is not the evidence the gateway signed")
+must(said.startswith("provider-evidence ("), "the gateway could not verify it: " + said)
+evidence = json.loads(envelope)
+print(evidence["provider"], evidence["kind"])
+for exchange in evidence["exchanges"]:
+    print(exchange.get("instance_id") or exchange.get("receipt_id"), exchange["outcome"])`,
+  },
+  {
+    // It hands the reader's key to an image that our list names, so the signature of the list is checked first, and
+    // the image and the program come from that same file. A test runs it with stand-ins for the programs it calls.
+    id: 'provider-check', page: 'evidence-reference', lang: 'bash', label: 'provider-check.sh (needs Docker and jq)', kind: 'request',
+    code: `set -euo pipefail
+stop() { echo "STOP: $1" >&2; exit 1; }
+
+# 1. Check the gateway and our list of releases, before anything from the list is used
+checked="$(verifier/bin/kubetee-attestation-verifier verify \\
+  --evidence evidence.json --kds=false \\
+  --reference reference.json \\
+  --tls-leaf certificate.der --tls-domain llm.kubetee.ai)" || stop "$checked"
+grep "^PASS reference-signature" <<< "$checked" || stop "the signature of the list is not good"
+grep "^PASS reference-measurement signed" <<< "$checked" || stop "the gateway runs no release of the list"
+
+# 2. Take the image and the version of the program from that same list
+image="$(jq -r .provenance.image_ref reference.json)"
+commit="$(jq -r .provenance.source_commit reference.json)"
+[[ "$image" =~ ^ghcr\\.io/kubetee-ai/litellm-database:[A-Za-z0-9._-]+@sha256:[0-9a-f]{64}$ ]] || stop "image: $image"
+[[ "$commit" =~ ^[0-9a-f]{40}$ ]] || stop "commit: $commit"
+
+# 3. Put the program in a new folder, and run it
+folder="$(mktemp -d "$PWD/provider-check.XXXXXX")"
+curl -fsS -o "$folder/check_provider_evidence.py" \\
+  "https://raw.githubusercontent.com/KubeTEE-AI/litellm/$commit/tools/kubetee-litellm-overlay/client_checks/check_provider_evidence.py"
+chmod -R a+rX "$folder"
+docker run --rm --platform linux/amd64 -e KUBETEE_API_KEY \\
+  -v "$folder:/check:ro" --entrypoint /app/.venv/bin/python "$image" \\
+  /check/check_provider_evidence.py \\
+  --gateway https://llm.kubetee.ai --model qwen/qwen4-35b-a3b-tee`,
+  },
+  { id: 'provider-check-answer', page: 'evidence-reference', lang: 'text', label: 'Answer for a model at Chutes, shortened', kind: 'answer', code: `PASS reference-signature ed25519
+PASS reference-measurement signed release entry ...
+gateway says: provider-evidence (provider: chutes; tdx instance verified by this gateway: admitted)
+gateway signature: verified over the envelope and the request (not the answer) (3783 characters of evidence, 1 instance(s))
+instance 6729e6df-0683-4acc-a51b-4dbf8cb79fe0: verified with our own nonce: admitted, VM image 1.6.1, TCB UpToDate
+not checked here: the gateway's own SNP report, GPU evidence, the model's weights` },
   {
     id: 'config-check', page: 'evidence-reference', lang: 'python', label: 'Python: fetch the configuration of the gateway you checked', kind: 'request',
     code: `import hashlib, json, re, urllib.request

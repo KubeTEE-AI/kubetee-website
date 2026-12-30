@@ -2,7 +2,7 @@
 // page on the `checked` date; the pull request that changes a figure lists
 // its source. Do not add per-model limits, prices or internal test results.
 
-export const checked = '13 December 2026';
+export const checked = '28 December 2026';
 
 export interface Result {
   value: string;
@@ -36,7 +36,7 @@ export const boards = {
   lb: {
     name: 'LiveBench',
     short: 'LiveBench',
-    what: 'overall score on questions that are renewed regularly, out of 100',
+    what: 'overall score on long, practical tasks such as reports, bug fixes and apps, out of 100',
     src: 'https://livebench.ai/',
   },
 } as const;
@@ -46,11 +46,10 @@ type Scores = Partial<Record<BoardKey, string>>;
 
 /** Current models of the three vendors, as each leaderboard printed them. */
 const rivals = {
-  sonnet: { name: 'Claude Sonnet 5.5', aa: '55', tb: '63.9%', vals: '69.67%', lb: '76.8' },
-  haiku: { name: 'Claude Haiku 5.5', aa: '37', tb: '40.0%', vals: '57.18%', lb: '68.9' },
-  terra: { name: 'GPT-6.1 Terra', aa: '51', tb: '53.3%', vals: '59.84%', lb: '78.6' },
-  luna: { name: 'GPT-6 Luna', aa: '28', tb: '15.2%', lb: '60.4' },
-  grok: { name: 'Grok 4.7', aa: '35', tb: '38.8%', lb: '67.9' },
+  haiku: { name: 'Claude Haiku 5.5', aa: '34', tb: '40.0%', vals: '57.18%', lb: '67.5' },
+  terra: { name: 'GPT-6.1 Terra', aa: '47', tb: '53.3%', vals: '59.84%', lb: '76.9' },
+  luna: { name: 'GPT-6 Luna', aa: '24', tb: '15.2%', lb: '58.3' },
+  grok: { name: 'Grok 4.7', aa: '34', tb: '38.8%', lb: '64.2' },
 } satisfies Record<string, Scores & { name: string }>;
 
 type Rival = (typeof rivals)[keyof typeof rivals];
@@ -94,6 +93,9 @@ export interface Model {
   versus: string;
 }
 
+/** LMArena's own copy of its leaderboards: rank, score and date of each model. */
+const arena = 'https://huggingface.co/datasets/lmarena-ai/leaderboard-dataset';
+
 const small: [Rival, Rival, Rival] = [rivals.haiku, rivals.luna, rivals.grok];
 
 export const models: Model[] = [
@@ -128,11 +130,11 @@ export const models: Model[] = [
     ],
     compare: compare(
       'Kimi K3.1 Pro',
-      { aa: '47', tb: '59.7%', vals: '61.15%', lb: '68.7' },
-      [rivals.sonnet, rivals.terra, rivals.grok],
+      { aa: '43', tb: '59.7%', vals: '61.15%', lb: '66.3' },
+      [rivals.haiku, rivals.terra, rivals.grok],
     ),
     versus:
-      'Close to the mid-range models of Anthropic and OpenAI, a little below them on most of these boards, and above Grok 4.7 on every board that lists both. The top models, Claude Fable 5.2 and GPT-6.3 Astra, score higher: 65 and 64 on the Intelligence Index.',
+      'Above Claude Haiku 5.5 on three of these four boards, and just below it on LiveBench. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the other two. Above Grok 4.7 on every board that lists both. The top models score higher: Claude Opus 5.6 has 65 on the Intelligence Index, and Claude Fable 5.2 has 62.',
   },
   {
     id: 'z-ai/glm-5.3-tee',
@@ -147,9 +149,9 @@ export const models: Model[] = [
       { value: '84.5', label: 'CyberGym: finding security flaws in software', src: 'https://z.ai/blog/glm-5.3' },
       { value: '62.5', label: "Humanity's Last Exam, with tools: very hard expert questions", src: 'https://z.ai/blog/glm-5.3' },
     ],
-    compare: compare('GLM-5.3', { aa: '32', tb: '41.2%' }, small),
+    compare: compare('GLM-5.3', { tb: '41.2%' }, [rivals.haiku, rivals.terra, rivals.grok]),
     versus:
-      'Level with the small, fast models of Anthropic and OpenAI and with Grok 4.7. The Vals Index and LiveBench do not list it.',
+      'A little above Claude Haiku 5.5 and Grok 4.7 on Terminal-Bench 4.1, and below GPT-6.1 Terra. The Intelligence Index shows no score for it, so the closest models were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
   },
   {
     id: 'z-ai/glm-5.3-flash-tee',
@@ -164,8 +166,8 @@ export const models: Model[] = [
       { value: '78.4', label: 'Toolathlon Verified: using many tools to finish a task', src: 'https://z.ai/blog/glm-5.3-flash' },
       { value: '59.1', label: 'OSWorld 2.0: operating a computer like a person would', src: 'https://z.ai/blog/glm-5.3-flash' },
     ],
-    compare: compare('GLM-5.3-Flash', { aa: '28', tb: '37.0%', vals: '49.57%', lb: '60.7' }, small),
-    versus: 'Level with GPT-6 Luna, and a little below Claude Haiku 5.5 and Grok 4.7.',
+    compare: compare('GLM-5.3-Flash', { aa: '26', tb: '37.0%', vals: '49.57%', lb: '59.4' }, small),
+    versus: 'A little above GPT-6 Luna on the Intelligence Index and LiveBench, and well above it on Terminal-Bench 4.1. Below Claude Haiku 5.5 and Grok 4.7 on every board that lists them.',
   },
   {
     id: 'deepseek/deepseek-v4.1-flash-1214-tee',
@@ -180,9 +182,9 @@ export const models: Model[] = [
       { value: '65.7', label: 'THU-ResearchMath: 65 research-level mathematics problems, a private benchmark from Tsinghua University', src: 'https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214' },
     ],
     resultsNote: 'DeepSeek ran the coding-agent tests with the Claude Code harness.',
-    compare: compare('DeepSeek V4.1 Flash 1214', { lb: '72.6' }, [rivals.haiku, rivals.terra, rivals.grok]),
+    compare: compare('DeepSeek V4.1 Flash 1214', { aa: '40', tb: '57.0%', vals: '61.46%', lb: '70.2' }, [rivals.haiku, rivals.terra, rivals.grok]),
     versus:
-      'Ahead of Claude Haiku 5.5 and Grok 4.7 on LiveBench, and below GPT-6.1 Terra. The Intelligence Index, Terminal-Bench 4.1 and the Vals Index list only the earlier 1017 release, so those rows are left out and the closest models were chosen from LiveBench.',
+      'Above Claude Haiku 5.5 and Grok 4.7 on every board that lists them. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the Intelligence Index and LiveBench.',
   },
   {
     id: 'amazon/ergo-1.0-tee',
@@ -198,7 +200,7 @@ export const models: Model[] = [
       { value: '46.2', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://www.aboutamazon.com/amazon-ergo' },
       { value: '86.2', label: 'GDPval-AA 1.0: everyday professional work', src: 'https://www.aboutamazon.com/amazon-ergo' },
     ],
-    compare: compare('Amazon Ergo 1.0', { aa: '38', tb: '33.9%', vals: '56.59%', lb: '63.1' }, small),
+    compare: compare('Amazon Ergo 1.0', { aa: '35', tb: '33.9%', vals: '56.59%', lb: '60.5' }, small),
     versus:
       'Level with Claude Haiku 5.5 and Grok 4.7 on the Intelligence Index, a little below them on the other boards, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
   },
@@ -230,11 +232,11 @@ export const models: Model[] = [
       'agent tasks and office work at a very low cost. It reads text, images and video.',
     results: [
       { value: '76%', label: 'MMMU-Pro: understanding images and charts', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/qwen4-35b-a3b' },
-      { value: '21.2%', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/qwen4-35b-a3b' },
+      { value: '21.7%', label: 'Terminal-Bench 4.1: software tasks done in a computer terminal', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/qwen4-35b-a3b' },
     ],
     resultsNote:
       'Alibaba publishes its own results for this model only as a picture, so we quote independent measurements instead.',
-    compare: compare('Qwen4 35B', { aa: '25', lb: '61.1' }, small),
+    compare: compare('Qwen4 35B', { aa: '24', lb: '57.4' }, small),
     versus:
       'Close to GPT-6 Luna, and below Claude Haiku 5.5 and Grok 4.7. Terminal-Bench and the Vals Index do not list it.',
   },
@@ -251,7 +253,7 @@ export const models: Model[] = [
       { value: '86.6%', label: 'GPQA Diamond: graduate-level science questions', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
       { value: '74.9%', label: 'MMMU Pro: understanding images and charts', src: 'https://thinkingmachines.ai/model-card/inkling-2-mini/' },
     ],
-    compare: compare('Inkling 2 Mini', { aa: '20', vals: '44.10%', lb: '54.9' }, small),
+    compare: compare('Inkling 2 Mini', { aa: '19', vals: '44.10%', lb: '52.9' }, small),
     versus:
       'A small model: below the small models of Anthropic, OpenAI and xAI on these boards. Terminal-Bench 4.1 does not list it.',
   },
@@ -270,9 +272,42 @@ export const models: Model[] = [
     ],
     resultsNote:
       "These are Google's results for Gemma 4 31B. No separate results are published for the faster setup we serve.",
-    compare: compare('Gemma 4 31B', { aa: '4', lb: '32.4' }, small),
     versus:
-      'An older, compact model: well below the current small models of Anthropic, OpenAI and xAI on these boards. Choose it for simple tasks at a low cost.',
+      'An older, compact model. None of the four leaderboards shows a score for it now, so we show no table. Choose it for simple tasks at a low cost.',
+  },
+  {
+    id: 'qwen/qwen-image-tee',
+    name: 'Qwen Image',
+    maker: 'Alibaba',
+    kind: 'Image',
+    about:
+      'Makes an image from a description. It is Qwen-Image-2512, an open model published under the Apache-2.0 licence.',
+    links: [{ label: 'Model card', href: 'https://huggingface.co/Qwen/Qwen-Image-2512' }],
+    goodFor:
+      'pictures of people and nature, and images with text in them, in English or Chinese. The maker names these as the improvements of this version.',
+    results: [
+      { value: '#52 of 90', label: 'LMArena text-to-image: people compare images without knowing the model. Score 1,124', by: 'LMArena, 16 December 2026', src: arena },
+    ],
+    compareHeading: 'Next to other image models',
+    versus:
+      'On the same LMArena board, OpenAI GPT-Image-2.5 Sunburst is #1 (1,428), xAI Grok Imagine Image 2.0 is #10 (1,318) and OpenAI GPT-Image-1 is #56 (1,115).',
+  },
+  {
+    id: 'qwen/qwen-image-edit-2511-tee',
+    name: 'Qwen Image Edit 2511',
+    maker: 'Alibaba',
+    kind: 'Image',
+    about:
+      'Changes an image that you send, as your text says. An open model, published under the Apache-2.0 licence.',
+    links: [{ label: 'Model card', href: 'https://huggingface.co/Qwen/Qwen-Image-Edit-2511' }],
+    goodFor:
+      'changing a picture while the people in it stay recognisable, putting people from two pictures into one, and product design. The maker names these as the strengths of this version.',
+    results: [
+      { value: '#47 of 67', label: 'LMArena image editing: people compare images without knowing the model. Score 1,233', by: 'LMArena, 16 December 2026', src: arena },
+    ],
+    compareHeading: 'Next to other image models',
+    versus:
+      'On the same LMArena board, OpenAI GPT-Image-2.5 Sunburst is #1 (1,518), xAI Grok Imagine Image 2.0 is #9 (1,438) and OpenAI GPT-Image-1 is #63 (1,139).',
   },
   {
     id: 'minimaxai/minimax-h3',
@@ -284,12 +319,12 @@ export const models: Model[] = [
     goodFor:
       'short video clips with sound, made from a written description or from your own reference images. Marketing drafts, product visuals, training material.',
     results: [
-      { value: '#3 of 51', label: 'LMArena image-to-video: people compare clips without knowing the model. Score 1,495, named best open model', by: 'LMArena, 1 December 2026', src: 'https://arena.ai/leaderboard/video/image-to-video' },
-      { value: '#11 of 51', label: 'LMArena text-to-video. Score 1,456', by: 'LMArena, 1 December 2026', src: 'https://arena.ai/leaderboard/video/text-to-video' },
+      { value: '#4 of 53', label: 'LMArena image-to-video: people compare clips without knowing the model. Score 1,498', by: 'LMArena, 22 December 2026', src: arena },
+      { value: '#14 of 53', label: 'LMArena text-to-video. Score 1,453', by: 'LMArena, 22 December 2026', src: arena },
     ],
     resultsNote: 'MiniMax publishes no benchmark figures of its own for H3.',
     versus:
-      'On the same LMArena boards, xAI Grok Imagine Video 1.5 is #5 for text-to-video (1,487) and #11 for image-to-video (1,453). OpenAI Sora 2 Pro is #14 for text-to-video (1,368); OpenAI closed its Sora service to developers in September 2026. Anthropic has no video model.',
+      'On the same LMArena boards, xAI Grok Imagine Video 1.5 is #7 for text-to-video (1,487) and #14 for image-to-video (1,451). OpenAI Sora 2 Pro is #16 for text-to-video (1,367); OpenAI closed its Sora service to developers in September 2026. Anthropic has no video model.',
   },
   {
     id: 'jaredpalmer/kev-4b-tee',
@@ -334,7 +369,7 @@ export const models: Model[] = [
       { value: '75.48', label: "Decision Index, public test suite 0.3, the maker's own run of the same 140,178 requests", src: 'https://huggingface.co/decisionmodels/REAX-1.5' },
     ],
     resultsNote:
-      "What runs here: decisionmodels/REAX-1.5 at weight revision 300387ea0b8ce52bbe45ca17996c1cf6034c58f3, on one NVIDIA B200 GPU, in a TEE (Intel TDX). The maker's own run used other hardware. Both scores come from the public tests only. They are not a Decision Index board score: the board ranks models by its Full score, which includes tests it keeps private. Scores run from 0 (random guessing) to 100 (perfect).",
+      "What we measured on 16 December 2026: decisionmodels/REAX-1.5 at weight revision 300387ea0b8ce52bbe45ca17996c1cf6034c58f3, on one NVIDIA B200 GPU, in a TEE (Intel TDX). The maker's own run used other hardware. Both scores come from the public tests only. They are not a Decision Index board score: the board ranks models by its Full score, which includes tests it keeps private. Scores run from 0 (random guessing) to 100 (perfect).",
     compareHeading: 'Next to other decision models',
     versus:
       "We show no table: the Decision Index board publishes scores from a newer version of its tests, including private ones, so they are not like-for-like with the scores above. There is no like-for-like public comparison with the chat models of Anthropic, OpenAI and xAI either: they are a different kind of model, and none of them is ranked on the Decision Index.",
@@ -365,14 +400,14 @@ export const models: Model[] = [
 ];
 
 export const rivalNote =
-  'For each chat model we show the current model from Anthropic, OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to it. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
+  'For each chat model we show the current model from Anthropic, OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to it, or whose Terminal-Bench 4.1 score is when the Index shows none. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
 
 export const mcpServices = [
   {
     name: 'Firecrawl',
     by: 'run by KubeTEE',
     tools: 5,
-    does: 'Searches the web and reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
+    does: 'Reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
     useFor: 'market and competitor research, reading supplier or regulator pages, keeping an internal knowledge base up to date.',
     inside: true,
     confidentiality:
@@ -382,9 +417,9 @@ export const mcpServices = [
   {
     name: 'Desearch',
     by: 'outside service (Bittensor subnet 22)',
-    tools: 15,
-    does: 'Reads public posts, profiles and comments on X, Reddit, YouTube, TikTok, Instagram, Facebook and Threads.',
-    useFor: 'following what is said about your brand, your market or a public topic on social media.',
+    tools: 16,
+    does: 'Searches the web, and reads public posts, profiles and comments on X, Reddit, YouTube, TikTok, Instagram, Facebook and Threads. A web search gives the title, the link and the best matching passage of each page.',
+    useFor: 'finding current information on the web, and following what is said about your brand, your market or a public topic on social media.',
     inside: false,
     confidentiality:
       'Desearch is an outside service. Your search is sent to it and is not a confidential path. Use it for public topics only, and keep confidential content out of the search.',
@@ -393,7 +428,7 @@ export const mcpServices = [
   {
     name: 'Taostats',
     by: 'outside service',
-    tools: 15,
+    tools: 19,
     does: 'Gives live figures from the Bittensor network: subnets, validators, wallets, staking and prices.',
     useFor: 'reports and checks for teams that hold, stake or build on Bittensor.',
     inside: false,

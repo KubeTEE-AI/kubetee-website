@@ -4,7 +4,7 @@ The public KubeTEE website — [kubetee.ai](https://kubetee.ai). A simple, high-
 
 ## Stack
 
-- [Astro](https://astro.build) 5 — static output, zero client-side JavaScript
+- [Astro](https://astro.build) 7 — static output, with small scripts for the copy buttons, the menus and the dashboard
 - No UI framework, no CSS framework — scoped styles in the components
 - Brand assets in `public/brand/` (logos, icons, guidelines)
 
@@ -44,16 +44,16 @@ build the site before requesting publication:
 ```bash
 # The TOML checks require Python >= 3.11; use the repo's Python 3.14 path.
 uv run --python 3.14 --no-project python \
-  -m unittest discover -s tests -p test_llms_integration.py -v
+  -m unittest tests.test_agent_reference tests.test_agent_onboarding -v
 pnpm build
 # Dist contains public/llms.txt as dist/llms.txt; no runtime endpoint is needed.
 ```
 
-The guide is not a `SKILL.md`; ordinary Hermes/OpenCode/Kimi integration uses
-its provider/MCP configuration. A separately published skill requires its own
-code/content/security review and verification. Do not upload secrets to the
-website or turn the llms.txt guide into an unattended transaction or deployment
-instruction. Publishing to GitHub Pages is a separate approved operation.
+`public/llms.txt` is the short map. `public/SKILL.md` is the onboarding skill,
+described below; a change to it needs its own code, content and security review.
+Do not upload secrets to the website or turn the llms.txt guide into an
+unattended transaction or deployment instruction. Publishing to GitHub Pages is
+a separate approved operation.
 
 ## Full reference for agents: `llms-full.txt`
 
@@ -78,8 +78,7 @@ comes from data wherever it can:
 - `src/data/api-facts.ts`: errors and proof coverage, shared with `llms-full.txt`.
 - Models, prices, tool services and skills: `prices.ts` and `services.ts`.
 
-Add a feature only once it is live in production. `src/pages/docs/evidence-reference.astro`
-marks where the next ones go.
+Add a feature only once it is live in production.
 
 `tests/test_docs.py` checks the data. `tests/test_docs_pages.py` checks the built
 pages (links, anchors, copy buttons, and that nothing in the data is missing), so

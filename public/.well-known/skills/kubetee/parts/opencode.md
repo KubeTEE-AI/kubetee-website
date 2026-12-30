@@ -1,6 +1,6 @@
 # KubeTEE onboarding: OpenCode
 
-Part of the KubeTEE onboarding skill, version 2.2.15 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.17 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -17,7 +17,13 @@ Run **Set up: Step 4, the parts every coding CLI runs** in `parts/coding-clis.md
 [//]: # (begin setup)
 ### OpenCode
 
-OpenCode 1.19.6 was tested. Parts: the shared order above with `CLI=opencode`;
+OpenCode 1.19.6 (npm package `opencode-ai`, version 1) was tested. OpenCode 2
+(npm package `@opencode/cli`) is not supported yet: it does not read three of
+the settings that keep plugins and outside skills off (`OPENCODE_PURE`,
+`OPENCODE_DISABLE_EXTERNAL_SKILLS`, `OPENCODE_DISABLE_DEFAULT_PLUGINS`). If
+`opencode --version` prints 2 or higher, stop and tell the user.
+
+Parts: the shared order above with `CLI=opencode`;
 the setup part is **Default opencode (OpenCode)** or **opencode-kubetee
 launcher (OpenCode)**.
 
@@ -197,7 +203,7 @@ shell = os.path.join(root, "bin", "sh")
 set_aside(shell)
 with open(shell + ".new", "w") as f:
     f.write("#!/bin/sh\n"
-            "# kubetee-launcher 2.2.15 opencode shell: commands the agent runs get the\n"
+            "# kubetee-launcher 2.2.17 opencode shell: commands the agent runs get the\n"
             "# user's own XDG directories back.\n"
             "for v in CONFIG DATA STATE CACHE; do\n"
             "  eval \"saved=\\${KUBETEE_USER_XDG_${v}_HOME-unset}\"\n"
@@ -252,7 +258,7 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.15 opencode
+# kubetee-launcher 2.2.17 opencode
 # OpenCode on KubeTEE, confidential, home ~/.config/opencode-kubetee.
 set -eu
 conf="$HOME/.config/kubetee"

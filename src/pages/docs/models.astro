@@ -2,14 +2,15 @@
 import DocsLayout from '../../layouts/DocsLayout.astro';
 import CodeBlock from '../../components/docs/CodeBlock.astro';
 import H from '../../components/docs/Heading.astro';
-import { imageModels, kindOf } from '../../data/agent-reference';
+import { kindOf } from '../../data/agent-reference';
 import { gateway } from '../../data/docs';
-import { checked, inTee, prices, usd } from '../../data/prices';
+import { cachedInput, checked, inTee, prices, usd } from '../../data/prices';
 import { models } from '../../data/services';
 
 const toc = {
   'auto-routing': 'Auto routing: one name that chooses',
   models: 'Every model and its price',
+  cached: 'A lower price for repeated text',
   tee: 'In a TEE or not',
   live: 'The live lists',
 };
@@ -22,12 +23,7 @@ const headings: Record<string, string> = {
   image: 'Images',
   video: 'Video',
 };
-const rows = [
-  ...prices.map((p) => ({ ...p, figure: p.oursText ?? p.ours.map(usd).join(' / '), per: p.oursText ? '' : p.unit })),
-  ...imageModels
-    .filter((i) => !prices.some((p) => p.id === i.id))
-    .map((i) => ({ ...i, figure: 'Per image', per: 'see the live price list' })),
-];
+const rows = prices.map((p) => ({ ...p, figure: p.oursText ?? p.ours.map(usd).join(' / '), per: p.oursText ? '' : p.unit }));
 // A kind without a heading here still gets its own table, under its own name.
 const kinds = [...new Set([...Object.keys(headings), ...rows.map((r) => kindOf(r.id))])].filter((k) =>
   rows.some((r) => kindOf(r.id) === k),
@@ -67,7 +63,7 @@ const kinds = [...new Set([...Object.keys(headings), ...rows.map((r) => kindOf(r
                   {inTee(r.id) ? <span class="tag">TEE</span> : <span class="tag off">Not in a TEE</span>}
                 </th>
                 <td>{r.use}{r.status && <>. <strong>{r.status}</strong></>}</td>
-                <td class="price">{r.figure} {r.per && <small>{r.per}</small>}</td>
+                <td class="price">{r.figure} {r.per && <small>{r.per}</small>} {cachedInput[r.id] && <small>cached input {usd(cachedInput[r.id])}</small>}</td>
               </tr>
             ))}
           </tbody>
@@ -76,10 +72,22 @@ const kinds = [...new Set([...Object.keys(headings), ...rows.map((r) => kindOf(r
     ))
   }
 
+  <H id="cached" toc={toc} />
+  <p>
+    Many requests start with the same long text, for example the same instructions or the same document. When the model has just read
+    that start in an earlier request, you pay the lower price “cached input” for it. You do not have to ask for it.
+  </p>
+  <p>
+    Put the part that stays the same first, and your new question last. In the answer,
+    <code>usage.prompt_tokens_details.cached_tokens</code> says how many tokens had the lower price. It can be 0, also for a text you sent
+    before: the model does not keep it for long.
+  </p>
+
   <H id="tee" toc={toc} />
   <p>
-    A model whose name ends in <code>-tee</code> runs in a TEE. The evidence you can check yourself covers the gateway, not the model:
-    see <a href="/docs/evidence#limits">what it does not prove</a>. A model with any other name is run by an outside provider, not in a TEE: send it
+    A model whose name ends in <code>-tee</code> runs in a TEE. You can check the gateway yourself and, for many answers, the
+    <a href="/docs/evidence-reference#provider-evidence">provider that ran the model</a>. Neither check proves which model answered: see
+    <a href="/docs/evidence#limits">what a check does not prove</a>. A model with any other name is run by an outside provider, not in a TEE: send it
     only what you could publish.
   </p>
 

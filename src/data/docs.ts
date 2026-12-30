@@ -3,10 +3,8 @@
 // scripts/sync-api-routes.py writes from the gateway's public schema.
 // tests/test_docs.py fails when a route of the schema has no page here.
 //
-// To add a feature that has just gone live in production (client encryption,
-// evidence from a model provider, the short evidence header): add its section
-// to the page named in `src/pages/docs/evidence-reference.astro`, or a page to this list,
-// and its examples to docs-examples.ts.
+// To add a feature that has just gone live in production: add its section to
+// a page, or a page to this list, and its examples to docs-examples.ts.
 
 import apiRoutes from './api-routes.json' with { type: 'json' };
 import { prices, usd } from './prices.ts';
@@ -49,7 +47,8 @@ export const docsPages: DocsPage[] = [
   { slug: 'tools', title: 'Tools for agents (MCP)', label: 'Tools (MCP)', group: 'Models and tools', summary: 'Web search, web pages, social media and chain data for your agent, and who sees each call.', routes: [] },
   { slug: 'skills', title: 'Skills Hub', label: 'Skills Hub', group: 'Models and tools', summary: 'Scanned instructions that teach an agent one KubeTEE service each.', routes: [] },
   { slug: 'evidence', title: 'Check KubeTEE yourself', label: 'Check it yourself', group: 'Trust', summary: 'See for yourself that the gateway runs in a TEE, and know what a check does not prove.', routes: [] },
-  { slug: 'evidence-reference', title: 'Evidence reference', label: 'Evidence reference', group: 'Trust', summary: 'For people who build their own client: the endpoint, the headers, signed answers, limits and errors.', routes: [] },
+  { slug: 'evidence-reference', title: 'Evidence reference', label: 'Evidence reference', group: 'Trust', summary: 'For people who build their own client: the endpoint, the headers, signed answers, evidence from the provider, limits and errors.', routes: [] },
+  { slug: 'client-encryption', title: 'Client encryption', label: 'Client encryption', group: 'Trust', summary: 'For an app with a server of its own: requests that your server passes on and cannot read.', routes: [] },
   { slug: 'errors', title: 'Errors', label: 'Errors', group: 'Help', summary: 'What each error means, and when it is safe to send a request again.', routes: [] },
 ];
 

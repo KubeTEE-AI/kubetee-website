@@ -16,14 +16,11 @@ export const kindOf = (id: string) => {
   return id.includes('image') ? 'image' : 'see the live list';
 };
 
-// Served and in the gateway's public list, but without a row on the site yet.
-export const imageModels = [
-  { id: 'qwen/qwen-image-tee', use: 'Makes an image from a description', status: undefined },
-  { id: 'qwen/qwen-image-edit-2511-tee', use: 'Edits one or more images', status: undefined },
-];
+/** The image models in the order of the price list: the one that makes images, then the one that edits them. */
+export const imageModels = prices.filter((p) => kindOf(p.id) === 'image');
 
 const modelLines = () =>
-  [...prices, ...imageModels.filter((i) => !prices.some((p) => p.id === i.id))]
+  prices
     .map((p) => {
       const parts = [kindOf(p.id), inTee(p.id) ? 'runs in a TEE' : 'not in a TEE'];
       if (p.status) parts.push(p.status);
@@ -190,8 +187,8 @@ curl https://llm.kubetee.ai/mcp \\
   -H "Authorization: Bearer $KUBETEE_API_KEY" -H "Content-Type: application/json" \\
   -H "Accept: application/json, text/event-stream" \\
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-       "params": {"name": "firecrawl-firecrawl_search",
-                  "arguments": {"query": "bittensor subnet 90", "limit": 3}}}'
+       "params": {"name": "desearch_web-search-api",
+                  "arguments": {"query": "bittensor subnet 90", "count": 10}}}'
 \`\`\`
 
 ${toolLines()}
@@ -220,9 +217,10 @@ ${skillLines()}
 - Request header \`X-KubeTEE-Nonce\` with 64 hex characters: the same evidence
   comes back in the headers of a model answer. A key can ask for it once a
   minute; above that the request is refused with 429 before the model runs. A
-  nonce of another form is refused with 400. These headers are long, and some
-  HTTP clients need a higher header limit (in Python's aiohttp,
-  \`max_field_size\`).
+  nonce of another form is refused with 400. One of these headers has
+  about 26,000 characters, which some HTTP clients refuse: add
+  \`X-KubeTEE-Evidence-Format: compact\` to get the same evidence in values of
+  at most 6,000 characters.
 - Request header \`X-KubeTEE-Proof: 1\`: a proof signed by the gateway comes back
   in \`X-KubeTEE-Proof-*\` headers, with no such limit.
 ${proofLines()}
@@ -232,10 +230,32 @@ ${proofLines()}
 This evidence is about the gateway. It does not prove which model answered, nor
 that the model behind the gateway runs in a TEE.
 
+With \`X-KubeTEE-Proof\`, many answers of a \`-tee\` model also bring evidence
+about the provider that ran it (Chutes, Phala or RedPill). It is base64url JSON
+in \`X-KubeTEE-Backend-Evidence\`, and its SHA-256 is \`backend_evidence_digest\`
+in the signed statement. For a streamed chat completion also send
+\`X-KubeTEE-Stream-Evidence: 1\`: Phala and RedPill then add it in a last chunk.
+\`X-KubeTEE-Backend-Attested\`, or \`attested\` in that chunk, starts with
+\`provider-evidence (\` when every check of the gateway passed. When it starts
+with \`not available (\`, treat the answer as one without evidence. Until you
+check it with the provider, this is the word of the gateway. It never proves
+which model weights ran, nor that nobody can log a request. The steps, a check
+program, and the only sentences an app may tell its users:
+https://kubetee.ai/docs/evidence-reference#provider-check
+
 Check the JSON of \`GET /v1/attestation\` with
 https://github.com/KubeTEE-AI/kubetee-attestation-verifier against
 https://kubetee.ai/.well-known/tee-measurements.json, and stop when the check
-fails. It cannot check the proof, or evidence that came in headers, yet.
+fails. Its command \`verify-headers\` checks evidence that came in headers: exit
+code 3 means that no check failed and that the last line names what is not
+proven. It cannot check the proof.
+
+An app whose users reach KubeTEE through a server of its own can encrypt its
+requests in the browser, for the gateway (\`kubetee-e2ee/1\`). This works for chat
+completions, Responses (only with \`store: false\`), Anthropic Messages,
+embeddings, decisions and new images; not for image edits, video or MCP. The
+gateway decrypts them inside its TEE. How to use the library, and what stays
+visible: https://kubetee.ai/docs/client-encryption.
 
 ## Keys and credit
 

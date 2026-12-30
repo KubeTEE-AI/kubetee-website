@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tarfile
@@ -15,6 +16,7 @@ import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "scripts"))
+import kata_releases  # noqa: E402
 import production_promotion  # noqa: E402
 
 SCRIPT = ROOT / "scripts" / "recompute-snp-launch.py"
@@ -45,13 +47,55 @@ def test_the_longest_command_line_fits_with_its_nul():
     assert len(recompute.cmdline_sha256("x" * 2047)) == 64
 
 
-def test_the_release_is_pinned_for_the_kata_version_the_document_names():
+# The digest GitHub publishes for each release's archive, and its tag's commit.
+OFFICIAL = {
+    "4.4.0": ("ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986",
+              "f9cbda4d235b345340bf461e4aaba8c89e841d8d"),
+    "4.5.0": ("959bbddf993cfb1d6ea2be6f1247f580d0ce6a27e6e1f63a9622b0cb751e10ad",
+              "9320643bebdd1a668e3924dca2763521047f418c"),
+}
+
+
+def test_every_kata_release_is_pinned_as_a_whole():
+    assert set(kata_releases.KATA_RELEASES) == set(OFFICIAL)
+    for version, release in kata_releases.KATA_RELEASES.items():
+        assert set(release) == {
+            "commit", "url", "sha256", "firmware", "firmware_sha256", "kernel", "kernel_sha256",
+            "vcpus", "vcpu_type", "kernel_cmdline", "launch_measurement",
+        }, version
+        assert (release["sha256"], release["commit"]) == OFFICIAL[version]
+        assert release["url"] == (
+            f"https://github.com/kata-containers/kata-containers/releases/download/{version}/"
+            f"kata-static-{version}-amd64.tar.zst"
+        )
+        production_promotion.check_publishable_kernel_cmdline(release["kernel_cmdline"])
+    # The live reports tell the versions apart, so no two may share a value.
+    measurements = [release["launch_measurement"] for release in kata_releases.KATA_RELEASES.values()]
+    assert len(set(measurements)) == len(measurements)
+
+
+def test_the_live_document_describes_a_pinned_release():
+    guest = LIVE["snp"]["guest"]
     release = recompute.release_for(LIVE)
-    assert release["url"] == (
-        "https://github.com/kata-containers/kata-containers/releases/download/4.4.0/"
-        "kata-static-4.4.0-amd64.tar.zst"
+    assert guest["kata_commit"] == release["commit"]
+    assert guest["firmware_sha256"] == "sha256:" + release["firmware_sha256"]
+    assert guest["kernel_sha256"] == "sha256:" + release["kernel_sha256"]
+    assert guest["cpu_family"] == release["vcpu_type"]
+    # A changed kernel parameter gives another measurement on the same version.
+    if LIVE["snp"]["launch_measurement"]["sha384"] == release["launch_measurement"]:
+        assert guest["effective_vcpus"] == release["vcpus"]
+        assert guest["kernel_cmdline_sha256"] == "sha256:" + recompute.cmdline_sha256(release["kernel_cmdline"])
+
+
+def test_the_schema_takes_the_cpu_model_of_every_pinned_release_and_no_other():
+    schema = json.loads((ROOT / "public/.well-known/tee-measurements.schema.json").read_text())
+    models = json.dumps(schema["properties"]["snp"]["properties"]["guest"]["properties"]["cpu_family"])
+    assert sorted(json.loads(models)["enum"]) == sorted(
+        {release["vcpu_type"] for release in kata_releases.KATA_RELEASES.values()}
     )
-    assert release["sha256"] == "ccbc0cbc591089d0c57012b78da64b23ef43e0bac0f869dc7bfebe8588c33986"
+
+
+def test_a_kata_version_without_a_pin_is_refused():
     other = deepcopy(LIVE)
     other["snp"]["guest"]["kata_version"] = "9.9.9"
     with pytest.raises(ValueError, match="no pinned Kata release"):
@@ -76,6 +120,7 @@ def test_the_recomputation_names_exactly_what_the_promotion_checks():
     assert production_promotion._validated_guest_update(update) == update
     guest, launch = LIVE["snp"]["guest"], LIVE["snp"]["launch_measurement"]
     assert update == {
+        "kata_version": guest["kata_version"],
         "launch_measurement": MEASUREMENT,
         "kernel_cmdline": "console=hvc0",
         "kernel_cmdline_sha256": CONSOLE_WITH_NUL_SHA256,
@@ -297,3 +342,154 @@ def test_a_given_command_line_is_measured_and_written_for_the_promotion(monkeypa
     assert update["launch_measurement"] == "17" * 48
     assert set(update) == production_promotion.GUEST_UPDATE_FIELDS
     assert "MATCH" not in capsys.readouterr().out
+
+
+IMAGE = "ghcr.io/kubetee-ai/litellm-database:0.0.0-test.9@sha256:" + "09" * 32
+HOST_DATA = "0a" * 32
+
+
+def _with_candidate(current, *measured):
+    """A document on Kata ``current`` whose candidate was measured on ``measured``."""
+    document = deepcopy(LIVE)
+    release = kata_releases.KATA_RELEASES[current]
+    document["snp"]["launch_measurement"]["sha384"] = release["launch_measurement"]
+    document["snp"]["guest"].update(kata_version=current, effective_vcpus=release["vcpus"])
+    values = [kata_releases.KATA_RELEASES[version]["launch_measurement"] if version in kata_releases.KATA_RELEASES
+              else version for version in measured]
+    document["release_measurements"] += [{
+        "image_ref": IMAGE, "measurement": value, "host_data": HOST_DATA,
+        "measured_at": "2026-12-29T00:00:00Z", "pods": ["s-a", "s-b", "s-c"],
+    } for value in values]
+    return document
+
+
+CANDIDATE = ("--candidate-image-ref", IMAGE, "--candidate-host-data", HOST_DATA)
+
+
+@pytest.mark.parametrize("current, measured, wanted", [
+    ("4.4.0", ["4.5.0"], ["4.5.0"]),
+    # A rollback goes the same way back.
+    ("4.5.0", ["4.4.0"], ["4.4.0"]),
+    # Measured before and after the upgrade: the live pods decide later.
+    ("4.4.0", ["4.4.0", "4.5.0"], ["4.5.0"]),
+    # An ordinary release, or a value no pin explains: nothing to recompute.
+    ("4.4.0", ["4.4.0"], []),
+    ("4.4.0", ["17" * 48], []),
+    ("4.4.0", [], []),
+])
+def test_the_candidates_signed_entries_name_the_releases_to_recompute(
+    monkeypatch, tmp_path, current, measured, wanted,
+):
+    document = _with_candidate(current, *measured)
+    value = kata_releases.KATA_RELEASES[wanted[0]]["launch_measurement"] if wanted else MEASUREMENT
+    status, seen = _run_main(monkeypatch, tmp_path, document, *CANDIDATE,
+                             "--output", str(tmp_path / "updates.json"), measured=value)
+    assert status == 0
+    updates = json.loads((tmp_path / "updates.json").read_text())
+    assert [update["kata_version"] for update in updates] == wanted
+    # Nothing is downloaded or measured for an ordinary release.
+    assert len(seen) == len(wanted)
+    for update, (cmdline, kwargs) in zip(updates, seen):
+        release = kata_releases.KATA_RELEASES[update["kata_version"]]
+        assert cmdline == release["kernel_cmdline"]
+        assert kwargs == {"vcpus": release["vcpus"], "vcpu_type": release["vcpu_type"]}
+        assert production_promotion._validated_guest_update(update) == update
+
+
+def test_the_current_release_that_restarted_on_another_kata_version_names_that_version():
+    document = _with_candidate("4.4.0", "4.4.0", "4.5.0")
+    document["provenance"]["image_ref"] = IMAGE
+    document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = HOST_DATA
+    assert recompute.candidate_versions(document, image_ref=IMAGE, host_data=HOST_DATA) == ["4.5.0"]
+
+
+@pytest.mark.parametrize("version", sorted(kata_releases.KATA_RELEASES))
+def test_a_recomputed_value_that_only_ends_differently_from_the_pinned_one_is_refused(version):
+    pinned = kata_releases.KATA_RELEASES[version]["launch_measurement"]
+    assert recompute.build_pinned_update(LIVE, version, measurement=pinned)["launch_measurement"] == pinned
+    for other in (pinned[:-1] + ("0" if pinned[-1] != "0" else "1"), pinned[:12] + "0" * 84):
+        with pytest.raises(ValueError, match="not the pinned"):
+            recompute.build_pinned_update(LIVE, version, measurement=other)
+
+
+@pytest.mark.parametrize("other", [{"host_data": "0b" * 32}, {"image_ref": IMAGE.replace("test.9", "test.8")}])
+def test_an_entry_of_another_release_names_nothing_to_recompute(other):
+    document = _with_candidate("4.4.0", "4.5.0")
+    document["release_measurements"][-1].update(other)
+    assert recompute.candidate_versions(document, image_ref=IMAGE, host_data=HOST_DATA) == []
+
+
+def test_a_pinned_release_is_recomputed_from_its_own_archive_firmware_and_kernel(monkeypatch, tmp_path):
+    release = kata_releases.KATA_RELEASES["4.5.0"]
+    checked, extracted = [], []
+    path = tmp_path / "document.json"
+    path.write_text(json.dumps(_with_candidate("4.4.0")))
+    monkeypatch.setattr(recompute, "download", lambda url, destination: destination)
+    monkeypatch.setattr(recompute, "tool_artifact_url", lambda document: "https://example.invalid/tool.tar.gz")
+    monkeypatch.setattr(recompute, "require_sha256", lambda file, expected, what: checked.append((what, expected)))
+    monkeypatch.setattr(recompute, "extract", lambda tarball, members, destination: extracted.append(
+        (tarball.name, members)) or [tmp_path / "firmware", tmp_path / "kernel"])
+    monkeypatch.setattr(recompute, "unpack_tool", lambda artifact, destination: tmp_path / "tool-source")
+    monkeypatch.setattr(recompute, "measure", lambda *args, **kwargs: release["launch_measurement"])
+    monkeypatch.setattr(sys, "argv", ["recompute-snp-launch.py", "--document", str(path),
+                                      "--work-dir", str(tmp_path / "work"), "--kata-version", "4.5.0"])
+    assert recompute.main() == 0
+    assert extracted == [("kata-static-4.5.0-amd64.tar.zst", [release["firmware"], release["kernel"]])]
+    assert checked == [
+        ("the Kata release tarball", release["sha256"]),
+        ("the SNP firmware", release["firmware_sha256"]),
+        ("the guest kernel", release["kernel_sha256"]),
+        ("the sev-snp-measure artifact", LIVE["snp"]["launch_measurement"]["tool_artifact_sha256"].split(":", 1)[1]),
+    ]
+
+
+def test_a_pinned_release_that_gives_another_measurement_is_refused(monkeypatch, tmp_path, capsys):
+    status, _ = _run_main(monkeypatch, tmp_path, _with_candidate("4.4.0", "4.5.0"), *CANDIDATE,
+                          "--output", str(tmp_path / "updates.json"), measured="17" * 48)
+    assert status == 1
+    assert not (tmp_path / "updates.json").exists()
+    assert "not the pinned" in capsys.readouterr().err
+    status, seen = _run_main(monkeypatch, tmp_path, _with_candidate("4.4.0"), "--kata-version", "4.6.0")
+    assert status == 1 and seen == []
+    assert "no pinned Kata release" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("arguments", [
+    CANDIDATE[:2],
+    CANDIDATE[2:],
+    (*CANDIDATE, "--kernel-cmdline", "console=hvc0"),
+    (*CANDIDATE, "--kata-version", "4.5.0"),
+    ("--kata-version", "4.5.0", "--kernel-cmdline", "console=hvc0"),
+])
+def test_only_one_source_of_the_guest_is_taken(monkeypatch, tmp_path, arguments):
+    with pytest.raises(SystemExit):
+        _run_main(monkeypatch, tmp_path, _with_candidate("4.4.0", "4.5.0"), *arguments)
+
+
+def test_ci_recomputes_every_pinned_release_from_the_official_archive():
+    import yaml
+    workflow = yaml.safe_load((ROOT / ".github/workflows/recompute-kata-releases.yml").read_text())
+    triggers = workflow.get("on", workflow.get(True))
+    assert set(triggers) == {"pull_request"}
+    # The script itself and everything of this repository that it imports.
+    assert set(triggers["pull_request"]["paths"]) == {
+        ".github/workflows/recompute-kata-releases.yml",
+        "scripts/gateway_configs.py",
+        "scripts/kata_releases.py",
+        "scripts/production_promotion.py",
+        "scripts/recompute-snp-launch.py",
+        "scripts/release_measurements.py",
+    }
+    local = {path.stem for path in (ROOT / "scripts").glob("*.py")}
+    imported, unread = set(), ["recompute-snp-launch"]
+    while unread:
+        name = unread.pop()
+        imported.add(name)
+        found = re.findall(r"^\s*(?:import|from) (\w+)", (ROOT / "scripts" / f"{name}.py").read_text(), re.M)
+        unread += [module for module in found if module in local and module not in imported]
+    assert {f"scripts/{name}.py" for name in imported} <= set(triggers["pull_request"]["paths"])
+    assert workflow["permissions"] == {"contents": "read"}
+    job = workflow["jobs"]["recompute"]
+    assert sorted(job["strategy"]["matrix"]["kata_version"]) == sorted(kata_releases.KATA_RELEASES)
+    assert "environment" not in job and "secrets." not in yaml.safe_dump(workflow)
+    assert '--kata-version "$KATA_VERSION"' in job["steps"][-1]["run"]
