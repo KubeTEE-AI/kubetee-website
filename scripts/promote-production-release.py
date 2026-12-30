@@ -3,13 +3,15 @@
 
 Runs in the website's staging-release-signing environment after Fleet's
 release chain verified every production replica. It verifies the Ed25519
-signature of the PUBLIC document and of the repository copy, returns at once
-when the candidate is already current, otherwise authenticates fresh evidence
-from every production replica (AMD VCEK chain and the v2 report_data binding),
+signature of the PUBLIC document and of the repository copy and authenticates
+fresh evidence from every production replica (AMD VCEK chain and the v2
+report_data binding). When the current record already names the candidate with
+the launch measurement those reports carry, it signs nothing; otherwise it
 applies ``production_promotion.promote`` and re-signs the whole document with
-the existing signer. ``release_measurements`` is never changed. Every refusal
-exits non-zero before the signing key is read and leaves the document
-untouched.
+the existing signer. The current release whose guests restarted on another
+pinned Kata version is therefore promoted like a new release, or refused.
+``release_measurements`` is never changed. Every refusal exits non-zero before
+the signing key is read and leaves the document untouched.
 
 For a release that is already current, a recomputation (``--guest-update``)
 that restates the command line the document already commits to adds
@@ -137,7 +139,13 @@ def main() -> int:
     parser.add_argument("--signing-key", type=Path, default=checker.DEFAULT_KEY)
     parser.add_argument("--signing-key-file", type=Path, help="private key PEM (tests only)")
     parser.add_argument("--result-file", type=Path, required=True)
-    parser.add_argument(
+    guest = parser.add_mutually_exclusive_group()
+    guest.add_argument(
+        "--pinned-guest-updates", type=Path,
+        help="JSON list from recompute-snp-launch.py --candidate-image-ref: the pinned Kata "
+             "releases the candidate was measured on; the live reports choose the one to describe",
+    )
+    guest.add_argument(
         "--guest-update", type=Path,
         help="JSON recomputation from recompute-snp-launch.py: for a changed launch "
              "measurement, or to publish the command line of the current release",
@@ -154,8 +162,19 @@ def main() -> int:
         if repository_document["version"] < public_document["version"]:
             raise ValueError("the repository document is older than the public document")
         guest_update = None if args.guest_update is None else json.loads(args.guest_update.read_text())
+        # Current is what production runs now, so the live reports come first.
+        observations = collect(
+            host=production_promotion.EVIDENCE_HOST,
+            host_data=args.host_data,
+            expected_pods=args.expected_pods,
+            deadline_seconds=args.deadline_seconds,
+            gap_seconds=args.gap_seconds,
+        )
+        measurement, _ = production_promotion.live_identity(
+            repository_document, observations, host_data=args.host_data, expected_pods=args.expected_pods,
+        )
         if production_promotion.is_current(
-            repository_document, image_ref=args.image_ref, host_data=args.host_data,
+            repository_document, image_ref=args.image_ref, host_data=args.host_data, measurement=measurement,
         ):
             # The release is current. The only revision left to make is to
             # publish the command line its signed hash already commits to.
@@ -165,14 +184,16 @@ def main() -> int:
                     repository_document, guest_update=guest_update,
                 )
             if updated is None:
-                args.result_file.write_text(json.dumps({"action": "already-current"}) + "\n")
-                print(f"ALREADY CURRENT: {args.image_ref} host_data={args.host_data}")
+                args.result_file.write_text(
+                    json.dumps({"action": "already-current", "measurement": measurement}) + "\n"
+                )
+                print(f"ALREADY CURRENT: {args.image_ref} host_data={args.host_data} measurement={measurement}")
                 return 0
             signed = measure_release.publisher.sign_record(updated, _signing_key(args))
             args.document.write_text(json.dumps(signed, indent=2) + "\n")
-            args.result_file.write_text(
-                json.dumps({"action": "publish-kernel-cmdline", "version": signed["version"]}) + "\n"
-            )
+            args.result_file.write_text(json.dumps({
+                "action": "publish-kernel-cmdline", "version": signed["version"], "measurement": measurement,
+            }) + "\n")
             print(json.dumps({
                 "version": signed["version"],
                 "current": signed["provenance"]["image_ref"],
@@ -180,13 +201,10 @@ def main() -> int:
                 "published_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
             }, indent=2))
             return 0
-        observations = collect(
-            host=production_promotion.EVIDENCE_HOST,
-            host_data=args.host_data,
-            expected_pods=args.expected_pods,
-            deadline_seconds=args.deadline_seconds,
-            gap_seconds=args.gap_seconds,
-        )
+        if args.pinned_guest_updates is not None:
+            guest_update = production_promotion.pinned_guest_update(
+                json.loads(args.pinned_guest_updates.read_text()), observations,
+            )
         updated = production_promotion.promote(
             repository_document,
             image_ref=args.image_ref,
@@ -205,7 +223,9 @@ def main() -> int:
         )
         signed = measure_release.publisher.sign_record(updated, _signing_key(args))
         args.document.write_text(json.dumps(signed, indent=2) + "\n")
-        args.result_file.write_text(json.dumps({"action": "promote", "version": signed["version"]}) + "\n")
+        args.result_file.write_text(json.dumps({
+            "action": "promote", "version": signed["version"], "measurement": measurement,
+        }) + "\n")
         print(json.dumps({
             "version": signed["version"],
             "current": signed["provenance"]["image_ref"],

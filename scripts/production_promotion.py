@@ -20,8 +20,13 @@ A promotion is allowed only when:
   the document names, over the published firmware and kernel it names, at its
   vCPU count and CPU model, for a new kernel command line. It must equal the
   measurement every pod reported, so only the command line can have changed.
-  Any other change of launch inputs is still refused here. The recomputation
-  carries the command line itself, and the promotion publishes it as
+  The one other change of launch inputs that is accepted is another Kata
+  version: then the firmware, kernel, vCPUs, CPU model, command line and
+  measurement must all be the ones ``kata_releases.py`` pins for that
+  version, and the promotion rewrites the guest description from that pin.
+  An unknown version, a mix of old and new values, or a version change that
+  the live reports do not show is refused. The recomputation carries the
+  command line itself, and the promotion publishes it as
   ``snp.guest.kernel_cmdline`` next to its hash, so a reader can repeat the
   recomputation. A recomputation for an unchanged measurement is accepted
   when it restates the command line the document already commits to;
@@ -42,6 +47,7 @@ import re
 from typing import Any
 
 import gateway_configs
+import kata_releases
 import release_measurements
 
 DOCUMENT_URL = "https://kubetee.ai/.well-known/tee-measurements.json"
@@ -60,9 +66,10 @@ _BUILD_RUN = re.compile(r"https://github\.com/KubeTEE-AI/litellm/actions/runs/[1
 _CONFIG_SOURCE = re.compile(r"git\+https://github\.com/KubeTEE-AI/litellm@([0-9a-f]{40})")
 _DIGEST = re.compile(r"sha256:[0-9a-f]{64}")
 _VCPU_TYPE = re.compile(r"[A-Za-z0-9][A-Za-z0-9-]{0,31}")
+_KATA_VERSION = re.compile(r"[0-9]+\.[0-9]+\.[0-9]+")
 
 GUEST_UPDATE_FIELDS = frozenset({
-    "launch_measurement", "kernel_cmdline", "kernel_cmdline_sha256", "firmware_sha256",
+    "kata_version", "launch_measurement", "kernel_cmdline", "kernel_cmdline_sha256", "firmware_sha256",
     "kernel_sha256", "vcpus", "vcpu_type", "tool_artifact_sha256",
 })
 
@@ -129,17 +136,23 @@ def _validated_guest_update(update: Any) -> dict[str, Any]:
         raise ValueError("guest update vcpus must be an integer from 1 to 512")
     if not isinstance(update["vcpu_type"], str) or _VCPU_TYPE.fullmatch(update["vcpu_type"]) is None:
         raise ValueError("guest update vcpu_type is malformed")
+    if not isinstance(update["kata_version"], str) or _KATA_VERSION.fullmatch(update["kata_version"]) is None:
+        raise ValueError("guest update kata_version is malformed")
     return dict(update)
 
 
 def _check_guest_update(document: dict[str, Any], update: dict[str, Any], measurement: str) -> None:
-    """Accept a recomputation only for this measurement and a new command line."""
+    """Accept a recomputation only for this measurement, and only for a new
+    command line or for another Kata version exactly as it is pinned."""
     if update["launch_measurement"] != measurement:
         raise ValueError(
             f"the recomputed launch measurement {update['launch_measurement']} is not "
             f"the one the live reports carry ({measurement})"
         )
     guest = document["snp"]["guest"]
+    if update["kata_version"] != guest.get("kata_version"):
+        _check_pinned_kata_version(document, update)
+        return
     named = {
         "firmware_sha256": guest.get("firmware_sha256"),
         "kernel_sha256": guest.get("kernel_sha256"),
@@ -158,8 +171,48 @@ def _check_guest_update(document: dict[str, Any], update: dict[str, Any], measur
         )
 
 
+def _check_pinned_kata_version(document: dict[str, Any], update: dict[str, Any]) -> None:
+    """Accept another Kata version only with every value its pin names."""
+    version = update["kata_version"]
+    release = kata_releases.KATA_RELEASES.get(version)
+    if release is None:
+        raise ValueError(f"no pinned Kata release for kata_version {version!r}")
+    for name in ("launch_measurement", "kernel_cmdline", "firmware_sha256", "kernel_sha256", "vcpus", "vcpu_type"):
+        if update[name] != release[name]:
+            raise ValueError(
+                f"the recomputation's {name} is not the one pinned for Kata {version}: "
+                "another Kata version is accepted only as a whole"
+            )
+    if document["snp"]["launch_measurement"].get("tool_artifact_sha256") != "sha256:" + update["tool_artifact_sha256"]:
+        raise ValueError("the recomputation used another tool_artifact_sha256 than the document names")
+
+
+def pinned_guest_update(updates: Any, observations: Any) -> dict[str, Any] | None:
+    """Return the recomputation whose launch measurement the live reports carry.
+
+    ``updates`` are the recomputations of the pinned Kata releases the
+    candidate was measured on and the document does not describe. There can be
+    two, so only the live reports decide. ``None`` when none of them is what
+    the pods report: then the guests did not change, or ``promote`` refuses.
+    It also checks the choice.
+    """
+    if not isinstance(updates, list):
+        raise ValueError("the pinned recomputations must be a list")
+    by_measurement: dict[str, dict[str, Any]] = {}
+    for update in updates:
+        if not isinstance(update, dict) or not isinstance(update.get("launch_measurement"), str):
+            raise ValueError("the pinned recomputations must each name a launch_measurement")
+        if update["launch_measurement"] in by_measurement:
+            raise ValueError("two pinned recomputations name one launch_measurement")
+        by_measurement[update["launch_measurement"]] = update
+    live = {observation["measurement"] for observation in observations}
+    return by_measurement.get(live.pop()) if len(live) == 1 else None
+
+
 def _check_same_cmdline(document: dict[str, Any], update: dict[str, Any]) -> None:
     """Accept a recomputation for an unchanged measurement only as a restatement."""
+    if update["kata_version"] != document["snp"]["guest"].get("kata_version"):
+        raise ValueError("the launch measurement is unchanged, but the recomputation names another Kata version")
     if document["snp"]["guest"].get("kernel_cmdline_sha256") != "sha256:" + update["kernel_cmdline_sha256"]:
         raise ValueError(
             "the launch measurement is unchanged, but the recomputation used another "
@@ -176,6 +229,23 @@ def check_kernel_cmdline(document: dict[str, Any]) -> None:
         raise ValueError("a published kernel command line is hashed with its terminating NUL")
     if guest.get("kernel_cmdline_sha256") != "sha256:" + kernel_cmdline_sha256(guest["kernel_cmdline"]):
         raise ValueError("snp.guest.kernel_cmdline does not hash to snp.guest.kernel_cmdline_sha256")
+
+
+def _publish_guest(snp: dict[str, Any], update: dict[str, Any]) -> None:
+    """Describe the guest of a recomputation that ``promote`` accepted."""
+    version = update["kata_version"]
+    if version != snp["guest"].get("kata_version"):
+        release = kata_releases.KATA_RELEASES[version]
+        snp["guest"].update({
+            "kata_version": version,
+            "kata_commit": release["commit"],
+            "firmware_sha256": "sha256:" + release["firmware_sha256"],
+            "kernel_sha256": "sha256:" + release["kernel_sha256"],
+            "effective_vcpus": release["vcpus"],
+            "cpu_family": release["vcpu_type"],
+            "composition_ref": f"https://github.com/kata-containers/kata-containers/blob/{version}/versions.yaml",
+        })
+    _publish_cmdline(snp, update)
 
 
 def _publish_cmdline(snp: dict[str, Any], update: dict[str, Any]) -> None:
@@ -287,10 +357,31 @@ def _current_identity(document: dict[str, Any]) -> tuple[str, str, str]:
         raise ValueError("document has no complete current production record") from exc
 
 
-def is_current(document: dict[str, Any], *, image_ref: str, host_data: str) -> bool:
-    """Return whether the current record already names this exact release."""
-    current_image, _, current_host_data = _current_identity(document)
-    return current_image == image_ref and current_host_data == host_data
+def is_current(document: dict[str, Any], *, image_ref: str, host_data: str, measurement: str) -> bool:
+    """Return whether the current record describes this release as it runs.
+
+    ``measurement`` is the one the live reports carry. The same image and
+    InitData in a guest with another launch measurement (another Kata version,
+    another command line) is not current: the record describes a guest that no
+    replica runs any more.
+    """
+    return _current_identity(document) == (image_ref, measurement, host_data)
+
+
+def live_identity(
+    document: dict[str, Any], observations: Any, *, host_data: str, expected_pods: int = 3,
+) -> tuple[str, list[dict[str, str]]]:
+    """Return the one launch measurement the live reports carry, and the pods."""
+    attestation = document.get("attestation")
+    if not isinstance(attestation, dict) or not isinstance(attestation.get("machine_identity"), dict):
+        raise ValueError("document has no machine identity record")
+    revoked = {
+        entry["chip_id"] for entry in attestation["machine_identity"].get("revoked", [])
+        if isinstance(entry, dict) and isinstance(entry.get("chip_id"), str)
+    }
+    return _validate_observations(
+        observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
+    )
 
 
 def _validate_observations(
@@ -349,6 +440,8 @@ def promote(
     previous current record becomes ``previous``; ``release_measurements`` is
     kept byte for byte. ``guest_update`` is the recomputation described in the
     module docstring, required exactly when the launch measurement changes.
+    The current release whose guests restarted with another launch measurement
+    is promoted by the same rules; ``previous`` then names the same release.
     """
     tag, digest = _split_image_ref(image_ref)
     _require(_HEX64, host_data, "host_data")
@@ -372,19 +465,12 @@ def promote(
     if not isinstance(version, int) or isinstance(version, bool) or version < 1:
         raise ValueError("document has no positive version")
     current_image, current_measurement, current_host_data = _current_identity(document)
-    if current_image == image_ref and current_host_data == host_data:
-        raise ValueError("the candidate is already the current production record")
     entries = release_measurements.accepted_release_entries(document)
-    attestation = document.get("attestation")
-    if not isinstance(attestation, dict) or not isinstance(attestation.get("machine_identity"), dict):
-        raise ValueError("document has no machine identity record")
-    revoked = {
-        entry["chip_id"] for entry in attestation["machine_identity"].get("revoked", [])
-        if isinstance(entry, dict) and isinstance(entry.get("chip_id"), str)
-    }
-    measurement, pods = _validate_observations(
-        observations, host_data=host_data, expected_pods=expected_pods, revoked=revoked,
+    measurement, pods = live_identity(
+        document, observations, host_data=host_data, expected_pods=expected_pods,
     )
+    if is_current(document, image_ref=image_ref, host_data=host_data, measurement=measurement):
+        raise ValueError("the candidate is already the current production record")
     if guest_update is not None:
         guest_update = _validated_guest_update(guest_update)
     if measurement != current_measurement:
@@ -435,7 +521,7 @@ def promote(
     snp["guest"]["agent_policy_ref"] = f"{SITE}{gateway_configs.ARTIFACT_ROOT}/{host_data}/initdata.toml"
     if guest_update is not None:
         snp["launch_measurement"]["sha384"] = guest_update["launch_measurement"]
-        _publish_cmdline(snp, guest_update)
+        _publish_guest(snp, guest_update)
     check_kernel_cmdline(updated)
 
     chips = sorted({pod["chip_id"] for pod in pods})

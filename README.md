@@ -124,8 +124,7 @@ comes from data wherever it can:
 - `src/data/api-facts.ts`: errors and proof coverage, shared with `llms-full.txt`.
 - Models, prices, tool services and skills: `prices.ts` and `services.ts`.
 
-Add a feature only once it is live in production. `src/pages/docs/evidence-reference.astro`
-marks where the next ones go.
+Add a feature only once it is live in production.
 
 `tests/test_docs.py` checks the data. `tests/test_docs_pages.py` checks the built
 pages (links, anchors, copy buttons, and that nothing in the data is missing), so

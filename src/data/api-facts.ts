@@ -55,4 +55,5 @@ export const proofCoverage = [
   { what: 'Chat completions without streaming', mode: 'response-bound', covers: 'the text of the answer and the model name shown in it, not tool calls or reasoning' },
   { what: 'Decisions', mode: 'response-bound', covers: 'the answers and the model name shown with them' },
   { what: 'Streams, `/v1/messages` and an answer without text (only a tool call)', mode: 'request-bound', covers: 'the request and does not cover the answer' },
+  { what: '`/v1/responses` and embeddings, only when the answer has evidence from the provider', mode: 'request-bound', covers: 'the `input` and the `model` of the request and does not cover the answer' },
 ];

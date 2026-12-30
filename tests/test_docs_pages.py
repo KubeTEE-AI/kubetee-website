@@ -294,14 +294,53 @@ class DocsPagesTest(unittest.TestCase):
             "Key-Possession-Input", "Key-Possession-Alg", "Key-Possession-Signature", "Backend", "Proof", "Proof-Spec",
             "Proof-Mode", "Proof-Response-Input", "Proof-Response-Digest", "Proof-Anchor-Kind", "Proof-Anchor-Value",
             "Proof-Keyset-Digest", "Proof-Issued-At", "Proof-Statement", "Proof-Signature", "Proof-Signature-Alg",
-            "Proof-Error", "Attestation-Error", "RateLimit-Alternative", "Backend-Endpoint", "Backend-Attested")}
+            "Proof-Error", "Attestation-Error", "RateLimit-Alternative", "Backend-Endpoint", "Backend-Attested",
+            # Read on 29 December 2026. Stream-Evidence is in its source.
+            "Backend-Evidence", "Backend-Evidence-Digest", "Backend-Evidence-Schema", "Backend-Evidence-Subject",
+            "Backend-Evidence-Tee", "Backend-Evidence-Source", "Stream-Evidence")}
         for slug in ("evidence", "evidence-reference"):
             named = {h.rstrip("-") for h in re.findall(r"X-KubeTEE-[A-Za-z0-9-]+(?!\w)", self.pages[slug].flat)}
             self.assertLessEqual({h.lower() for h in named} - {"x-kubetee-proof"}, {h.lower() for h in sent}, slug)
 
+    def test_the_reference_says_how_to_check_a_provider_and_what_that_does_not_prove(self):
+        flat = self.pages["evidence-reference"].flat
+        for needle in ("X-KubeTEE-Backend-Evidence", "backend_evidence_digest", "X-KubeTEE-Stream-Evidence: 1", "kubetee_evidence",
+                       "/v1/aci/attestation?nonce=", "/v1/aci/sessions/", "api.chutes.ai/chutes/", "asserted:hardware_proven",
+                       "admitted_platform_only", "--upstream-scope model_instance", "the signed word of the gateway",
+                       "This checks only the answer to that one request.", "It stops unless our signature on the list of releases is good",
+                       "Nothing in the evidence measures the weights", "That nobody can log your request", "on to a third provider",
+                       "The receipt then covers only their gateway", "instance not admitted", "when an answer has no evidence",
+                       "the request has been sent by then"):
+            self.assertIn(needle, flat)
+        self.assertIn("/docs/evidence-reference#provider-evidence", self.pages["evidence"].links)
+        self.assertIn("/docs/evidence-reference#provider-evidence", self.pages["models"].links)
+
+    def test_the_sentences_for_users_are_the_approved_ones_and_each_has_its_condition(self):
+        # Approved word for word on 29 December 2026. A change here needs a new approval.
+        flat = self.pages["evidence-reference"].flat.split("Use a sentence only for an answer", 1)
+        self.assertEqual(len(flat), 2)
+        text = flat[1]
+        self.assertIn("your own server has done these checks, and only if every one passed", text[:200])
+        self.assertIn("KubeTEE has not done the checks for you", text[:400])
+        allowed = (
+            ("Phala or RedPill, points 1 to 4 passed:",
+             "Your request was processed by KubeTEE's gateway inside an AMD SEV-SNP TEE, sent to an inference gateway inside an Intel "
+             "TDX TEE, and forwarded to a provider that the attested inference gateway verified. The model weights are not part of "
+             "what the hardware measures."),
+            ("Chutes, points 1 to 3 passed and every server in the evidence was admitted:",
+             "Your request was processed by KubeTEE's gateway inside an AMD SEV-SNP TEE and sent encrypted to a model server inside "
+             "an Intel TDX TEE at Chutes, whose hardware evidence and published measurements we verified. Chutes' own API layer "
+             "could not read it."),
+            ("Any other answer, when the gateway passed its check on the same connection:",
+             "Your request was processed by KubeTEE's gateway inside a TEE."))
+        for condition, sentence in allowed:
+            self.assertIn('%s "%s"' % (condition, sentence), text)
+        self.assertEqual(text.count('"Your request was'), len(allowed))
+        self.assertIn("This says less than the sentence for Chutes, and you should say so", text)
+
     def test_no_history_and_no_internal_name_on_the_evidence_pages(self):
         for slug in ("evidence", "evidence-reference"):
-            for old in (r"nim-terminator", r"X-KubeTEE-Backend-(?:Evidence|Epoch|GPU|Mrconfigid)", r"X-KubeTEE-(?:TLS|Breaker)",
+            for old in (r"nim-terminator", r"X-KubeTEE-Backend-(?:Epoch|GPU|Mrconfigid)", r"X-KubeTEE-(?:TLS|Breaker)",
                         r"(?i)watermark", r"\bKBS\b|Trustee|\bEAR\b", r"\b1\.1\d\d\.\d", r"(?i)\bPR #|pull request",
                         r"(?i)\bplanned\b|not live|coming soon", r"\b20\d\d-\d\d-\d\d\b(?!T)", r"tee-measurements-registry"):
                 self.assertNotRegex(self.pages[slug].flat, old, slug)
@@ -377,7 +416,7 @@ class DocsPagesTest(unittest.TestCase):
 
     def test_nothing_that_is_not_live_and_no_overclaim(self):
         for slug, page in self.pages.items():
-            for banned in (r"(?i)end-to-end", r"(?i)backend-evidence",
+            for banned in (r"(?i)end-to-end", r"(?i)(?:verified|checked|certified) by KubeTEE",
                            r"litellm_", r"(?i)confidential VM", r"\bBeta\b", r"(?i)fully private|impossible to",
                            r"(?i)\b\d+k (?:tokens|context)|context window", r"(?i)\bstaging\b|\bpod\b",
                            r"(?i)verified models?|models? (?:is|are) verified", r"\bsk-[A-Za-z0-9_-]{6,}"):

@@ -129,7 +129,7 @@
         "host_data": {
           "type": "object", "additionalProperties": false,
 "required": ["sha384_uncompressed_initdata_toml", "sha384_uncompressed_initdata_toml_prefix32"],
-      "description": "Kata 4.4.0 SHA-384 hashes the exact uncompressed InitData TOML, truncates to 32 bytes, and passes that prefix as SNP HOST_DATA. This is not the TDX MRCONFIGID or any SHA-256 substitution.",
+      "description": "Kata 4 SHA-384 hashes the exact uncompressed InitData TOML, truncates to 32 bytes, and passes that prefix as SNP HOST_DATA. This is not the TDX MRCONFIGID or any SHA-256 substitution.",
           "properties": {
             "sha384_uncompressed_initdata_toml": {"type": "string", "pattern": "^sha384:[0-9a-f]{96}$"},
             "sha384_uncompressed_initdata_toml_prefix32": {"type": "string", "pattern": "^[0-9a-f]{64}$"},
@@ -214,7 +214,7 @@
             "firmware_sha256": {"$ref": "#/$defs/sha256Name"},
             "kernel_sha256": {"$ref": "#/$defs/sha256Name"},
             "effective_vcpus": {"type": "integer", "minimum": 1},
-            "cpu_family": {"const": "EPYC-v4"},
+            "cpu_family": {"enum": ["EPYC-v4", "EPYC-Milan-v2"]},
             "kernel_cmdline_sha256": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
             "kernel_cmdline_terminator": {"type": "string", "enum": ["none", "nul"]},
             "kernel_cmdline": {

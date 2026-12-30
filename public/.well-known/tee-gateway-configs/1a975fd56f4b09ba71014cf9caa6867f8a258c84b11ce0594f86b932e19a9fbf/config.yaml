@@ -1,0 +1,221 @@
+general_settings:
+  artifacts_enabled: false
+  background_health_checks: true
+  coordination_redis:
+    password: os.environ/REDIS_PASSWORD
+    sentinel_nodes:
+    - - redis-litellm-sentinel.staging-litellm.svc.cluster.local
+      - 26379
+    sentinel_password: os.environ/REDIS_PASSWORD
+    service_name: mymaster
+  disable_env_credential_login: true
+  disable_requester_ip_address_logging: true
+  enable_health_check_routing: true
+  enable_new_chat_ui: false
+  enforce_fallback_model_access: false
+  health_check_interval: 30
+  health_check_skip_disabled_background_models: true
+  health_check_staleness_threshold: 120
+  master_key: os.environ/PROXY_MASTER_KEY
+  pass_through_endpoints: []
+  skill_scanner:
+    api_key_env: SKILL_SCANNER_API_KEY
+    endpoint: https://skill-scanner.staging-skill-scanner.svc.cluster.local/scan
+    timeout_seconds: 180
+    use_llm: false
+  store_prompts_in_spend_logs: false
+  use_shared_health_check: true
+  use_spend_logs_ledger: true
+litellm_settings:
+  budget_exceeded_status_code: 402
+  cache: false
+  callbacks:
+  - prometheus
+  - kubetee_attestation.kubetee_attestation_logger
+  - kubetee_route_guard.kubetee_route_guard_logger
+  - kubetee_mcp_trust.kubetee_mcp_trust_logger
+  - kubetee_health_latest.kubetee_health_latest_logger
+  - redpill_tee.redpill_tee_logger
+  - kubetee_mcp_provider_costs.proxy_handler_instance
+  custom_prometheus_metadata_labels: []
+  enable_public_model_hub: true
+  failure_callback: []
+  json_logs: false
+  json_logs_include_request: false
+  log_raw_request_response: false
+  personal_key_model_access_from_teams: true
+  set_verbose: false
+  ssl_certificate: /run/kubetee-eastwest/client.pem
+  ssl_verify: /run/kubetee-eastwest/ca.pem
+  success_callback: []
+  turn_off_message_logging: true
+mcp_servers:
+  desearch:
+    allow_all_keys: true
+    allowed_tools:
+    - x-search
+    - x-posts-by-urls
+    - x-post-by-id
+    - x-posts-by-user
+    - x-post-retweeters
+    - x-user-posts
+    - x-user-replies
+    - x-post-replies
+    - x-trends
+    - tiktok
+    - facebook
+    - instagram
+    - youtube
+    - reddit
+    - threads
+    auth_type: bearer_token
+    authentication_token: os.environ/DESEARCH_API_KEY
+    description: Desearch (SN22) — read-only public X, TikTok, Facebook, Instagram,
+      YouTube, Reddit and Threads data, funded through the Gamma-linked Console account.
+      Not a confidential path.
+    include_all_tools: false
+    mcp_info:
+      mcp_server_cost_info:
+        response_cost_field: cost_usd
+    server_id: 74622e34c7b2e30e73daa4d13460f36b
+    transport: http
+    url: https://mcp.desearch.ai/mcp/social
+  desearch_web:
+    allow_all_keys: true
+    allowed_params:
+      search-api:
+      - query
+      - mode
+      - count
+      - start_date
+      - end_date
+      - highlights
+      - page_text
+      - include_domains
+      - exclude_domains
+    allowed_tools:
+    - search-api
+    auth_type: bearer_token
+    authentication_token: os.environ/DESEARCH_API_KEY
+    description: Desearch (SN22) — public web search on Desearch's own index, funded
+      through the Gamma-linked Console account. Not a confidential path.
+    include_all_tools: false
+    instructions: 'Search the public web with search-api: ranked pages, each with
+      its title, link, date when known and the passage that best matches the query.
+      It leaves out X and social network pages. To read a whole page, use a page reading
+      tool with the link. The query goes to Desearch in clear, outside the TEE: keep
+      private content out of it.'
+    mcp_info:
+      mcp_server_cost_info:
+        response_cost_field: cost_usd
+    pinned_tools:
+      search-api:
+        description: 'Search the public web. Returns ranked pages, each with its title,
+          URL, publication date when known, and the passage that best matches the
+          query. Set page_text to add each page''s full text. Pages on X and social
+          networks are left out. Cost: $0.003 for 10 results, at most $0.006 for 20,
+          charged to your KubeTEE balance. The query goes to Desearch in clear, outside
+          the TEE: keep private content out of it.'
+        input_schema:
+          $schema: http://json-schema.org/draft-07/schema#
+          additionalProperties: false
+          properties:
+            count:
+              description: 'Number of results: 10 (API default), 15, or 20.'
+              maximum: 20
+              minimum: 10
+              multipleOf: 5
+              type: integer
+            end_date:
+              description: Only pages published on or before this date (YYYY-MM-DD).
+              pattern: ^\d{4}-\d{2}-\d{2}$
+              type: string
+            exclude_domains:
+              description: Never pages on these domains or their subdomains (at most
+                1,200). Wins over include_domains and site:.
+              items:
+                type: string
+              maxItems: 1200
+              type: array
+            highlights:
+              description: Include the passage that best matches the query (API default
+                true).
+              type: boolean
+            include_domains:
+              description: 'Only pages on these domains or their subdomains (at most
+                100), example: [''bbc.com'', ''reuters.com'']'
+              items:
+                type: string
+              maxItems: 100
+              type: array
+            mode:
+              description: '''fast'' returns results sooner; ''balanced'' (API default)
+                favors relevance.'
+              enum:
+              - fast
+              - balanced
+              type: string
+            page_text:
+              description: Include each page's full text (API default false).
+              type: boolean
+            query:
+              description: 'Search query, example: ''Who won the 2024 Nobel Prize
+                in Physics?'''
+              maxLength: 2000
+              minLength: 1
+              type: string
+            start_date:
+              description: Only pages published on or after this date (YYYY-MM-DD).
+              pattern: ^\d{4}-\d{2}-\d{2}$
+              type: string
+          required:
+          - query
+          type: object
+    server_id: 79785d42490f7c1348b8408f26e9f843
+    transport: http
+    url: https://mcp.desearch.ai/mcp/web
+  firecrawl:
+    allow_all_keys: true
+    allowed_tools:
+    - firecrawl_search
+    - firecrawl_scrape
+    - firecrawl_map
+    - firecrawl_crawl
+    - firecrawl_check_crawl_status
+    auth_type: none
+    description: Firecrawl — web scraping, crawling, site mapping and web search.
+    mcp_info:
+      mcp_server_cost_info:
+        credit_rate_usd: 0.0003
+        fallback_credits_by_tool:
+          firecrawl_map: 1
+        idempotent_per_job: firecrawl_check_crawl_status
+        response_cost_field: creditsUsed
+    transport: http
+    url: https://staging-firecrawl-mcp.staging-firecrawl.svc.cluster.local:3000/v2/mcp
+  taostats:
+    allow_all_keys: true
+    auth_type: authorization
+    authentication_token: os.environ/TAOSTATS_API_KEY
+    description: Live Bittensor chain, account, subnet, validator, staking and price
+      data from Taostats.
+    mcp_info:
+      mcp_server_cost_info:
+        default_cost_per_query: 0.01
+    transport: http
+    url: https://mcp.taostats.io
+model_list: []
+router_settings:
+  cooldown_time: 5
+  enable_pre_call_checks: true
+  num_retries: 3
+  optional_pre_call_checks:
+  - session_affinity
+search_tools:
+- litellm_params:
+    api_base: https://staging-firecrawl-api.staging-firecrawl.svc.cluster.local:3002/v2
+    api_key: self-hosted
+    max_retries: 1
+    search_provider: firecrawl
+    timeout: 60
+  search_tool_name: firecrawl
