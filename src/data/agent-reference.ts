@@ -187,8 +187,8 @@ curl https://llm.kubetee.ai/mcp \\
   -H "Authorization: Bearer $KUBETEE_API_KEY" -H "Content-Type: application/json" \\
   -H "Accept: application/json, text/event-stream" \\
   -d '{"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-       "params": {"name": "firecrawl-firecrawl_search",
-                  "arguments": {"query": "bittensor subnet 90", "limit": 3}}}'
+       "params": {"name": "desearch_web-search-api",
+                  "arguments": {"query": "bittensor subnet 90", "count": 10}}}'
 \`\`\`
 
 ${toolLines()}

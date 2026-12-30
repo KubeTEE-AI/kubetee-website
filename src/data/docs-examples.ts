@@ -604,8 +604,8 @@ x-litellm-complexity-router-tier: SIMPLE` },
     "id": 1,
     "method": "tools/call",
     "params": {
-      "name": "firecrawl-firecrawl_search",
-      "arguments": {"query": "bittensor subnet 90", "limit": 3}
+      "name": "desearch_web-search-api",
+      "arguments": {"query": "bittensor subnet 90", "count": 10}
     }
   }'`,
   },
