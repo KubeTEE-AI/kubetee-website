@@ -143,14 +143,14 @@ export const models: Model[] = [
     kind: 'Chat',
     links: [{ label: 'Model card', href: 'https://huggingface.co/zai-org/GLM-5.4' }],
     goodFor:
-      'software work, long agent tasks, and research that ends in a written report. Here it works with text only.',
+      'software work, and research that ends in a written report. Here it works with text only.',
     results: [
       { value: '86.0', label: 'LiveBench, research tasks, out of 100', by: 'measured by LiveBench', src: 'https://livebench.ai/' },
       { value: '60.4', label: 'LiveBench, coding tasks, out of 100', by: 'measured by LiveBench', src: 'https://livebench.ai/' },
       { value: '57.6%', label: 'AutomationBench-AA v1.5: work across several business applications', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/glm-5-4' },
     ],
     resultsNote:
-      'These tests were run on the original model. Here it runs in a compressed 4-bit version made by Canada Quant Labs, which takes text only; the original also reads images.',
+      'The figures on this card were read on 30 December 2026. The leaderboards list them for GLM-5.4, not for the version that runs here: a compressed, mostly 4-bit version made by Canada Quant Labs. Our service takes text only; the original also reads images and video.',
     compare: compare(
       'GLM-5.4',
       { aa: '37', tb: '44.2%', vals: '56.09%', lb: '66.1' },
