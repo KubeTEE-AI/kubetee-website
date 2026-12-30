@@ -170,7 +170,7 @@ export const models: Model[] = [
       large,
     ),
     versus:
-      'In the research tasks of LiveBench it is close to Claude Sonnet 5.6 (86.0 against 86.3), and Claude Opus 5.6 has 93.4. Overall it is below both, on all four boards. Above Grok 4.7 on every board that lists both, and below GPT-6.1 Terra on all four. Among our models, Kimi K3.1 Pro and DeepSeek V4.1 Flash 1214 score higher on all four boards; GLM-5.4 is ahead of both in the research tasks of LiveBench.',
+      'In the research tasks of LiveBench it is close to Claude Sonnet 5.6 (86.0 against 86.3), and Claude Opus 5.6 has 93.4. Overall it is below both, on all four boards. Above Grok 4.7 on the Intelligence Index, Terminal-Bench 4.1 and LiveBench, and below GPT-6.1 Terra on all four. Among our models, Kimi K3.1 Pro and DeepSeek V4.1 Flash 1214 score higher on all four boards; GLM-5.4 is ahead of both in the research tasks of LiveBench.',
   },
   {
     id: 'z-ai/glm-5.3-tee',
@@ -187,7 +187,7 @@ export const models: Model[] = [
     ],
     compare: compare('GLM-5.3', { tb: '41.2%' }, large),
     versus:
-      'Well below Claude Sonnet 5.6 and Claude Opus 5.6 on Terminal-Bench 4.1. A little above Grok 4.7 there, and below GPT-6.1 Terra. The newer GLM-5.4 scores a little higher (44.2%). The Intelligence Index shows no score for it, so the closest models from OpenAI and xAI were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
+      'Well below Claude Sonnet 5.6 and Claude Opus 5.6 on Terminal-Bench 4.1. A little above Grok 4.7 there, and below GPT-6.1 Terra. The newer GLM-5.4 scores a little higher (44.2%). The Intelligence Index shows no score for it, so the closest models from OpenAI and xAI were chosen from Terminal-Bench 4.1. The Vals Index ranking and LiveBench do not list it.',
   },
   {
     id: 'z-ai/glm-5.3-flash-tee',
@@ -238,7 +238,7 @@ export const models: Model[] = [
     ],
     compare: compare('Amazon Ergo 1.0', { aa: '35', tb: '33.9%', vals: '56.59%', lb: '60.5', cost: '$0.74' }, small),
     versus:
-      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards. Level with Grok 4.7 on the Intelligence Index, a little below it on Terminal-Bench 4.1 and LiveBench, and ahead of GPT-6 Luna. The Vals Index lists a second, later run of Ergo 1.0 at 57.48%.',
+      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards. Level with Grok 4.7 on the Intelligence Index, a little below it on Terminal-Bench 4.1 and LiveBench, and ahead of GPT-6 Luna. The Vals Index also lists a newer entry, Ergo 1.0 (12/11/26), at 57.48%.',
   },
   {
     id: 'tencent/hy4.1-flash-tee',
@@ -436,7 +436,7 @@ export const models: Model[] = [
 ];
 
 export const rivalNote =
-  'Every chat model with a table stands next to Claude Sonnet 5.6 and Claude Opus 5.6 from Anthropic, so each card shows the distance to the strongest models. Next to them we show the current models from OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to ours, or whose Terminal-Bench 4.1 score is when the Index shows none. xAI offers one current text model, Grok 4.7. A dash means the leaderboard does not list that model.';
+  'Every chat model with a table stands next to Claude Sonnet 5.6 and Claude Opus 5.6 from Anthropic, so each card shows the distance to two of the strongest current models. Next to them we show the current models from OpenAI and xAI whose Artificial Analysis Intelligence Index score is nearest to ours, or whose Terminal-Bench 4.1 score is when the Index shows none. xAI offers one current text model, Grok 4.7. A dash means the ranking of that leaderboard does not list the model.';
 
 export const mcpServices = [
   {
