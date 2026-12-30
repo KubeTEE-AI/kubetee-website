@@ -407,7 +407,7 @@ export const mcpServices = [
     name: 'Firecrawl',
     by: 'run by KubeTEE',
     tools: 5,
-    does: 'Searches the web and reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
+    does: 'Reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
     useFor: 'market and competitor research, reading supplier or regulator pages, keeping an internal knowledge base up to date.',
     inside: true,
     confidentiality:
@@ -417,9 +417,9 @@ export const mcpServices = [
   {
     name: 'Desearch',
     by: 'outside service (Bittensor subnet 22)',
-    tools: 15,
-    does: 'Reads public posts, profiles and comments on X, Reddit, YouTube, TikTok, Instagram, Facebook and Threads.',
-    useFor: 'following what is said about your brand, your market or a public topic on social media.',
+    tools: 16,
+    does: 'Searches the web, and reads public posts, profiles and comments on X, Reddit, YouTube, TikTok, Instagram, Facebook and Threads. A web search gives the title, the link and the best matching passage of each page.',
+    useFor: 'finding current information on the web, and following what is said about your brand, your market or a public topic on social media.',
     inside: false,
     confidentiality:
       'Desearch is an outside service. Your search is sent to it and is not a confidential path. Use it for public topics only, and keep confidential content out of the search.',
