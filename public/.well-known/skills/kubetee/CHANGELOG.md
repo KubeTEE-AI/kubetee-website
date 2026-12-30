@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.18 (2026-12-30)
+
+claude-kubetee and kimi-kubetee now start their program by its name (claude, kimi), so that the scan of this skill, now SkillSpector 2.14.0, can read what starts. It is the same file as before, with the same arguments and environment. On Linux these two launchers now need bash.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.17 (2026-12-28)
 
 The verifier of the confidential computing check is pinned to a newer commit. It has its own Cargo.lock, checks AMD's list of withdrawn certificates (the check fails when AMD cannot be reached) and compares the start-up file in the evidence with the signed report.

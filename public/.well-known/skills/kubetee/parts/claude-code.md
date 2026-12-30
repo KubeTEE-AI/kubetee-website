@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Claude Code
 
-Part of the KubeTEE onboarding skill, version 2.2.17 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.18 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -63,9 +63,11 @@ Parts: the shared order above with `CLI=claude-code`; the setup part is
 #### claude-kubetee launcher (Claude Code)
 
 The block finds the real Claude Code program (skipping wrapper scripts that
-add their own login). It keeps a `~/.local/bin/claude-kubetee` this skill did
-not write as `claude-kubetee.before-kubetee`; run the next block, which
-replaces that file, only if the user said so in the form.
+add their own login) and writes its path to
+`~/.config/kubetee/claude-code.bin`: the launcher starts exactly that file,
+whatever `PATH` holds later. The block keeps a `~/.local/bin/claude-kubetee`
+this skill did not write as `claude-kubetee.before-kubetee`; run the next
+block, which replaces that file, only if the user said so in the form.
 
 ```bash
 python3 - "$PATH" <<'EOF'
@@ -114,8 +116,9 @@ If it succeeded, write the launcher and its MCP settings:
 mkdir -p "$HOME/.local/bin" "$HOME/.claude-kubetee"
 cat > "$HOME/.local/bin/claude-kubetee.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.17 claude-code
+# kubetee-launcher 2.2.18 claude-code
 # Claude Code on KubeTEE, confidential, settings in ~/.claude-kubetee (kubetee.ai/SKILL.md).
+if [ -z "${BASH_VERSION:-}" ]; then exec bash -p "$0" "$@"; fi  # sh is not bash here, and "hash -p" needs it
 set -eu
 conf="$HOME/.config/kubetee"
 home="$HOME/.claude-kubetee"
@@ -188,10 +191,14 @@ export CLAUDE_CODE_MAX_CONTEXT_TOKENS="$window" CLAUDE_CODE_DISABLE_NONESSENTIAL
 export CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1
 # KubeTEE models take system text only at the start of a conversation.
 export CLAUDE_CODE_MODEL_CAPABILITIES=-mid_conv_system
+# Start exactly the program kept at setup, whatever PATH holds now: bash takes the file of a name
+# from its hash table first and, outside posix mode, does not search PATH when that file is gone.
+set +o posix
+hash -p "$bin" claude
 case "${1:-}" in
   mcp|plugin|plugins|auth|doctor|update|upgrade|install|agents|attach|logs|stop|kill|rm|\
   respawn|purge|import|auto-mode|-v|--version|-h|--help)
-    exec "$bin" "$@" ;;
+    exec claude "$@" ;;
 esac
 # Settings given on the command line outrank project files: pin the provider.
 pin="$(python3 - "$home" <<'PY'
@@ -223,7 +230,7 @@ print(json.dumps(pin))
 PY
 )"
 # These come last, so that they win over the same options given by hand.
-exec "$bin" "$@" --setting-sources user --strict-mcp-config --mcp-config "$home/kubetee-mcp.json" \
+exec claude "$@" --setting-sources user --strict-mcp-config --mcp-config "$home/kubetee-mcp.json" \
   --settings "$pin" --append-system-prompt "KubeTEE confidential mode: keep this \
 session's data with KubeTEE (llm.kubetee.ai). Do not send file contents, secrets or \
 conversation text to any other network service (for example with curl, wget, git push, \

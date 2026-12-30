@@ -7,9 +7,11 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 import warnings
 import zipfile
@@ -3852,9 +3854,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.17 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.17 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.17 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.18 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.18 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.18 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3883,7 +3885,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.17 codex")
+        launcher = self.block("kubetee-launcher 2.2.18 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3918,7 +3920,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.17 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.18 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4228,8 +4230,8 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.17 kimi-code")
-        self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
+        kimi = self.block("kubetee-launcher 2.2.18 kimi-code")
+        self.assertIn("help) exec kimi --help ;;", kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
         self.assertNotRegex(self.doc, r"0\.0\d \((Codex|Kimi Code|Claude Code|OpenCode)\)")
@@ -5300,6 +5302,329 @@ class ClaudeLauncherLiveModelTest(unittest.TestCase):
         # The suffix rule still comes first and needs no network.
         self.assertLess(launcher.index("confidential mode requires a model id ending in -tee"),
                         launcher.index('if [ -z "$window" ]'))
+
+
+class LauncherProgramTest(unittest.TestCase):
+    """2.2.18: claude-kubetee and kimi-kubetee name the program they start, and start exactly the one they
+    started before. The launchers are written by the skill's own blocks into a home of their own and run
+    with stand-in programs; no real CLI, key or gateway is used."""
+
+    MODEL = "vendor/a-tee"
+    # As an npm install has it: a script for node. (The setup block skips shell and Python wrappers.)
+    STANDIN = """#!/usr/bin/env node
+import json, os, sys, time
+with open(%r, "a") as f:
+    f.write(json.dumps({"name": %r, "path": sys.argv[0], "args": sys.argv[1:], "pid": os.getpid(),
+                        "cwd": os.getcwd(), "env": dict(os.environ)}) + "\\n")
+if os.environ.get("STANDIN_WAIT"):
+    time.sleep(60)
+sys.exit(int(os.environ.get("STANDIN_EXIT", "0")))
+"""
+    ARGUMENTS = ([], [""], ["a b", "", "it's", '"quoted"', "$HOME", "$(exit 9)", "`x`", "*", "back\\slash", "two\nlines", "-c", "--"])
+
+    @classmethod
+    def setUpClass(cls):
+        cls.doc = full_skill()
+        cls.blocks = re.findall(r"```bash\n(.*?)```", cls.doc, flags=re.DOTALL)
+
+    def setUp(self):
+        self.base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.base, True)
+        self.home = self.base / "home of a user"
+        self.conf = self.home / ".config" / "kubetee"
+        self.conf.mkdir(parents=True)
+        self.record = self.base / "started.jsonl"
+        self.tools = self.base / "tools"
+        self.work = self.base / "work"
+        self.work.mkdir()
+        for name in ("node", "python3"):
+            self.executable(self.tools / name, '#!/bin/sh\nexec "%s" "$@"\n' % sys.executable)
+
+    @staticmethod
+    def executable(path, text):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+        return path
+
+    def program(self, path, name):
+        return self.executable(path, self.STANDIN % (str(self.record), name))
+
+    def env(self, *dirs, **more):
+        path = os.pathsep.join([str(d) for d in dirs] + [str(self.tools), "/usr/bin", "/bin"])
+        env = {"HOME": str(self.home), "PATH": path, "SHLVL": "1", "LANG": "C.UTF-8", "TMPDIR": str(self.base)}
+        for name in ("CONFIG", "DATA", "STATE", "CACHE"):
+            env["XDG_%s_HOME" % name] = str(self.home / ("xdg-" + name.lower()))
+        env.update(more)
+        return env
+
+    def run_block(self, needle, env):
+        found = [b for b in self.blocks if needle in b]
+        self.assertEqual(len(found), 1, needle)
+        out = subprocess.run(["/bin/bash", "-c", found[0]], capture_output=True, text=True, env=env, cwd=str(self.work),
+                             timeout=60)   # a launcher that comes back to itself never ends
+        self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
+
+    def started(self):
+        """What the stand-ins recorded since the last call."""
+        if not self.record.exists():
+            return []
+        rows = [json.loads(line) for line in self.record.read_text().splitlines()]
+        self.record.unlink()
+        return rows
+
+    def start(self, launcher, args, env, shell=None):
+        out = subprocess.run(([shell] if shell else []) + [str(launcher), *args], capture_output=True, text=True,
+                             env=env, cwd=str(self.work), stdin=subprocess.DEVNULL, timeout=60)
+        return out, self.started()
+
+    def start_one(self, launcher, args, env, shell=None):
+        out, rows = self.start(launcher, args, env, shell)
+        self.assertEqual((out.returncode, out.stderr, len(rows)), (0, "", 1), out)
+        return rows[0]
+
+    def shells(self):
+        """/bin/sh is bash on macOS and dash on Debian and Ubuntu; dash runs here where it is installed."""
+        return [s for s in ("/bin/sh", "/bin/bash", "/bin/dash") if Path(s).exists()]
+
+    def claude(self, *dirs, **more):
+        """Set up claude-kubetee with the skill's two blocks; the PATH of the setup is `dirs`."""
+        for name, value in (("key", "sk-fake"), ("model", self.MODEL), ("fast", self.MODEL), ("effort", "high"),
+                            ("windows", self.MODEL + "\t1000")):
+            (self.conf / ("claude-code." + name)).write_text(value + "\n")
+        env = self.env(*dirs, **more)
+        self.run_block("binary, skipped = None, []", env)
+        self.run_block('cat > "$HOME/.local/bin/claude-kubetee.new" <<\'EOF\'', env)
+        self.assertEqual([r["args"][:2] for r in self.started()], [["mcp", "remove"], ["mcp", "add-json"]])
+        return self.home / ".local" / "bin" / "claude-kubetee"
+
+    def claude_options(self, args):
+        """The options the launcher adds after the user's own arguments."""
+        at = len(args) - args[::-1].index("--setting-sources") - 1
+        self.assertEqual(args[at:at + 5], ["--setting-sources", "user", "--strict-mcp-config", "--mcp-config",
+                                           str(self.home / ".claude-kubetee" / "kubetee-mcp.json")])
+        self.assertEqual(args[at + 5], "--settings")
+        self.assertEqual(args[at + 7], "--append-system-prompt")
+        self.assertEqual(len(args), at + 9)
+        return args[:at]
+
+    def claude_commands(self, launcher):
+        text = launcher.read_text()
+        arm = re.search(r'(?s)case "\$\{1:-\}" in\n((?:(?!esac).)*?)\)\n\s*exec claude "\$@" ;;', text)
+        assert arm is not None
+        commands = re.sub(r"[\s\\]", "", arm.group(1)).split("|")
+        self.assertLessEqual({"mcp", "auth", "update", "doctor", "-v", "--version", "-h", "--help"}, set(commands))
+        self.assertGreaterEqual(len(commands), 22)
+        return commands
+
+    def kimi(self, *dirs):
+        for name, value in (("key", "sk-fake"), ("model", self.MODEL), ("effort", "high"),
+                            ("info.json", json.dumps({self.MODEL: {"vision": False, "context": 1000, "efforts": ["high"]}}))):
+            (self.conf / ("kimi-code." + name)).write_text(value + "\n")
+        self.run_block("# kubetee-launcher %s kimi-code\n" % self.version(), self.env(*dirs))
+        self.assertEqual(self.started(), [])
+        return self.home / ".local" / "bin" / "kimi-kubetee"
+
+    def kimi_options(self):
+        return ["-m", "kubetee/%s:high" % self.MODEL, "--skills-dir", str(self.home / ".kimi-code-kubetee" / "skills")]
+
+    def version(self):
+        return re.search(r"(?m)^version: ([0-9.]+)$", frontmatter(self.doc)).group(1)
+
+    def as_before(self, launcher, name, start):
+        """The same launcher with the start lines it had up to version 2.2.17."""
+        text = launcher.read_text()
+        old = re.sub(r"(?m)^(?:if \[ -z \"\$\{BASH_VERSION:-\}\" \].*|set \+o posix|hash -p .*)\n", "", text)
+        old = old.replace('bin="$(type -P "${KIMI_BIN:-kimi}")"', 'command -v "${KIMI_BIN:-kimi}" > /dev/null 2>&1')
+        old = re.sub(r"\bexec %s " % name, lambda m: "exec %s " % start, old)
+        self.assertNotIn("hash -p", old)
+        self.assertNotRegex(old, r"bash -p|type -P")
+        self.assertGreaterEqual(old.count("exec " + start), 2)
+        return self.executable(self.base / ("before-" + launcher.name), old)
+
+    def test_the_launchers_name_the_program_they_start(self):
+        for cli, name in (("claude-code", "claude"), ("kimi-code", "kimi")):
+            text = re.search(r"(?s)<<'EOF'\n(#!/bin/sh\n# kubetee-launcher [0-9.]+ %s\n.*?)\nEOF\n" % cli, self.doc).group(1)
+            code = "\n".join(l for l in text.splitlines() if not l.lstrip().startswith("#"))
+            words = re.findall(r"\bexec\s+(\S+)", code)
+            self.assertEqual(set(words), {"bash", name}, "a scanner and a reader must see which program starts")
+
+    def test_claude_kept_program_starts_whatever_path_holds(self):
+        kept = self.program(self.base / "npm" / "bin" / "claude", "kept")
+        launcher = self.claude(kept.parent)
+        self.assertEqual((self.conf / "claude-code.bin").read_text(), str(kept) + "\n")
+        other = self.program(self.base / "earlier" / "claude", "other")
+        # A second program earlier in PATH, and a PATH that does not hold the kept one at all.
+        for env in (self.env(kept.parent), self.env(other.parent, kept.parent), self.env(other.parent), self.env()):
+            for shell in [None] + self.shells():
+                for args in (["mcp", "list"], ["-p", "hi"]):
+                    with self.subTest(path=env["PATH"], shell=shell, args=args):
+                        row = self.start_one(launcher, args, env, shell)
+                        self.assertEqual((row["name"], row["path"]), ("kept", str(kept)))
+                        self.assertEqual(row["env"]["PATH"], env["PATH"])
+                        self.assertEqual(row["cwd"], str(self.work.resolve()))
+
+    def test_claude_setup_skips_a_wrapper_and_the_launcher_does_not_come_back_to_it(self):
+        wrapper = self.executable(self.base / "wrap" / "claude", '#!/bin/sh\nexec claude-kubetee "$@"\n')
+        kept = self.program(self.base / "real" / "claude", "kept")
+        env = self.env(wrapper.parent, self.home / ".local" / "bin", kept.parent)
+        launcher = self.claude(wrapper.parent, self.home / ".local" / "bin", kept.parent)
+        self.assertEqual(self.start_one(launcher, ["--version"], env)["path"], str(kept))
+
+    def test_claude_path_with_spaces_and_a_renamed_program(self):
+        kept = self.program(self.base / "with a  space" / "claude", "kept")
+        launcher = self.claude(kept.parent)
+        self.program(self.base / "earlier" / "claude", "other")
+        renamed = self.program(self.base / "it's $HOME: 100%" / "claude 2.1.x", "renamed")
+        for path, name in ((kept, "kept"), (renamed, "renamed")):
+            (self.conf / "claude-code.bin").write_text(str(path) + "\n")   # the user gave this path
+            for args in (["doctor"], ["hi"]):
+                with self.subTest(name=name, args=args):
+                    row = self.start_one(launcher, args, self.env(self.base / "earlier"))
+                    self.assertEqual((row["name"], row["path"]), (name, str(path)))
+
+    def test_claude_symlink_of_the_native_installer(self):
+        versions = self.home / ".local" / "share" / "claude" / "versions"
+        self.program(versions / "2.1.0", "2.1.0")
+        self.program(versions / "2.2.0", "2.2.0")
+        link = self.home / ".local" / "bin" / "claude"
+        link.parent.mkdir(parents=True)
+        link.symlink_to(versions / "2.1.0")
+        launcher = self.claude(link.parent)
+        self.assertEqual((self.conf / "claude-code.bin").read_text(), str(link) + "\n")
+        self.program(self.base / "earlier" / "claude", "other")
+        env = self.env(self.base / "earlier", link.parent)
+        self.assertEqual(self.start_one(launcher, ["hi"], env)["name"], "2.1.0")
+        # An update of Claude Code moves the link: the launcher follows it, as before.
+        link.unlink()
+        link.symlink_to(versions / "2.2.0")
+        for args in (["hi"], ["--version"]):
+            row = self.start_one(launcher, args, env)
+            self.assertEqual((row["name"], row["path"]), ("2.2.0", str(link)))
+
+    def test_claude_program_that_is_gone_is_not_replaced_by_another_one(self):
+        kept = self.program(self.base / "real" / "claude", "kept")
+        launcher = self.claude(kept.parent)
+        env = self.env(self.program(self.base / "earlier" / "claude", "other").parent, kept.parent)
+        kept.rename(kept.with_name("moved"))
+        for shell in [None] + self.shells():
+            for args in ([], ["mcp", "list"], ["hi"]):
+                with self.subTest(shell=shell, args=args):
+                    out, rows = self.start(launcher, args, env, shell)
+                    self.assertEqual((out.returncode, rows), (1, []))
+                    self.assertEqual(out.stderr, "claude-kubetee: setup incomplete; run the KubeTEE skill again\n")
+        # Gone after the launcher looked, for example during an update of Claude Code: it fails too.
+        python = self.executable(self.base / "late" / "python3", '#!/bin/sh\nrm -f "%s"\nexec "%s" "$@"\n'
+                                 % (kept, sys.executable))
+        env["PATH"] = str(python.parent) + os.pathsep + env["PATH"]
+        for shell in [None] + self.shells():
+            with self.subTest(shell=shell):
+                shutil.copy2(kept.with_name("moved"), kept)
+                out, rows = self.start(launcher, ["hi"], env, shell)
+                self.assertFalse(kept.exists())
+                self.assertEqual(rows, [])
+                self.assertNotEqual(out.returncode, 0)
+
+    def test_claude_every_subcommand_and_every_argument_arrives_unchanged(self):
+        kept = self.program(self.base / "real" / "claude", "kept")
+        launcher = self.claude(kept.parent)
+        env = self.env(kept.parent)
+        for command in self.claude_commands(launcher):
+            with self.subTest(command=command):
+                args = [command] + self.ARGUMENTS[2]
+                self.assertEqual(self.start_one(launcher, args, env)["args"], args)
+        for shell in [None] + self.shells():
+            for args in self.ARGUMENTS:
+                with self.subTest(shell=shell, args=args):
+                    row = self.start_one(launcher, args, env, shell)
+                    self.assertEqual(self.claude_options(row["args"]), args)
+
+    def test_exit_code_and_signals_come_back(self):
+        kept = self.program(self.base / "real" / "claude", "claude").parent
+        self.program(kept / "kimi", "kimi")
+        for launcher in (self.claude(kept), self.kimi(kept)):
+            for shell in [None] + self.shells():
+                with self.subTest(launcher=launcher.name, shell=shell):
+                    out, rows = self.start(launcher, ["doctor"], self.env(kept, STANDIN_EXIT="7"), shell)
+                    self.assertEqual((out.returncode, len(rows)), (7, 1))
+                    run = subprocess.Popen(([shell] if shell else []) + [str(launcher), "hi"], cwd=str(self.work),
+                                           env=self.env(kept, STANDIN_WAIT="1"), stdin=subprocess.DEVNULL)
+                    self.addCleanup(run.kill)
+                    for _ in range(600):
+                        if self.record.exists() and self.record.read_text().endswith("\n"):
+                            break
+                        time.sleep(0.05)
+                    self.assertEqual([r["pid"] for r in self.started()], [run.pid])   # the launcher became the program
+                    run.send_signal(signal.SIGTERM)
+                    self.assertEqual(run.wait(30), -signal.SIGTERM)
+
+    def test_the_environment_is_the_one_of_the_launcher_before(self):
+        dirs = (self.program(self.base / "real" / "claude", "claude").parent,)
+        self.program(self.base / "real" / "kimi", "kimi")
+        ran = self.base / "startup-file-ran"
+        startup = self.base / "startup"
+        startup.write_text('echo ran >> "%s"\n' % ran)
+        extra = {"BASH_ENV": str(startup), "ENV": str(startup), "CDPATH": "/tmp", "EMPTY": "", "WITH_SPACE": "a  b\nc",
+                 "BASH_FUNC_claude%%": '() { echo function >> "%s"; }' % ran,
+                 "BASH_FUNC_kimi%%": '() { echo function >> "%s"; }' % ran,
+                 "ANTHROPIC_API_KEY": "sk-other", "KIMI_API_KEY": "sk-other", "OTEL_EXPORTER": "x"}
+        for launcher, name, start in ((self.claude(*dirs), "claude", '"$bin"'), (self.kimi(*dirs), "kimi", '"${KIMI_BIN:-kimi}"')):
+            before = self.as_before(launcher, name, start)
+            for shell in [None] + [s for s in self.shells() if s != "/bin/bash"]:   # bash itself reads BASH_ENV
+                for args in (["doctor"], ["hi"]):
+                    with self.subTest(launcher=launcher.name, shell=shell, args=args):
+                        now = self.start_one(launcher, args, self.env(*dirs, **extra), shell)
+                        self.assertFalse(ran.exists(), "a startup file or an exported function ran")
+                        then = self.start_one(before, args, self.env(*dirs, **extra), shell)
+                        for row in (now, then):
+                            row["env"].pop("_", None)   # the shell's own note of the last command
+                            del row["pid"]
+                        self.assertEqual(now, then)
+
+    def test_kimi_starts_the_first_kimi_on_path_with_its_options(self):
+        kept = self.program(self.base / "npm of a user" / "kimi", "first")
+        self.program(self.base / "later" / "kimi", "later")
+        launcher = self.kimi(kept.parent)
+        env = self.env(kept.parent, self.base / "later")
+        for shell in [None] + self.shells():
+            for args in self.ARGUMENTS:
+                with self.subTest(shell=shell, args=args):
+                    row = self.start_one(launcher, args, env, shell)
+                    self.assertEqual((row["name"], row["path"]), ("first", str(kept)))
+                    self.assertEqual(row["args"], self.kimi_options() + args)
+                    self.assertEqual(row["env"]["PATH"], env["PATH"])
+        for args in (["provider", "list"], ["export", "a b", ""], ["fork", "it's"], ["session", "list"], ["doctor"]):
+            with self.subTest(args=args):
+                self.assertEqual(self.start_one(launcher, args, env)["args"], args)
+        self.assertEqual(self.start_one(launcher, ["help", "me"], env)["args"], ["--help"])
+        out, rows = self.start(launcher, ["provider", "add"], env)
+        self.assertEqual((out.returncode, rows), (1, []))
+
+    def test_kimi_bin_still_selects_another_program(self):
+        """KIMI_BIN is in every launcher since 1.4.0: a name on PATH, a path, or a path from here."""
+        self.program(self.base / "bin" / "kimi", "kimi")
+        launcher = self.kimi(self.base / "bin")
+        named = self.program(self.base / "bin" / "kimi-next", "next")
+        spaced = self.program(self.base / "it's a folder" / "kimi 2", "spaced")
+        here = self.program(self.work / "bin" / "kimi", "here")
+        link = self.base / "bin" / "kimi-link"
+        link.symlink_to(spaced)
+        env = self.env(self.base / "bin")
+        for value, name, path in (("kimi-next", "next", named), (str(spaced), "spaced", spaced), ("./bin/kimi", "here", here),
+                                  ("bin/kimi", "here", here), ("kimi-link", "spaced", link), (str(link), "spaced", link),
+                                  ("", "kimi", self.base / "bin" / "kimi")):
+            for shell in [None] + self.shells():
+                for args, seen in ((["doctor"], ["doctor"]), (["help"], ["--help"]), (["hi"], self.kimi_options() + ["hi"])):
+                    with self.subTest(value=value, shell=shell, args=args):
+                        row = self.start_one(launcher, args, dict(env, KIMI_BIN=value), shell)
+                        self.assertEqual((row["name"], row["args"]), (name, seen))
+                        self.assertTrue(os.path.samefile(self.work / row["path"], path), row["path"])
+        for value in ("kimi-gone", str(self.base / "gone" / "kimi"), "bin"):
+            with self.subTest(value=value):
+                out, rows = self.start(launcher, ["hi"], dict(env, KIMI_BIN=value))
+                self.assertEqual((out.returncode, rows), (1, []))
+                self.assertEqual(len(out.stderr.splitlines()), 1, out.stderr)
+                self.assertIn("Kimi Code is not installed (no '%s' on PATH)" % value, out.stderr)
 
 
 class KimiRecommendedModelTest(unittest.TestCase):
