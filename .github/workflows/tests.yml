@@ -85,6 +85,9 @@ jobs:
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test the /start page
+        run: pnpm test
+
       - name: Build the site
         run: pnpm build
 
@@ -97,3 +100,13 @@ jobs:
         env:
           DOCS_DIST: dist
         run: python3 -m unittest -v tests.test_docs_pages
+
+      # /start handles payments: it must stay out of the site until it is switched on.
+      - name: Check /start is built only when asked
+        run: |
+          test ! -e dist/start
+          PUBLIC_START_PAGE=production pnpm build --outDir dist-start
+          grep -q '<meta name="robots" content="noindex"' dist-start/start/index.html
+          # Open, not announced: it only adds files. No menu, page, sitemap or llms.txt changes.
+          diff -r dist dist-start | tee start.diff
+          test "$(grep -vc '^Only in dist-start' start.diff)" = 0
