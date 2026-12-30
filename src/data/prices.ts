@@ -48,6 +48,7 @@ export const prices: PriceRow[] = [
     note: 'The model that answers is Qwen4 35B, DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro, at its price in this table.',
   },
   { id: 'moonshotai/kimi-k3.1-pro-tee', name: 'Kimi K3.1 Pro', maker: 'Moonshot AI', use: 'Our strongest model: software, research, analysis', unit: tokens, ours: [2.0, 10.0], theirs: [2.0, 10.0], src: 'https://platform.kimi.ai/docs/pricing/chat' },
+  { id: 'z-ai/glm-5.4-tee', name: 'GLM-5.4', maker: 'Z.ai', use: 'Software work and research reports, text only', unit: tokens, ours: [1.4, 4.4], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
   { id: 'z-ai/glm-5.3-tee', name: 'GLM-5.3', maker: 'Z.ai', use: 'Complex software work in many steps', unit: tokens, ours: [1.4, 4.4], theirs: [1.4, 4.4], src: 'https://docs.z.ai/guides/overview/pricing' },
   { id: 'z-ai/glm-5.3-flash-tee', name: 'GLM-5.3-Flash', maker: 'Z.ai', use: 'Everyday coding and agent work', unit: tokens, ours: [0.15, 0.5], theirs: [0.15, 0.5], src: 'https://docs.z.ai/guides/overview/pricing' },
   {
@@ -130,6 +131,7 @@ export const saving = (ours: number, theirs: number) =>
  */
 export const cachedInput: Record<string, number> = {
   'moonshotai/kimi-k3.1-pro-tee': 0.2,
+  'z-ai/glm-5.4-tee': 0.26,
   'z-ai/glm-5.3-tee': 0.26,
   'z-ai/glm-5.3-flash-tee': 0.03,
   'deepseek/deepseek-v4.1-flash-1214-tee': 0.006,

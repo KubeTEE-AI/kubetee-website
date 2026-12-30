@@ -137,6 +137,29 @@ export const models: Model[] = [
       'Above Claude Haiku 5.5 on three of these four boards, and just below it on LiveBench. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the other two. Above Grok 4.7 on every board that lists both. The top models score higher: Claude Opus 5.6 has 65 on the Intelligence Index, and Claude Fable 5.2 has 62.',
   },
   {
+    id: 'z-ai/glm-5.4-tee',
+    name: 'GLM-5.4',
+    maker: 'Z.ai',
+    kind: 'Chat',
+    links: [{ label: 'Model card', href: 'https://huggingface.co/zai-org/GLM-5.4' }],
+    goodFor:
+      'software work, long agent tasks, and research that ends in a written report. Here it works with text only.',
+    results: [
+      { value: '86.0', label: 'LiveBench, research tasks, out of 100', by: 'measured by LiveBench', src: 'https://livebench.ai/' },
+      { value: '60.4', label: 'LiveBench, coding tasks, out of 100', by: 'measured by LiveBench', src: 'https://livebench.ai/' },
+      { value: '57.6%', label: 'AutomationBench-AA v1.5: work across several business applications', by: 'measured by Artificial Analysis', src: 'https://artificialanalysis.ai/models/glm-5-4' },
+    ],
+    resultsNote:
+      'These tests were run on the original model. Here it runs in a compressed 4-bit version made by Canada Quant Labs, which takes text only; the original also reads images.',
+    compare: compare(
+      'GLM-5.4',
+      { aa: '37', tb: '44.2%', vals: '56.09%', lb: '66.1' },
+      [rivals.haiku, rivals.terra, rivals.grok],
+    ),
+    versus:
+      'Above Claude Haiku 5.5 on the Intelligence Index and Terminal-Bench 4.1, and just below it on the Vals Index and LiveBench. Above Grok 4.7 on every board that lists both, and below GPT-6.1 Terra on all four. Among our models, Kimi K3.1 Pro and DeepSeek V4.1 Flash 1214 score higher on all four boards; GLM-5.4 is ahead of both in the research tasks of LiveBench.',
+  },
+  {
     id: 'z-ai/glm-5.3-tee',
     name: 'GLM-5.3',
     maker: 'Z.ai',
@@ -151,7 +174,7 @@ export const models: Model[] = [
     ],
     compare: compare('GLM-5.3', { tb: '41.2%' }, [rivals.haiku, rivals.terra, rivals.grok]),
     versus:
-      'A little above Claude Haiku 5.5 and Grok 4.7 on Terminal-Bench 4.1, and below GPT-6.1 Terra. The Intelligence Index shows no score for it, so the closest models were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
+      'A little above Claude Haiku 5.5 and Grok 4.7 on Terminal-Bench 4.1, and below GPT-6.1 Terra. The newer GLM-5.4 scores a little higher there (44.2%). The Intelligence Index shows no score for it, so the closest models were chosen from Terminal-Bench 4.1. The Vals Index and LiveBench do not list it.',
   },
   {
     id: 'z-ai/glm-5.3-flash-tee',
