@@ -230,6 +230,19 @@ ${proofLines()}
 This evidence is about the gateway. It does not prove which model answered, nor
 that the model behind the gateway runs in a TEE.
 
+With \`X-KubeTEE-Proof\`, many answers of a \`-tee\` model also bring evidence
+about the provider that ran it (Chutes, Phala or RedPill). It is base64url JSON
+in \`X-KubeTEE-Backend-Evidence\`, and its SHA-256 is \`backend_evidence_digest\`
+in the signed statement. For a streamed chat completion also send
+\`X-KubeTEE-Stream-Evidence: 1\`: Phala and RedPill then add it in a last chunk.
+\`X-KubeTEE-Backend-Attested\`, or \`attested\` in that chunk, starts with
+\`provider-evidence (\` when every check of the gateway passed. When it starts
+with \`not available (\`, treat the answer as one without evidence. Until you
+check it with the provider, this is the word of the gateway. It never proves
+which model weights ran, nor that nobody can log a request. The steps, a check
+program, and the only sentences an app may tell its users:
+https://kubetee.ai/docs/evidence-reference#provider-check
+
 Check the JSON of \`GET /v1/attestation\` with
 https://github.com/KubeTEE-AI/kubetee-attestation-verifier against
 https://kubetee.ai/.well-known/tee-measurements.json, and stop when the check
