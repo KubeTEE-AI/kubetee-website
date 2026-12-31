@@ -7,7 +7,7 @@ import { buildPayload, freshNonce, signRequest } from '../../src/start/btauth.ts
 import { contentSecurityPolicy, startConfig } from '../../src/start/config.ts';
 import { gatewayClient, keyAlias } from '../../src/start/gateway.ts';
 import { bonusFor, formatUnits, formatUsd, parseUnits, quoteForUsd, UNIT } from '../../src/start/money.ts';
-import { distinctWallets, usableAccounts } from '../../src/start/wallet.ts';
+import { distinctWallets, usableAccounts, walletLabel } from '../../src/start/wallet.ts';
 import { localGateway } from './local-gateway.ts';
 
 const SERVICE = '5EKtGWqskt8qBqdAZ78pSWRCYRuYmDc5XbwJPDqH1EpiSTEE';
@@ -226,6 +226,29 @@ describe('wallets', () => {
     const [one, other] = [{ enable: async () => null as any }, { enable: async () => null as any }];
     expect(distinctWallets({ 'polkadot-js': one, 'nova-wallet': one })).toEqual(['nova-wallet']);
     expect(distinctWallets({ 'polkadot-js': one, talisman: other, broken: {} })).toEqual(['polkadot-js', 'talisman']);
+  });
+  // The names in frontend/lib/wallet-extensions.ts of latent-to/taoapp, and the one this page had.
+  const TAO_COM = [
+    '@opentensor/bittensor-extension',
+    '@Opentensor/Bittensor Extension',
+    'Opentensor/Bittensor Extension',
+    'bittensor-wallet',
+    'bittensor',
+    'tao-com',
+  ];
+  it.each(TAO_COM)('shows "%s" as TAO.com', (key) => {
+    expect(walletLabel(key)).toBe('TAO.com');
+  });
+  it('lists TAO.com once when it registers under several names', () => {
+    const enable = async () => ({}) as any;
+    const all = Object.fromEntries(TAO_COM.map((key) => [key, { enable }])); // another object for each name
+    expect(distinctWallets({ ...all, talisman: { enable } })).toEqual([TAO_COM[0], 'talisman']);
+    // The name that can connect is the one that counts.
+    expect(distinctWallets({ 'bittensor-wallet': {}, bittensor: { enable } })).toEqual(['bittensor']);
+  });
+  it('does not merge wallets that it does not know', () => {
+    const enable = async () => ({}) as any;
+    expect(distinctWallets({ one: { enable }, two: { enable } })).toEqual(['one', 'two']);
   });
 });
 
