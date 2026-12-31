@@ -13,17 +13,20 @@ import { UNIT } from '../../src/start/money.ts';
 import { connectStake, type StakeCall, type StakeChain } from '../../src/stake/chain.ts';
 import { stakeConfig } from '../../src/stake/config.ts';
 import { changeStake, payWithStake } from '../../src/stake/flow.ts';
-import { history } from '../../src/stake/rewards.ts';
+import { offer, TooSmall } from '../../src/stake/amounts.ts';
+import { goOn, history } from '../../src/stake/rewards.ts';
 import { localGateway } from '../start/local-gateway.ts';
-import { enableGamma, extensionSigner, LOCAL_NETUID, send, shakyConnection } from '../start/localnet-setup.ts';
+import { enableGamma, extensionSigner, LOCAL_NETUID, LOCAL_RPC, send, shakyConnection } from '../start/localnet-setup.ts';
+import { ARGUMENTS } from './arguments.ts';
 import { addValidators, reward } from './localnet-setup.ts';
 
-const config = stakeConfig({ PUBLIC_STAKE_PAGE: 'local' })!;
+const config = { ...stakeConfig({ PUBLIC_STAKE_PAGE: 'local' })!, rpc: LOCAL_RPC, archive: LOCAL_RPC };
 const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
 
 describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
   let api: ApiPromise, alice: KeyringPair, chain: StakeChain, validators: string[];
   let feed: () => Promise<string[]>;
+  let born: number; // the block by which the validators had stake
   const prompts: any[] = [];
   const wallet = (pair: KeyringPair) => extensionSigner(api, pair, prompts);
   const free = async (pair: KeyringPair) => chain.base.balance(pair.address);
@@ -34,6 +37,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     vi.stubEnv('PUBLIC_STAKE_PAGE', 'local'); // as in a build that has the page
     ({ api, alice, feed } = await enableGamma(config.service));
     validators = await addValidators(api, alice);
+    born = await height();
     chain = await connectStake(config);
   }, 90_000);
   afterAll(async () => {
@@ -41,8 +45,25 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     await api?.disconnect();
   });
 
-  /** A wallet that sends the transaction itself before it hands the signature to the page. */
-  const eagerWallet = (pair: KeyringPair): Signer => ({
+  /** The call in the first question to the wallet, with the chain's own names of its arguments. */
+  function asked(): Record<string, string> {
+    const { method, args, meta } = api.createType('Call', prompts[0].method) as any;
+    const names: string[] = meta.args.map(({ name }: any) => String(name));
+    expect(names).toEqual(ARGUMENTS[method as keyof typeof ARGUMENTS]);
+    return { method, ...Object.fromEntries(names.map((name, i) => [name, String(args[i])])) };
+  }
+
+  /** The price of the pool right now, in billionths of a TAO per SN90, as the chain itself tells it. */
+  const price = async () => Number((await api.call.swapRuntimeApi.currentAlphaPrice(LOCAL_NETUID)) as any);
+
+  const height = async () => (await api.rpc.chain.getHeader()).number.toNumber();
+  async function blocks(n: number) {
+    const until = (await height()) + n;
+    while ((await height()) < until) await sleep();
+  }
+
+  /** A wallet that sends the transaction itself before it hands the signature to the page, some blocks `late`. */
+  const eagerWallet = (pair: KeyringPair, late = 0): Signer => ({
     signPayload: async (payload) => {
       const result = await wallet(pair).signPayload!(payload);
       const signed = api.createType('Extrinsic', { method: payload.method }, { version: payload.version }) as any;
@@ -50,6 +71,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       await new Promise<void>((resolve, reject) => {
         api.rpc.author.submitAndWatchExtrinsic(signed, (status) => { if (status.isInBlock) resolve(); }).catch(reject);
       });
+      if (late) await blocks(late);
       return result;
     },
   });
@@ -91,11 +113,20 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     expect(await chain.fee(staker.address, call)).toBeGreaterThan(0n);
     prompts.length = 0;
     const got = (await changeStake({ chain, sleep }, staker.address, wallet(staker), call))!;
+    const after = await price();
     expect(prompts).toHaveLength(1);
-    const { method, args } = api.createType('Call', prompts[0].method) as any;
-    expect(method).toBe('addStakeLimit');
-    expect(args.map(String)).toEqual([validators[1], String(LOCAL_NETUID), String(UNIT / 10n), String(call.kind === 'stake' && call.trade.limit), 'false']);
-    expect(got).toBeGreaterThanOrEqual(call.kind === 'stake' ? call.trade.least : 0n);
+    const { trade } = call as Extract<StakeCall, { trade: unknown }>;
+    expect(asked()).toEqual({
+      method: 'addStakeLimit',
+      hotkey: validators[1],
+      netuid: String(LOCAL_NETUID),
+      amountStaked: String(UNIT / 10n),
+      limitPrice: String(trade.limit),
+      allowPartial: 'false',
+    });
+    expect(Number(trade.limit) / after).toBeGreaterThan(1.005);
+    expect(Number(trade.limit) / after).toBeLessThan(1.02);
+    expect(got).toBeGreaterThanOrEqual(trade.least);
     expect(await held(staker)).toBeGreaterThanOrEqual(got - 1n);
     expect(await free(staker)).toBeLessThan(2n * UNIT - UNIT / 10n);
   }, 60_000);
@@ -129,9 +160,27 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     const all = await held(staker);
     const before = await free(staker);
     const call = await unstakeCall(all / 2n);
+    prompts.length = 0;
     const got = (await changeStake({ chain, sleep }, staker.address, wallet(staker), call))!;
-    expect(got).toBeGreaterThanOrEqual(call.kind === 'unstake' ? call.trade.least : 0n);
+    const { trade } = call as Extract<StakeCall, { trade: unknown }>;
+    expect(asked()).toEqual({
+      method: 'removeStakeLimit',
+      hotkey: validators[1],
+      netuid: String(LOCAL_NETUID),
+      amountUnstaked: String(all / 2n),
+      limitPrice: String(trade.limit),
+      allowPartial: 'false',
+    });
+    // The limit is 1% below the price that the trade itself leaves behind: that is what the chain compares it with.
+    const after = await price();
+    expect(Number(trade.limit) / after).toBeGreaterThan(0.98);
+    expect(Number(trade.limit) / after).toBeLessThan(0.995);
+    expect(got).toBeGreaterThanOrEqual(trade.least);
+    expect(got).toBeLessThanOrEqual(trade.get + 1n);
+    // TAO, not SN90: it is in the wallet, less the fee.
     expect(await free(staker)).toBeGreaterThan(before + (got * 99n) / 100n);
+    expect(await free(staker)).toBeLessThanOrEqual(before + got);
+    expect(await held(staker)).toBeLessThan((all * 51n) / 100n);
     await expect(
       changeStake({ chain, sleep }, staker.address, wallet(staker), await unstakeCall(all)),
     ).rejects.toMatchObject({ message: expect.stringMatching(/less SN90 staked there.*Nothing was unstaked/) });
@@ -179,10 +228,13 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     close();
   }, 60_000);
 
-  it('does not call a stake refused that is in a block already', async () => {
+  // Late, the node says 1012 instead of 1013: it no longer has the transaction, because a block took it.
+  it.each([0, 6])('does not call a stake refused that is in a block already, %d blocks before', async (late) => {
     const staker = await newWallet();
     const call = await stakeCall(UNIT / 10n);
-    await changeStake({ chain, sleep }, staker.address, eagerWallet(staker), call);
+    prompts.length = 0;
+    await changeStake({ chain, sleep }, staker.address, eagerWallet(staker, late), call);
+    expect(prompts).toHaveLength(1);
     expect(await held(staker)).toBeGreaterThan(0n);
   }, 60_000);
 
@@ -207,7 +259,15 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       prompts.length = 0;
       const receipt = await payWithStake(services(), staker.address, wallet(staker), account, call);
       expect(prompts).toHaveLength(1);
-      expect((api.createType('Call', prompts[0].method) as any).method).toBe('mintGammaWithStake');
+      expect(asked()).toEqual({
+        method: 'mintGammaWithStake',
+        originHotkey: validators[1],
+        destinationHotkey: account.address,
+        netuid: String(LOCAL_NETUID),
+        alphaAmount: String(all / 10n),
+        minAmountOut: String(call.quote.minimum),
+        dailySpendCap: '',
+      });
       expect(receipt.credited).toBeGreaterThanOrEqual(call.quote.minimum - 1000n);
       expect(await readAccount({ ...services(), chain: chain.base }, account)).toMatchObject({ deposit: 0n, payer: staker.address });
       const left = await held(staker);
@@ -246,10 +306,10 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       close();
     }, 60_000);
 
-    it('finds a payment that is in a block already, and burns once', async () => {
+    it.each([0, 6])('finds a payment that is in a block already, %d blocks before, and burns once', async (late) => {
       const { staker, account, pay, all } = await staked();
       prompts.length = 0;
-      const receipt = await payWithStake(services(), staker.address, eagerWallet(staker), account, await pay(all / 10n));
+      const receipt = await payWithStake(services(), staker.address, eagerWallet(staker, late), account, await pay(all / 10n));
       expect(receipt.credited).toBeGreaterThan(0n);
       expect(prompts).toHaveLength(1);
       expect(await held(staker)).toBeGreaterThanOrEqual(all - all / 10n - 1n);
@@ -257,21 +317,80 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
 
     it('gives no price for less than 0.1 gamma', async () => {
       await feed();
-      await expect(chain.quotePayment(1000n)).rejects.toThrow('too small');
+      await expect(chain.quotePayment(1000n)).rejects.toThrow(TooSmall);
     }, 60_000);
   });
 
+  describe('visit after visit', () => {
+    let archive: WsProvider;
+    beforeAll(async () => {
+      archive = new WsProvider(config.archive);
+      await archive.isReady;
+      while ((await height()) < 31 * config.day) await sleep(); // 30 days of the past
+    }, 90_000);
+    afterAll(() => archive?.disconnect());
+
+    /** What a new visit suggests to pay with. Nothing is remembered from the one before. */
+    async function visit(staker: KeyringPair) {
+      const rewards = await history(archive, chain.keys, config).rewards(staker.address, []);
+      goOn(rewards, (await chain.holdings(staker.address)).now);
+      return { ...offer(rewards, validators[1], await held(staker)), received: rewards.of.get(validators[1]) ?? 0n };
+    }
+    /** A wallet that staked 1 TAO and then received a tenth of its stake. */
+    async function rewarded() {
+      await feed();
+      const staker = await newWallet(3n * UNIT);
+      await changeStake({ chain, sleep }, staker.address, wallet(staker), await stakeCall(UNIT));
+      await blocks(2 * config.day);
+      const before = await held(staker);
+      await reward(api, alice, validators[1], 100n);
+      const real = (await held(staker)) - before;
+      await blocks(2 * config.day + 4); // finalized blocks are some behind
+      return { staker, real };
+    }
+
+    it('two payments and a new visit between them burn the rewards once', async () => {
+      const { staker, real } = await rewarded();
+      const account = await createAccount();
+      const pay = async (alpha: bigint) => {
+        const call = { kind: 'pay', validator: validators[1], account: account.address, alpha, quote: await chain.quotePayment(alpha) } as const;
+        await payWithStake(services(), staker.address, wallet(staker), account, call);
+      };
+      const first = await visit(staker);
+      expect(first.amount).toBeGreaterThan((real * 98n) / 100n);
+      const half = first.amount! / 2n;
+      await pay(half);
+      const second = await visit(staker); // at once: the payment is not final yet
+      expect(second.amount).toBeGreaterThan(0n);
+      expect(second.amount).toBeLessThanOrEqual(second.received - half + 100n);
+      await pay(second.amount!);
+      const third = await visit(staker);
+      // Only what the epochs of the chain paid in these seconds may be left.
+      expect(half + second.amount! + (third.amount ?? 0n)).toBeLessThan((real * 105n) / 100n);
+      expect(third.amount ?? 0n).toBeLessThan(real / 20n);
+    }, 90_000);
+
+    it('a stake, a partial unstake and a new visit: what was unstaked is not suggested', async () => {
+      const { staker, real } = await rewarded();
+      const part = (real * 4n) / 10n;
+      await changeStake({ chain, sleep }, staker.address, wallet(staker), await unstakeCall(part));
+      const { amount, received } = await visit(staker);
+      expect(amount).toBeGreaterThan((real * 5n) / 10n);
+      expect(amount).toBeLessThanOrEqual(received - part + 100n);
+      await changeStake({ chain, sleep }, staker.address, wallet(staker), await unstakeCall(real));
+      expect(await visit(staker)).toMatchObject({ amount: null, hint: expect.stringContaining('Nothing is left of your rewards') });
+    }, 90_000);
+  });
+
   it('reads the rewards of a wallet from old state, and leaves purchases out', async () => {
+    // At the end, some 14 days on, the validators must have had stake for 30 days, also when this test runs alone.
+    await blocks(born + 20 * config.day - (await height()));
     const staker = await newWallet(3n * UNIT);
     const archive = new WsProvider(config.archive);
     await archive.isReady;
     await changeStake({ chain, sleep }, staker.address, wallet(staker), await stakeCall(UNIT));
     const start = await held(staker);
-    const height = async () => (await api.rpc.chain.getHeader()).number.toNumber();
-    const days = async (n: number) => {
-      const until = (await height()) + n * config.day;
-      while ((await height()) < until) await sleep();
-    };
+    const days = (n: number) => blocks(n * config.day);
     await days(3);
     await reward(api, alice, validators[1], 50n);
     await days(3);
@@ -287,5 +406,5 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     const { of: rates } = await history(archive, chain.keys, config).growth(validators);
     expect(rates.get(validators[1])!.month).toBeGreaterThanOrEqual(490n);
     await archive.disconnect();
-  }, 90_000);
+  }, 150_000);
 });

@@ -11,9 +11,9 @@ import { finish, payAndCreateKey, readAccount } from '../../src/start/flow.ts';
 import { gatewayClient } from '../../src/start/gateway.ts';
 import { quoteForUsd, UNIT } from '../../src/start/money.ts';
 import { localGateway } from './local-gateway.ts';
-import { enableGamma, extensionSigner, shakyConnection } from './localnet-setup.ts';
+import { enableGamma, extensionSigner, LOCAL_RPC, shakyConnection } from './localnet-setup.ts';
 
-const config = startConfig({ PUBLIC_START_PAGE: 'local' })!;
+const config = { ...startConfig({ PUBLIC_START_PAGE: 'local' })!, rpc: LOCAL_RPC };
 const usd = (n: number) => BigInt(n) * UNIT;
 const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
 

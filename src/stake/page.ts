@@ -7,11 +7,22 @@ import { type AccountState, finish, LostPayment, readAccount, type Receipt, resu
 import { gatewayClient } from '../start/gateway.ts';
 import { formatUnits, formatUsd, type MintQuote, parseUnits, UNIT } from '../start/money.ts';
 import { connectWallet, type ConnectedWallet, findWallets, walletLabel } from '../start/wallet.ts';
-import { payRefusal, roundedUp, shortUnits, stakeRefusal, suggestion, type Trade, unstakeRefusal } from './amounts.ts';
+import {
+  offer,
+  payRefusal,
+  roundedUp,
+  shortUnits,
+  shownDay,
+  stakeRefusal,
+  tooLittleTao,
+  TooSmall,
+  type Trade,
+  unstakeRefusal,
+} from './amounts.ts';
 import { connectStake, type Holdings, type StakeCall, type StakeChain, type Validator } from './chain.ts';
 import { stakeConfig } from './config.ts';
 import { changeStake, creditOnly, lookAgain, LostChange, payWithStake, type StakeStep } from './flow.ts';
-import { type Growth, type History, history, type Rewards } from './rewards.ts';
+import { goOn, type Growth, type History, history, type Rewards } from './rewards.ts';
 
 type Kind = StakeCall['kind'];
 
@@ -58,7 +69,7 @@ let growth: Growth | null = null;
 let wallet: ConnectedWallet | null = null;
 let holdings: Holdings | null = null;
 let rewards: Rewards | 'reading' | null = null; // null: not available
-const paid = new Map<string, bigint>(); // SN90 paid with on this visit, for each wallet and validator
+let offered = ''; // the amount this page put into the field, and not the visitor
 let account: Account | null = null;
 let known: AccountState | null = null;
 let quote: Quote | null = null;
@@ -66,11 +77,12 @@ let quoteRun = 0;
 let busy = false;
 let opening = false;
 let renewed = false; // the price was too old to sign, and was asked again
+let tooSmall = 0n; // the largest amount of SN90 the chain did not take for a payment
+let tooLittle = ''; // why the wallet cannot stake, while the page says how to get TAO
 
 const services = () => ({ chain: chain!, gateway, onStep: showStep, onNotice: showNotice });
 
 const short = (address: string) => `${address.slice(0, 6)}…${address.slice(-6)}`;
-const day = (date: Date) => date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 const isOurs = (hotkey: string) => hotkey === config.service;
 
 // What is chosen
@@ -114,6 +126,12 @@ async function refreshQuote(keepOld = false) {
   } catch (error) {
     if (run !== quoteRun || busy) return;
     quote = null;
+    if (asked === 'pay' && error instanceof TooSmall && units > tooSmall) tooSmall = units;
+    // An amount of the page's own is taken back, with the reason next to it.
+    if (error instanceof TooSmall && input('amount').value === offered) {
+      suggest();
+      if (run !== quoteRun) return;
+    }
     status('quote-status', told(error), true);
   }
   render();
@@ -172,7 +190,7 @@ function listValidators() {
   if (focused) document.querySelector<HTMLInputElement>('input[name=validator]:checked')?.focus({ preventScroll: true });
   status(
     'growth-dates',
-    growth ? `Rewards are read from the chain, after the validator's fee, from ${day(growth.from)} to ${day(growth.to)}.` : '',
+    growth ? `Rewards are read from the chain, after the validator's fee, from ${shownDay(growth.from)} to ${shownDay(growth.to)}.` : '',
   );
 }
 
@@ -217,10 +235,12 @@ async function refreshRewards() {
   if (!from) return;
   rewards = 'reading';
   listPositions();
+  suggest();
   const positions = holdings?.positions.map(({ hotkey }) => hotkey) ?? [];
   const found = await inTime(archive().then((past) => past.rewards(from, positions))).catch(() => null);
   if (from !== payer()) return;
   rewards = found;
+  if (found && holdings) goOn(found, holdings.now);
   listPositions();
   suggest();
 }
@@ -245,6 +265,7 @@ async function lookForWallets() {
     }),
   );
   show('no-wallet', false);
+  show('more-tao', true); // the same help, closed and one click away
 }
 
 async function connect(key: string, button: HTMLButtonElement) {
@@ -282,8 +303,10 @@ async function refreshHoldings(keepOld = false) {
     const now = await chain.holdings(from);
     if (from !== payer()) return;
     holdings = now;
+    if (rewards && rewards !== 'reading') goOn(rewards, now.now);
     status('wallet-status', '');
     await refreshValidators();
+    suggest();
   } catch {
     if (!keepOld) status('wallet-status', 'Your stake could not be read. Reload the page.', true);
   }
@@ -308,7 +331,7 @@ function listPositions() {
   $('total').textContent = holdings ? `${shortUnits(positions.reduce((sum, { alpha }) => sum + alpha, 0n))} SN90` : '…';
   $('rewards').textContent = rewards === 'reading' ? 'reading…' : sums ? `${shortUnits(sums.total)} SN90` : 'not available';
   $('rewards-dates').textContent = sums
-    ? `From ${day(sums.from)} to ${day(sums.to)}, read from the chain on ${sums.days} days. Where you staked or unstaked between two of these days, only the smaller amount counts.`
+    ? `From ${shownDay(sums.from)} to ${shownDay(sums.to)}, read from the chain on ${sums.days} days. On a day when you staked or unstaked, only the smaller stake counts. Where such a day could not be read, nothing counts.`
     : holdings && !rewards
       ? 'The node that keeps the past of the chain did not answer. Reload this page later to try again.'
       : '';
@@ -328,35 +351,21 @@ function listPositions() {
 
 // The amount
 
-const paidKey = (hotkey: string) => `${payer()}/${hotkey}`;
-
-/** Offers the rewards of the last 30 days for a payment, unless the visitor has typed an amount. */
+/** Offers what is left of the rewards for a payment. It never changes an amount the visitor typed or took away. */
 function suggest() {
   const hotkey = validator();
-  let hint = '';
-  if (kind() === 'pay' && hotkey && holdings) {
-    const sum = rewards && rewards !== 'reading' ? (rewards.of.get(hotkey) ?? 0n) : null;
-    const offer = suggestion(sum, paid.get(paidKey(hotkey)) ?? 0n, staked(hotkey));
-    if (rewards === 'reading') hint = 'Reading the rewards of the last 30 days…';
-    else if (sum === null) hint = 'The rewards of the last 30 days are not available, so no amount is suggested.';
-    else if (offer !== null) {
-      const less = paid.has(paidKey(hotkey)) ? ', less what you just paid' : '';
-      hint = `Suggested: your rewards with this validator in the last 30 days${less}: ${shortUnits(offer)} SN90.`;
-    }
-    else if (sum >= staked(hotkey) && sum > 0n) {
-      hint = 'The rewards of the last 30 days are all that is staked there, so no amount is suggested. You decide how much to use.';
-    } else hint = 'No rewards of the last 30 days are left to suggest.';
-    if (offer !== null && !input('amount').value) {
-      input('amount').value = shortUnits(offer).replaceAll(',', '');
-      void refreshQuote();
-    }
-  }
+  const paying = kind() === 'pay' && hotkey && holdings;
+  const { amount, hint } = paying ? offer(rewards, hotkey, staked(hotkey), tooSmall) : { amount: null, hint: '' };
   $('suggested').textContent = hint;
+  const text = amount === null ? '' : shortUnits(amount).replaceAll(',', '');
+  if (input('amount').value !== offered || text === offered) return;
+  input('amount').value = offered = text;
+  void refreshQuote();
 }
 
 /** Another action, wallet or validator: an amount typed for the one before must not stay. */
 function clearAmount() {
-  input('amount').value = '';
+  input('amount').value = offered = '';
   quoteRun++;
   quote = null;
   status('quote-status', '');
@@ -502,13 +511,14 @@ async function backToForm(sent: boolean) {
   show('result', false);
   show('result-account', false);
   show('form', true);
-  if (sent) clearAmount();
-  else void refreshQuote(true);
+  if (sent) {
+    holdings = null; // it is another one now, and so is what is left of the rewards
+    clearAmount();
+  } else void refreshQuote(true);
   render();
   $('action').scrollIntoView();
   if (account) known = await readAccount(creditOnly(services()), account).catch(() => known);
   await refreshHoldings(true);
-  suggest();
 }
 
 async function act() {
@@ -522,19 +532,7 @@ async function act() {
   }
   const [{ signer }, call, mine] = [wallet, callOf(quote, hotkey)!, account];
   if (call.kind === 'pay') {
-    const key = paidKey(hotkey);
-    const burned = () => paid.set(key, (paid.get(key) ?? 0n) + call.alpha);
-    const work = async () => {
-      try {
-        const receipt = await payWithStake(services(), from, signer, mine!, call);
-        burned();
-        return receipt;
-      } catch (error) {
-        if (error instanceof LostPayment || error instanceof UnfinishedPayment) burned();
-        throw error;
-      }
-    };
-    return run(STEPS, work, showCredit, mine);
+    return run(STEPS, () => payWithStake(services(), from, signer, mine!, call), showCredit, mine);
   }
   await run(
     ['wallet', 'payment'],
@@ -614,6 +612,21 @@ function whatIsMissing(): string {
   return '';
 }
 
+/** Opens the help on getting TAO when the wallet turns out to hold too little to stake, and closes it when it holds enough. */
+function renderTaoHelp() {
+  let reason = '';
+  if (kind() === 'stake') {
+    // Not known yet, or the visitor is still typing.
+    if (!holdings || !chain || (input('amount').value && !quote)) return;
+    reason = tooLittleTao({ tao: quote?.amount ?? null, minimum: chain.minimum, balance: holdings.balance, fee: quote?.fee ?? 0n });
+  }
+  if (reason === tooLittle) return;
+  // Only when it begins or ends: the visitor may open or close it in between.
+  if (!reason || !tooLittle) $<HTMLDetailsElement>('get-tao').open = !!reason;
+  tooLittle = reason;
+  $('too-little').textContent = reason;
+}
+
 function render() {
   const now = kind();
   const text = TEXT[now];
@@ -627,6 +640,7 @@ function render() {
   show('account', paying);
   show('burn', paying);
   show('all', now === 'unstake');
+  renderTaoHelp();
   if (paying) renderAccount();
 
   $('action-title').textContent = text.title;
@@ -658,6 +672,10 @@ function render() {
   $('c-account').textContent = account?.address ?? '…';
   show('c-account-row', paying);
   show('c-partial-row', !paying);
+
+  const chosen = validator();
+  $('burn-from').textContent = chosen ? `taken from your stake with ${named(chosen)} and ` : '';
+  $('act-validator').textContent = chosen ? `Validator: ${named(chosen)}` : '';
 
   const missing = whatIsMissing();
   $('act').textContent = quote ? `${text.button} ${formatUnits(quote.amount)} ${text.unit}` : text.button;

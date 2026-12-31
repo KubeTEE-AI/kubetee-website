@@ -1,7 +1,9 @@
 // Prices, limits and refusals. Amounts are whole units in a bigint, as in ../start/money.ts.
 import { PageError } from '../start/errors.ts';
-import { UNIT } from '../start/money.ts';
+import { TOLERANCE_PERCENT } from '../start/config.ts';
+import { type MintQuote, UNIT } from '../start/money.ts';
 import { FEE_RESERVE, PRICE_TOLERANCE_PERCENT } from './config.ts';
+import { type Rewards, unused } from './rewards.ts';
 
 /** What a trade with the subnet's pool gives now: `net` is the part of the amount left after the pool's fee. */
 export interface Swap {
@@ -39,20 +41,57 @@ export async function quoteStake(tao: bigint, ask: Ask): Promise<Trade> {
 }
 
 export async function quoteUnstake(alpha: bigint, ask: Ask): Promise<Trade> {
-  const { now, more, got } = await priceAfter(alpha, ask, UNIT);
+  const { now, more, got } = await priceAfter(alpha, ask, UNIT / 100n);
   const limit = (got * UNIT * (100n - PRICE_TOLERANCE_PERCENT)) / (more * 100n);
   return { pay: alpha, get: now.out, limit, least: (now.net * limit) / UNIT };
 }
 
+/** For the signed call: the least gamma, as on /start. */
+export function quotePayment(gamma: bigint): MintQuote {
+  return { tao: 0n, gamma, minimum: gamma - (gamma * TOLERANCE_PERCENT) / 100n };
+}
+
+export const shownDay = (date: Date) =>
+  date.toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+/** The chain takes no payment this small. */
+export class TooSmall extends PageError {}
+
 /**
- * What to suggest for a payment: the rewards of the last 30 days, less what was paid from them on this
- * visit. Null when there is no figure, and when it would take all that is staked there: only the visitor
- * decides that.
+ * What to suggest for a payment, and why: the rewards of the last 30 days with this validator, less what
+ * was paid or unstaked since. No amount without a sure figure, none that would take all that is staked
+ * there (only the visitor decides that), and none that the chain called `tooSmall` before.
  */
-export function suggestion(rewards: bigint | null, paid: bigint, staked: bigint): bigint | null {
-  const left = (rewards ?? 0n) - paid;
-  const cut = left - (left % 100_000n); // the four decimals the page shows
-  return cut > 0n && cut < staked ? cut : null;
+export function offer(
+  rewards: Rewards | 'reading' | null,
+  hotkey: string,
+  staked: bigint,
+  tooSmall = 0n,
+): { amount: bigint | null; hint: string } {
+  const none = (hint: string) => ({ amount: null, hint });
+  if (rewards === 'reading') return none('Reading the rewards of the last 30 days…');
+  if (!rewards) return none('The rewards of the last 30 days are not available, so no amount is suggested.');
+  const found = unused(rewards.points.get(hotkey) ?? []);
+  if (!found) {
+    return none(
+      'The chain could not be read on enough days to know what you already paid or unstaked, so no amount is suggested. Try again later.',
+    );
+  }
+  const since = found.since
+    ? ` Only rewards after ${shownDay(found.since)} count here: this page cannot tell how much of the earlier ones you already used.`
+    : '';
+  const amount = found.left - (found.left % 100_000n); // the four decimals the page shows
+  if (!amount) {
+    return none(
+      `Nothing is left of your rewards with this validator in the last 30 days after what you already paid or unstaked, so no amount is suggested.${since}`,
+    );
+  }
+  if (amount >= staked) {
+    return none(`Your rewards of the last 30 days are all that is staked there, so no amount is suggested. You decide how much to use.${since}`);
+  }
+  const sum = `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${shortUnits(amount)} SN90.`;
+  if (amount <= tooSmall) return none(`${sum} That is too little for a payment, so no amount is suggested.${since}`);
+  return { amount, hint: sum + since };
 }
 
 /** For reading: cut to `digits` decimals, with thousands separators. */
@@ -89,6 +128,13 @@ export function stakeRefusal(o: { tao: bigint | null; minimum: bigint; balance: 
   if (most < minimum) return `This wallet does not hold enough TAO. Keep ${shortUnits(FEE_RESERVE)} TAO in it for network fees.`;
   if (tao > most) return `Stake ${shortUnits(most)} TAO or less: ${shortUnits(FEE_RESERVE)} TAO stays in the wallet for network fees.`;
   return '';
+}
+
+/** Why the wallet holds too little TAO to stake this amount, or anything at all when `tao` is null. Or ''. */
+export function tooLittleTao(o: { tao: bigint | null; minimum: bigint; balance: bigint; fee: bigint }): string {
+  const most = o.balance - o.fee - FEE_RESERVE;
+  if (most < o.minimum) return 'This wallet holds too little TAO to stake. Add TAO to it first.';
+  return o.tao !== null && o.tao > most ? 'This wallet holds too little TAO for this amount. Add TAO to it, or stake less.' : '';
 }
 
 function tooMuch(alpha: bigint, { staked, free }: Stake): string {

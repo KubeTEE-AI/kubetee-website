@@ -15,15 +15,23 @@ const MOST_DAYS = 16;
 /** A wallet with more validators than this gets no figure instead of a very long wait. */
 const MOST_VALIDATORS = 200;
 
-/** One pool at one block, and the wallet's part of it. */
-export interface Point {
+/** A validator's pool at one block. */
+export interface Pool {
   /** SN90 in the pool. */
   alpha: bigint;
-  /** All shares, and those of the wallet. */
   shares: bigint;
-  mine: bigint;
   /** Changes when the pool is emptied or opened again: a share of before is not a share of after. */
   epoch: bigint;
+}
+
+/** And the wallet's part of it. */
+export interface Point extends Pool {
+  at: Date;
+  daysAgo: number;
+  /** Shares of the wallet. */
+  mine: bigint;
+  /** How many transactions the wallet had sent until then. */
+  sent: bigint;
 }
 
 /** The chain keeps shares as mantissa x 10^exponent. Here they are whole numbers of 10^-30. */
@@ -32,31 +40,65 @@ export function scaled(mantissa: bigint, exponent: number): bigint {
   return digits >= 0 ? mantissa * 10n ** BigInt(digits) : mantissa / 10n ** BigInt(-digits);
 }
 
-const samePool = (a: Point, b: Point) => a.alpha > 0n && a.shares > 0n && b.shares > 0n && a.epoch === b.epoch;
+const samePool = (a: Pool, b: Pool) => a.alpha > 0n && a.shares > 0n && b.shares > 0n && a.epoch === b.epoch;
+const changed = (a: Point, b: Point) => a.mine !== b.mine || a.epoch !== b.epoch;
+/** The shares changed, and the days between were not read. */
+const unclear = (a: Point, b: Point) => changed(a, b) && a.daysAgo - b.daysAgo > 1;
 
 /**
- * SN90 the wallet received between the first point and the last. Between two points only the shares it
- * held at both count (for a loss, the larger number), so a purchase or a sale never makes the sum too high.
+ * SN90 the wallet received between two points. On a day with a purchase or a sale only the shares it held
+ * at both ends count (for a loss, the larger number). Over several days even those may have been gone in
+ * between, so then nothing counts. Both ways the sum can be too low, never too high.
  */
+function between(a: Point, b: Point): bigint {
+  if (!samePool(a, b)) return 0n;
+  const growth = b.alpha * a.shares - a.alpha * b.shares;
+  if (growth > 0n && unclear(a, b)) return 0n;
+  const held = (growth > 0n) === (a.mine < b.mine) ? a.mine : b.mine;
+  return (held * growth) / (a.shares * b.shares);
+}
+
+/** SN90 the wallet received between the first point and the last. */
 export function received(points: Point[]): bigint {
-  let sum = 0n;
-  for (let i = 1; i < points.length; i++) {
-    const [a, b] = [points[i - 1], points[i]];
-    if (!samePool(a, b)) continue;
-    const growth = b.alpha * a.shares - a.alpha * b.shares;
-    const held = (growth > 0n) === (a.mine < b.mine) ? a.mine : b.mine;
-    sum += (held * growth) / (a.shares * b.shares);
-  }
+  const sum = points.slice(1).reduce((sum, point, i) => sum + between(points[i], point), 0n);
   return sum > 0n ? sum : 0n;
 }
 
+const worth = (shares: bigint, pool: Pool) => (pool.shares ? (shares * pool.alpha) / pool.shares : 0n);
+
+/**
+ * What is left of these rewards after all SN90 that left the stake, by a payment or an unstake, at the
+ * higher of the two prices. Each takes from the rewards before it, never from later ones, and never below
+ * zero. The shares tell only the difference between two points, so SN90 that came in can hide a payment.
+ * Nothing is hidden when the wallet sent one transaction in between and its shares never grow by
+ * themselves, as those of a validator's owner do. Otherwise the rewards until that day (`since`) count as
+ * used. Null when the days that would tell are missing.
+ */
+export function unused(points: Point[]): { left: bigint; since: Date | null } | null {
+  const steps = points.slice(1).map((b, i) => [points[i], b]);
+  const fed = steps.some(([a, b]) => b.mine > a.mine && b.sent === a.sent);
+  let left = 0n;
+  let since: Date | null = null;
+  for (const [a, b] of steps) {
+    const gone = a.epoch !== b.epoch ? a.mine : a.mine > b.mine ? a.mine - b.mine : 0n;
+    const [before, after] = [worth(gone, a), worth(gone, b)];
+    left += between(a, b) - (before > after ? before : after);
+    if (left <= 0n) left = 0n;
+    const tells = !changed(a, b) || b.sent === a.sent || (b.sent === a.sent + 1n && !fed);
+    if (tells || !left) continue;
+    if (unclear(a, b)) return null;
+    [left, since] = [0n, b.at];
+  }
+  return { left, since };
+}
+
 /** What one share grew by, in hundredths of a percent, rounded down. Null when the pool did not exist at both points. */
-export function growth(a: Point, b: Point): bigint | null {
+export function growth(a: Pool, b: Pool): bigint | null {
   if (!samePool(a, b)) return null;
   return (b.alpha * a.shares * 10_000n) / (b.shares * a.alpha) - 10_000n;
 }
 
-/** A node that keeps old state, asked over its JSON-RPC (a WsProvider). */
+/** A node, asked over its JSON-RPC (a WsProvider). For the past it must keep old state. */
 export interface Archive {
   send(method: string, params: unknown[]): Promise<any>;
 }
@@ -64,6 +106,8 @@ export interface Archive {
 /** Storage keys of the subnet, in hex. */
 export interface StateKeys {
   now: string;
+  /** The wallet itself. It begins with the number of transactions it has sent. */
+  wallet(coldkey: string): string;
   /** Every hotkey the wallet stakes on. */
   hotkeys(coldkey: string): string;
   /** The pool's SN90, its shares and its epoch. */
@@ -80,6 +124,8 @@ export interface Rewards {
   total: bigint;
   /** For each validator, those the wallet has left included. */
   of: Map<string, bigint>;
+  /** What was read for each validator, oldest first. */
+  points: Map<string, Point[]>;
 }
 
 export interface Growth {
@@ -128,16 +174,60 @@ const TRIES = 5;
 const TRY_AGAIN_MS = 3_000;
 const isTooFast = (error: unknown) => (error as { code?: number }).code === TOO_FAST;
 
+interface Day {
+  at: Date;
+  daysAgo: number;
+  read: Read;
+}
+
+async function readDay(ask: Archive['send'], keys: StateKeys, wanted: string[], daysAgo: number, hash?: string): Promise<Day> {
+  const [{ changes }] = await ask('state_queryStorageAt', [[keys.now, ...wanted], ...(hash ? [hash] : [])]);
+  const found = new Map<string, string | null>(changes);
+  const read: Read = (key) => found.get(key) ?? null;
+  const time = read(keys.now);
+  if (!time) throw new Error('no state for this block');
+  return { at: new Date(Number(integer(time))), daysAgo, read };
+}
+
+function pool(keys: StateKeys, read: Read, hotkey: string): Pool {
+  const [alpha, shares, epoch] = keys.pool(hotkey);
+  return { alpha: integer(read(alpha)), shares: float(read(shares)), epoch: integer(read(epoch)) };
+}
+
+const keysOf = (keys: StateKeys, coldkey: string, hotkeys: Iterable<string>) => [
+  keys.wallet(coldkey),
+  ...[...hotkeys].flatMap((hotkey) => [...keys.pool(hotkey), ...keys.part(hotkey, coldkey)]),
+];
+
+function position(keys: StateKeys, { at, daysAgo, read }: Day, hotkey: string, coldkey: string): Point {
+  const all = pool(keys, read, hotkey);
+  const [mine, epoch] = keys.part(hotkey, coldkey);
+  // Shares written before the pool was last emptied are worth nothing.
+  const current = all.epoch === 0n || integer(read(epoch)) === all.epoch;
+  const wallet = read(keys.wallet(coldkey));
+  const sent = wallet ? u8aToBigInt(hexToU8a(wallet).subarray(0, 4), { isLe: true }) : 0n;
+  return { ...all, at, daysAgo, mine: current ? float(read(mine)) : 0n, sent };
+}
+
+/** The wallet's part of these pools now, all from one block. Any node knows it. */
+export async function present(node: Archive, keys: StateKeys, coldkey: string, hotkeys: string[]): Promise<Map<string, Point>> {
+  const day = await readDay(node.send.bind(node), keys, keysOf(keys, coldkey, hotkeys), 0);
+  return new Map(hotkeys.map((hotkey) => [hotkey, position(keys, day, hotkey, coldkey)]));
+}
+
+/** Adds the present to what was read, so that a payment made on this visit counts too. */
+export function goOn(rewards: Rewards, now: Map<string, Point>) {
+  for (const [hotkey, points] of rewards.points) {
+    const point = now.get(hotkey);
+    if (point && point.at > points.at(-1)!.at) points.push(point);
+  }
+}
+
 interface HistoryConfig {
   /** Blocks in a day. */
   day: number;
   genesis: string | null;
   sleep?: (ms: number) => Promise<void>;
-}
-
-interface Day {
-  at: Date;
-  read: Read;
 }
 
 /** A figure read from the chain, or an error. Never an estimate. */
@@ -161,28 +251,8 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
     return Number((await ask('chain_getHeader', [newest])).number);
   }
 
-  async function state(head: number, daysAgo: number, wanted: string[]): Promise<Day> {
-    const hash = await ask('chain_getBlockHash', [head - daysAgo * config.day]);
-    const [{ changes }] = await ask('state_queryStorageAt', [[keys.now, ...wanted], hash]);
-    const found = new Map<string, string | null>(changes);
-    const read: Read = (key) => found.get(key) ?? null;
-    const time = read(keys.now);
-    if (!time) throw new Error('no state for this block');
-    return { at: new Date(Number(integer(time))), read };
-  }
-
-  function pool(read: Read, hotkey: string): Point {
-    const [alpha, shares, epoch] = keys.pool(hotkey);
-    return { alpha: integer(read(alpha)), shares: float(read(shares)), mine: 0n, epoch: integer(read(epoch)) };
-  }
-
-  function position(read: Read, hotkey: string, coldkey: string): Point {
-    const all = pool(read, hotkey);
-    const [mine, epoch] = keys.part(hotkey, coldkey);
-    // Shares written before the pool was last emptied are worth nothing.
-    const current = all.epoch === 0n || integer(read(epoch)) === all.epoch;
-    return { ...all, mine: current ? float(read(mine)) : 0n };
-  }
+  const state = async (head: number, daysAgo: number, wanted: string[]): Promise<Day> =>
+    readDay(ask, keys, wanted, daysAgo, await ask('chain_getBlockHash', [head - daysAgo * config.day]));
 
   return {
     async rewards(coldkey, known) {
@@ -193,8 +263,7 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
 
       /** Reads one day. False when it names a validator that was not asked about on the other days. */
       async function look(daysAgo: number): Promise<boolean> {
-        const wanted = [...hotkeys].flatMap((hotkey) => [...keys.pool(hotkey), ...keys.part(hotkey, coldkey)]);
-        const day = await state(head, daysAgo, [list, ...wanted]);
+        const day = await state(head, daysAgo, [list, ...keysOf(keys, coldkey, hotkeys)]);
         days.set(daysAgo, day);
         const before = hotkeys.size;
         for (const hotkey of addresses(day.read(list))) hotkeys.add(hotkey);
@@ -202,26 +271,19 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
         return hotkeys.size === before;
       }
 
-      const at = (daysAgo: number, hotkey: string) => position(days.get(daysAgo)!.read, hotkey, coldkey);
-      const read = () => [...days.keys()].sort((a, b) => b - a);
+      const points = (hotkey: string) =>
+        [...days.values()].sort((a, b) => b.daysAgo - a.daysAgo).map((day) => position(keys, day, hotkey, coldkey));
 
       /**
-       * The middle of the longest time in which the wallet bought or sold. Rewards leave its shares alone,
-       * so with the same shares at both ends the days in between would add nothing.
+       * The middle of the newest time in which the wallet bought or sold and which is not clear yet. Rewards
+       * leave its shares alone, so with the same shares at both ends the days in between would add nothing.
        */
       function nextDay(): number | null {
-        const order = read();
-        const gaps = order.slice(1).flatMap((to, i) => {
-          const from = order[i];
-          const changed = [...hotkeys].some((hotkey) => {
-            const [a, b] = [at(from, hotkey), at(to, hotkey)];
-            return a.mine !== b.mine || a.epoch !== b.epoch;
-          });
-          return changed && from - to > 1 ? [{ from, to }] : [];
-        });
-        if (!gaps.length || order.length >= MOST_DAYS) return null;
-        const { from, to } = gaps.reduce((a, b) => (b.from - b.to > a.from - a.to ? b : a));
-        return (from + to) >> 1;
+        if (days.size >= MOST_DAYS) return null;
+        const middles = [...hotkeys].flatMap((hotkey) =>
+          points(hotkey).flatMap((b, i, all) => (i && unclear(all[i - 1], b) ? [(all[i - 1].daysAgo + b.daysAgo) >> 1] : [])),
+        );
+        return middles.length ? Math.min(...middles) : null;
       }
 
       /** False when another validator came up: then begin again, and ask about it on every day. */
@@ -232,7 +294,7 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
           try {
             if (!(await look(day))) return false;
           } catch (error) {
-            // Fewer days make the sum lower, never higher.
+            // What is not clear without the missing days counts as nothing (see `between` and `unused`).
             if (isTooFast(error)) return true;
             throw error;
           }
@@ -241,20 +303,16 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
       }
       while (!(await lookAround()));
 
-      const order = read();
-      const of = new Map<string, bigint>();
-      for (const hotkey of hotkeys) {
-        const sum = received(order.map((daysAgo) => at(daysAgo, hotkey)));
-        if (sum > 0n) of.set(hotkey, sum);
-      }
+      const all = new Map([...hotkeys].map((hotkey) => [hotkey, points(hotkey)]));
+      const of = new Map([...all].map(([hotkey, points]) => [hotkey, received(points)] as const).filter(([, sum]) => sum > 0n));
       const total = [...of.values()].reduce((sum, part) => sum + part, 0n);
-      return { from: days.get(DAYS)!.at, to: days.get(0)!.at, days: order.length, total, of };
+      return { from: days.get(DAYS)!.at, to: days.get(0)!.at, days: days.size, total, of, points: all };
     },
 
     async growth(hotkeys) {
       const [head, wanted] = [await height(), hotkeys.flatMap(keys.pool)];
       const [month, week, now] = await Promise.all([DAYS, WEEK, 0].map((daysAgo) => state(head, daysAgo, wanted)));
-      const since = (then: Read, hotkey: string) => growth(pool(then, hotkey), pool(now.read, hotkey));
+      const since = (then: Read, hotkey: string) => growth(pool(keys, then, hotkey), pool(keys, now.read, hotkey));
       return {
         from: month.at,
         to: now.at,

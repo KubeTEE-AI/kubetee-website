@@ -6,8 +6,8 @@ import {
   roundedUp,
   shortUnits,
   stakeRefusal,
-  suggestion,
   type Swap,
+  tooLittleTao,
   unstakeRefusal,
 } from '../../src/stake/amounts.ts';
 import { stakeConfig, stakeSecurityPolicy } from '../../src/stake/config.ts';
@@ -52,6 +52,9 @@ const point = (day: number, mine: number): Point => ({
   shares: scaled(1000n, 0),
   mine: scaled(BigInt(mine), 0),
   epoch: 0n,
+  sent: 0n,
+  daysAgo: 30 - day,
+  at: new Date(Date.UTC(2026, 11, 1 + day)),
 });
 /** What a wallet with these shares received in 30 days, read every day. */
 const days = (mine: (day: number) => number) => received(Array.from({ length: 31 }, (_, day) => point(day, mine(day))));
@@ -72,14 +75,25 @@ describe('rewards', () => {
     expect(days(() => 0)).toBe(0n);
   });
   it('takes a loss of the pool off in full, and never tells a negative sum', () => {
-    const at = (alpha: number, mine: number): Point => ({ alpha: sn90(alpha), shares: scaled(1000n, 0), mine: scaled(BigInt(mine), 0), epoch: 0n });
-    expect(received([at(1000, 100), at(1100, 100), at(1050, 500)])).toBe(0n);
-    expect(received([at(1000, 100), at(1100, 100), at(1090, 100)])).toBe(sn90(9));
+    const at = (day: number, alpha: number, mine: number): Point => ({ ...point(day, mine), alpha: sn90(alpha) });
+    expect(received([at(0, 1000, 100), at(1, 1100, 100), at(2, 1050, 500)])).toBe(0n);
+    expect(received([at(0, 1000, 100), at(1, 1100, 100), at(20, 1050, 500)])).toBe(0n);
+    expect(received([at(0, 1000, 100), at(1, 1100, 100), at(2, 1090, 100)])).toBe(sn90(9));
+  });
+  it('counts nothing for days that were not read when the shares changed in them', () => {
+    // Sold 900 of 1,000 right after the first day and bought them back before the last: 300 would be too much.
+    const some = (mine: (day: number) => number, read: number[]) => received(read.map((day) => point(day, mine(day))));
+    const away = (day: number) => (day < 1 || day > 28 ? 1000 : day < 8 ? 100 : 101);
+    const real = days(away);
+    expect(some(away, [0, 8, 15, 23, 30])).toBeLessThanOrEqual(real);
+    expect(some(away, [0, 8, 15, 23, 30])).toBe((sn90(15) * 101n) / 100n); // only from day 8 to day 23
+    expect(some((day) => (day < 15 ? 100 : 200), [0, 14, 15, 30])).toBe(sn90(14 + 1 + 30));
+    expect(some((day) => (day < 15 ? 100 : 200), [0, 13, 15, 30])).toBe(sn90(13 + 30));
   });
   it('counts nothing across a pool that was emptied and opened again', () => {
-    const before: Point = { alpha: sn90(1000), shares: scaled(1000n, 0), mine: scaled(100n, 0), epoch: 1n };
+    const before: Point = { ...point(0, 100), epoch: 1n };
     expect(received([before, { ...before, alpha: sn90(5000), epoch: 3n }])).toBe(0n);
-    expect(received([before, { alpha: 0n, shares: 0n, mine: 0n, epoch: 2n }, { ...before, epoch: 3n }])).toBe(0n);
+    expect(received([before, { ...before, alpha: 0n, shares: 0n, mine: 0n, epoch: 2n }, { ...before, epoch: 3n }])).toBe(0n);
   });
   it('reads shares whose decimal point moves', () => {
     expect(scaled(5n, 3)).toBe(scaled(5_000_000n, -3));
@@ -136,13 +150,13 @@ describe('rewards from an archive node', () => {
     const [reads, total] = await count(month((day) => ({ [A]: pool(day, day < 11 ? 100 : 200) })), [A]);
     expect(total).toBe(sn90(11 + 2 * 19));
     expect(reads).toBeLessThan(10);
-    // A purchase every day: it stops at 16 days, and the sum gets lower, not higher.
+    // A purchase every day: it stops at 16 days and counts the newest ones, which it knows for sure.
     const daily = (day: number) => 100 + day;
     const [most, less] = await count(month((day) => ({ [A]: pool(day, daily(day)) })), [A]);
     expect(most).toBe(16);
     const real = days(daily);
     expect(less).toBeLessThan(real);
-    expect(less).toBeGreaterThan((real * 95n) / 100n);
+    expect(less).toBeGreaterThan((real * 35n) / 100n);
   });
   it('finds a validator that the wallet used only for some days in between', async () => {
     const days = month((day) => (day > 5 && day < 25 ? { [A]: pool(day), [B]: pool(day, 100) } : { [A]: pool(day, 100), [B]: pool(day) }));
@@ -163,9 +177,9 @@ describe('rewards from an archive node', () => {
     const steady = (day: number) => ({ [A]: pool(day, 100) });
     expect((await ask(steady, (question) => question < 4)).total).toBe(sn90(30));
     await expect(ask(steady, () => true)).rejects.toThrow('limit exceeded');
-    // Refused from the sixth day on: the purchase of day 11 counts from day 15.
+    // Refused from the sixth day on: the purchase of day 11 leaves days 8 to 15 unclear, and they count nothing.
     const bought = (day: number) => ({ [A]: pool(day, day < 11 ? 100 : 200) });
-    expect(await ask(bought, (question) => question > 5)).toMatchObject({ total: sn90(15 + 2 * 15), days: 5 });
+    expect(await ask(bought, (question) => question > 5)).toMatchObject({ total: sn90(8 + 2 * 15), days: 5 });
   });
   it('is zero for a wallet that never staked', async () => {
     expect(await read(month((day) => ({ [A]: pool(day) })))).toMatchObject({ total: 0n });
@@ -183,26 +197,6 @@ describe('rewards from an archive node', () => {
     expect(of.get(A)).toEqual({ week: 569n, month: 3000n }); // 1300/1230 and 1300/1000
     expect(of.get(B)).toEqual({ week: 569n, month: null });
     expect(to).toEqual(new Date('2026-12-31T00:00:00Z'));
-  });
-});
-
-describe('the suggested payment', () => {
-  it('is the rewards of 30 days, less what was paid from them here', () => {
-    expect(suggestion(sn90(7.3), 0n, sn90(100))).toBe(sn90(7.3));
-    expect(suggestion(sn90(7.3), sn90(5), sn90(95))).toBe(sn90(2.3));
-    expect(suggestion(sn90(7.3), sn90(7.3), sn90(92))).toBeNull();
-  });
-  it('is never all that is staked there', () => {
-    expect(suggestion(sn90(7.3), 0n, sn90(7.3))).toBeNull();
-    expect(suggestion(sn90(7.3), 0n, sn90(2))).toBeNull();
-  });
-  it('is cut to the decimals the page shows, and none when nothing of it is left', () => {
-    expect(suggestion(7_300_012_345n, 0n, sn90(100))).toBe(sn90(7.3));
-    expect(suggestion(sn90(7.30001), sn90(7.3), sn90(100))).toBeNull();
-  });
-  it('is none without a figure for the rewards', () => {
-    expect(suggestion(null, 0n, sn90(100))).toBeNull();
-    expect(suggestion(0n, 0n, sn90(100))).toBeNull();
   });
 });
 
@@ -238,6 +232,16 @@ describe('prices', () => {
       expect(trade.least * UNIT).toBeLessThanOrEqual(net * trade.limit);
     }
   });
+  it('keeps the same limit in a small pool, like the one of the local chain', async () => {
+    const [t, s] = [12_726_950_631n, 7_857_341_710n];
+    const small = async (alpha: bigint): Promise<Swap> => ({ net: less(alpha), out: (t * less(alpha)) / (s + less(alpha)) });
+    for (const alpha of [sn90(0.01), sn90(0.2), sn90(2)]) {
+      const { net, out } = await small(alpha);
+      const ratio = Number((await quoteUnstake(alpha, small)).limit) / Number(after(t - out, s + net));
+      expect(ratio).toBeLessThan(0.991);
+      expect(ratio).toBeGreaterThan(0.98);
+    }
+  });
   it('gives no price when the chain gives none', async () => {
     const nothing = async () => ({ net: 0n, out: 0n });
     await expect(quoteStake(UNIT, nothing)).rejects.toThrow('no price');
@@ -256,6 +260,18 @@ describe('what stops a transaction before the wallet is asked', () => {
     expect(stakeRefusal({ ...wallet, tao: UNIT - 10_000_000n - fee })).toBe('');
     expect(stakeRefusal({ ...wallet, tao: UNIT - 10_000_000n - fee + 1n })).not.toBe('');
     expect(stakeRefusal({ ...wallet, balance: 0n, tao: 2_001_007n })).toContain('not hold enough TAO');
+  });
+  it('staking: says that there is too little TAO when the button would refuse, and only then', () => {
+    const wallet = { minimum: 2_001_007n, balance: UNIT, fee };
+    const most = UNIT - 10_000_000n - fee;
+    expect(tooLittleTao({ ...wallet, tao: null })).toBe('');
+    expect(tooLittleTao({ ...wallet, tao: most })).toBe('');
+    expect(tooLittleTao({ ...wallet, tao: 1n })).toBe(''); // too small an amount is not too little TAO
+    expect(tooLittleTao({ ...wallet, tao: most + 1n })).toContain('too little TAO for this amount');
+    for (const tao of [null, 1n, UNIT]) {
+      expect(tooLittleTao({ ...wallet, balance: 12_205_307n, tao })).toContain('too little TAO to stake');
+    }
+    expect(tooLittleTao({ ...wallet, balance: 12_205_308n, tao: null })).toBe('');
   });
   const stake = { staked: sn90(100), free: sn90(80), balance: UNIT, fee };
   it('unstaking: what is there and not locked, or all of it', () => {

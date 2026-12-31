@@ -90,8 +90,13 @@ Rules the code keeps, besides those of `/start`:
 
 - No validator is chosen for the visitor, and there is no yearly rate.
 - Rewards are read from the state of the chain (what one share of a validator's pool grew by), never
-  estimated. Where the visitor bought or sold, only the smaller amount counts. Without an answer the
-  page says "not available".
+  estimated. On a day when the visitor staked or unstaked, only the smaller stake counts. Where such a
+  day could not be read, nothing counts. Without an answer the page says "not available".
+- A payment suggests what is left of the rewards of 30 days after everything that left this validator's
+  stake, by payment or unstaking. It is read from the chain on every visit and kept nowhere. The chain
+  tells one sum for each day, so when the visitor sent several transactions on a day with a change, the
+  rewards until that day count as used. When too few days could be read, or the rest is less than the
+  chain takes for a payment, no amount is suggested.
 - Staking and unstaking carry a limit price and are all or nothing. A payment carries the least gamma.
 - A payment never suggests all that is staked with a validator.
 

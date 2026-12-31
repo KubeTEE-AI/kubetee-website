@@ -20,6 +20,7 @@ const START = Date.UTC(2026, 11, 1);
 
 export const keys: StateKeys = {
   now: 'now',
+  wallet: (coldkey) => `wallet/${coldkey}`,
   hotkeys: (coldkey) => `hotkeys/${coldkey}`,
   pool: (hotkey) => [`alpha/${hotkey}`, `shares/${hotkey}`, `epoch/${hotkey}`],
   part: (hotkey, coldkey) => [`mine/${hotkey}/${coldkey}`, `mineEpoch/${hotkey}/${coldkey}`],
@@ -29,8 +30,13 @@ const u64 = (value: bigint) => u8aToHex(bnToU8a(value, { bitLength: 64, isLe: tr
 const float = ([mantissa, exponent]: [bigint, number]) =>
   u8aToHex(u8aConcat(bnToU8a(mantissa, { bitLength: 128 }), bnToU8a(BigInt(exponent), { bitLength: 64, isNegative: true })));
 
-/** `days[30]` is now and `days[0]` is 30 days ago. A null has no state any more. */
-export function fakeArchive(coldkey: string, days: (DayState | null)[], genesis = GENESIS): Archive & { calls: string[] } {
+/** The last of `days` is now, the one 30 before it is 30 days ago. A null has no state any more. `sent`: transactions of the wallet until then. */
+export function fakeArchive(
+  coldkey: string,
+  days: (DayState | null)[],
+  genesis = GENESIS,
+  sent: (day: number) => number = () => 0,
+): Archive & { calls: string[] } {
   const head = 5000 + (days.length - 1) * DAY;
   const calls: string[] = [];
   return {
@@ -45,7 +51,11 @@ export function fakeArchive(coldkey: string, days: (DayState | null)[], genesis 
       const index = (block - 5000) / DAY;
       const day = days[index];
       if (!day) throw new Error('4003: State already discarded');
-      const state: Record<string, string> = { now: u64(BigInt(START + index * 86_400_000)) };
+      const state: Record<string, string> = {
+        now: u64(BigInt(START + index * 86_400_000)),
+        // The account of a wallet starts with its counter of transactions. What follows does not matter here.
+        [keys.wallet(coldkey)]: u8aToHex(u8aConcat(bnToU8a(sent(index), { bitLength: 32 }), new Uint8Array(52))),
+      };
       const held = Object.keys(day).filter((hotkey) => day[hotkey].mine);
       if (held.length) {
         state[keys.hotkeys(coldkey)] = u8aToHex(u8aConcat(compactToU8a(held.length), ...held.map((hotkey) => decodeAddress(hotkey))));

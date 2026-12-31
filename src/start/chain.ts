@@ -168,7 +168,9 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
         .catch((error: Error) => {
           // 1010 and its neighbours are the node refusing the transaction before it enters the pool,
           // except 1013: the same transaction is there already.
-          const refused = /^10(?!13)\d\d:/.test(error.message);
+          // For the calls of /stake also 1012: it was there, and may be in a block by now.
+          const ofStake = import.meta.env.PUBLIC_STAKE_PAGE && !['mintGamma', 'spendGamma'].includes(signed.method.method);
+          const refused = (ofStake ? /^10(?!1[23])\d\d:/ : /^10(?!13)\d\d:/).test(error.message);
           if (refused) finish(() => reject(new TransactionError('failed', 'The network refused the transaction.')));
           else lost();
         });

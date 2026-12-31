@@ -1,0 +1,51 @@
+import { experimental_AstroContainer as AstroContainer } from 'astro/container';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import Page from '../../src/stake/Page.astro';
+
+afterEach(() => vi.unstubAllEnvs());
+
+/** The page as a build with these settings has it. */
+async function page(start = '') {
+  vi.stubEnv('PUBLIC_STAKE_PAGE', 'production');
+  vi.stubEnv('PUBLIC_START_PAGE', start);
+  return (await AstroContainer.create()).renderToString(Page);
+}
+const text = (html: string) => html.replace(/<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ');
+/** From the element with this id to the one with the other. */
+const part = (html: string, from: string, to: string) => html.slice(html.indexOf(`id="${from}"`), html.indexOf(`id="${to}"`));
+
+describe('/stake', () => {
+  it('has the help of /start open when no wallet is found, and nothing else to say there', async () => {
+    const block = part(await page(), 'no-wallet', 'connected');
+    expect(block).toMatch(/<details[^>]*\sopen\b/);
+    expect(text(block)).toMatch(/No Bittensor wallet was found in this browser\. New to TAO\?/);
+    expect(block).not.toContain('Polkadot.js');
+  });
+  it('has it closed next to the amount otherwise', async () => {
+    const block = part(await page(), 'more-tao', 'leftover');
+    expect(block).toMatch(/^id="more-tao" hidden/);
+    expect(block).toMatch(/<details id="get-tao"/);
+    expect(block).not.toMatch(/<details[^>]*\sopen\b/);
+  });
+  it('has a place for the validator right before the button, and in the warning about the burned SN90', async () => {
+    const html = await page();
+    expect(html).toMatch(/<p id="act-validator"[^>]*><\/p>\s*<button id="act"/);
+    expect(text(part(html, 'burn', 'act-validator'))).toContain('This SN90 is burned. It cannot come back');
+    expect(part(html, 'burn', 'act-validator')).toContain('id="burn-from"');
+  });
+  it('sends to /start for an account when that page exists', async () => {
+    const block = part(await page('production'), 'account-form', 'open-file');
+    expect(block).toContain('href="/start/"');
+    expect(text(block)).toContain('No account yet?');
+  });
+  it('says that an account file is needed when it does not, without a dead link', async () => {
+    const html = await page();
+    expect(html).not.toContain('/start');
+    expect(text(part(html, 'account-form', 'open-file'))).toContain(
+      'Without such a file you cannot pay here, and new accounts cannot be made on this site yet.',
+    );
+  });
+  it('promises nothing', async () => {
+    expect(text(await page('production'))).not.toMatch(/\b(earn\w*|yields?|returns?|up to|APY|APR|per year|yearly|bonus)\b/i);
+  });
+});

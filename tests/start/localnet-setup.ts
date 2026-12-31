@@ -3,7 +3,8 @@
 //   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
 //
 // It signs with //Alice and //Bob, public development keys that only a local chain funds, and refuses
-// any chain that is not local.
+// any chain that is not local. LOCAL_RPC=ws://127.0.0.1:<port> names another local chain, for tests side by
+// side; give each container its own `--network`, or the chains find each other and stop.
 import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import { ApiPromise, WsProvider } from '@polkadot/api';
 import type { Signer } from '@polkadot/api/types';
@@ -11,7 +12,7 @@ import { Keyring } from '@polkadot/keyring';
 import type { KeyringPair } from '@polkadot/keyring/types';
 import { u8aToHex } from '@polkadot/util';
 
-export const LOCAL_RPC = 'ws://127.0.0.1:9944';
+export const LOCAL_RPC = process.env.LOCAL_RPC || 'ws://127.0.0.1:9944';
 export const LOCAL_NETUID = 1;
 
 export async function localChain() {
@@ -86,7 +87,7 @@ export function extensionSigner(api: ApiPromise, pair: KeyringPair, prompts: any
 export async function shakyConnection(onNews = () => {}) {
   const sockets = new Set<Socket>();
   const proxy = createServer((near) => {
-    const far = connect(9944, '127.0.0.1');
+    const far = connect(Number(new URL(LOCAL_RPC).port), '127.0.0.1');
     for (const [one, other] of [[near, far], [far, near]]) {
       sockets.add(one);
       one.pipe(other);

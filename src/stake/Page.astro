@@ -3,6 +3,7 @@
 // astro.config.mjs only when PUBLIC_STAKE_PAGE is set (see config.ts and the README).
 import Layout from '../layouts/Layout.astro';
 import { TOLERANCE_PERCENT } from '../start/config';
+import GetTao from '../start/GetTao.astro';
 import { FEE_RESERVE, PRICE_TOLERANCE_PERCENT, stakeConfig, stakeSecurityPolicy } from './config';
 import { shortUnits } from './amounts';
 
@@ -45,10 +46,13 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
       <section class="card">
         <h2>Your wallet</h2>
         <div id="wallets"><p class="status">Looking for a wallet…</p></div>
-        <p id="no-wallet" hidden>
-          No Bittensor wallet was found in this browser. On a computer, install a wallet extension such as Talisman, SubWallet or
-          Polkadot.js and reload this page. On a phone, open this page in the browser inside your wallet app.
-        </p>
+        <div id="no-wallet" hidden>
+          <p>No Bittensor wallet was found in this browser.</p>
+          <GetTao open>
+            <span class="phone">On this phone, open this page in the browser inside SubWallet. With TAO.com, go on at a computer.</span>
+            <span class="computer">Come back to this page, reload it and connect the wallet.</span>
+          </GetTao>
+        </div>
         <div id="connected" hidden>
           <label for="payer">Address</label>
           <select id="payer"></select>
@@ -94,7 +98,11 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <div id="account-form">
             <p>
               The payment becomes credit of your KubeTEE account. Open the account file you saved when you got your API key.
-              {hasStart && <Fragment> No account yet? <a href="/start/" target="_blank" rel="noopener">Make one first</a>.</Fragment>}
+              {hasStart ? (
+                <Fragment> No account yet? <a href="/start/" target="_blank" rel="noopener">Make one first</a>.</Fragment>
+              ) : (
+                <Fragment> Without such a file you cannot pay here, and new accounts cannot be made on this site yet.</Fragment>
+              )}
             </p>
             <label for="open-file">KubeTEE account file (never your wallet's file)</label>
             <input id="open-file" type="file" accept=".json,application/json" />
@@ -150,9 +158,13 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <div><dt id="q-least-label">Least SN90, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
+        <div id="more-tao" hidden>
+          <p id="too-little" class="notice warn" role="status"></p>
+          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+        </div>
         <p id="leftover" class="notice"></p>
         <p id="burn" class="notice error" hidden>
-          This SN90 is burned. It cannot come back, and the credit cannot be refunded, moved or turned back into TAO or SN90.
+          This SN90 is <span id="burn-from"></span>burned. It cannot come back, and the credit cannot be refunded, moved or turned back into TAO or SN90.
         </p>
         <p class="hint">
           The price comes from the chain and can move until your transaction is in a block. If it gets worse than the limit
@@ -174,6 +186,7 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <p class="hint">An outdated wallet may show only code: decline, update it and try again.</p>
         </details>
 
+        <p id="act-validator" class="chosen"></p>
         <button id="act" type="button" disabled>Stake</button>
         <p id="act-hint" class="hint" role="status"></p>
       </section>
@@ -322,8 +335,10 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
   summary { padding: 11px 0; cursor: pointer; color: var(--text-muted); }
 
   .hint, .status { color: var(--text-muted); font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
-  .status:empty, .hint:empty, .notice:empty { display: none; }
+  .status:empty, .hint:empty, .notice:empty, .chosen:empty { display: none; }
+  .phone { display: none; }
   main p a { color: var(--text); text-decoration: underline; }
+  .chosen { margin-top: 14px; font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
   .status.bad { color: #ff9d8f; }
   .notice { margin-top: 14px; padding: 12px 14px; font-size: 15px; border-radius: 10px; border: 1px solid var(--border); background: var(--bg-elevated); overflow-wrap: anywhere; }
   .notice.warn { border-color: #8a6d2b; color: #f3d588; }
@@ -339,6 +354,10 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
   .progress li.past { color: var(--text-muted); }
   .progress li.past::before { content: '✓'; color: var(--accent); }
 
+  @media (pointer: coarse) {
+    .phone { display: inline; }
+    .computer { display: none; }
+  }
   @media (min-width: 640px) {
     main { padding-top: 40px; }
     .card { padding: 26px 24px; }

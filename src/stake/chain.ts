@@ -1,14 +1,13 @@
 // What /stake reads and signs. The connection, the signature check and the sending are those of /start.
-import type { SubmittableResult } from '@polkadot/api';
+import type { ApiPromise, SubmittableResult } from '@polkadot/api';
 import type { SubmittableExtrinsic } from '@polkadot/api/promise/types';
 import type { Signer } from '@polkadot/api/types';
 import { type Chain, chainReason, connectChain, REASONS } from '../start/chain.ts';
-import { TOLERANCE_PERCENT } from '../start/config.ts';
 import { PageError } from '../start/errors.ts';
 import type { MintQuote } from '../start/money.ts';
-import { quoteStake, quoteUnstake, type Trade } from './amounts.ts';
+import { quotePayment, quoteStake, quoteUnstake, TooSmall, type Trade } from './amounts.ts';
 import type { StakeConfig } from './config.ts';
-import { scaled, type StateKeys } from './rewards.ts';
+import { type Point, present, scaled, type StateKeys } from './rewards.ts';
 
 export type StakeCall =
   | { kind: 'stake' | 'unstake'; validator: string; trade: Trade }
@@ -33,6 +32,8 @@ export interface Holdings {
   positions: { hotkey: string; alpha: bigint }[];
   /** SN90 of the wallet on all validators that no lock holds. */
   free: bigint;
+  /** The same positions as the rewards are read from. */
+  now: Map<string, Point>;
 }
 
 export interface StakeChain {
@@ -85,13 +86,27 @@ export function receiptOf(kind: StakeCall['kind'], events: SubmittableResult['ev
   return found.reduce((sum, { event }) => sum + (amount(event.data).toBigInt() as bigint), 0n);
 }
 
+/** The call the wallet signs. The chain takes its arguments by position, two of them hotkeys: the tests check each one. */
+export function signedCall(calls: ApiPromise['tx']['subtensorModule'], netuid: number, call: StakeCall): SubmittableExtrinsic {
+  const worst = call.kind === 'pay' ? call.quote.minimum : call.trade.limit;
+  if (worst <= 0n) throw new PageError('There is no limit for the price of this transaction. Nothing was sent.');
+  switch (call.kind) {
+    case 'stake':
+      // The last argument is allow_partial: all of the amount, or nothing.
+      return calls.addStakeLimit(call.validator, netuid, call.trade.pay, worst, false);
+    case 'unstake':
+      return calls.removeStakeLimit(call.validator, netuid, call.trade.pay, worst, false);
+    case 'pay':
+      return calls.mintGammaWithStake(call.validator, call.account, netuid, call.alpha, worst, null);
+  }
+}
+
 export async function connectStake(config: StakeConfig): Promise<StakeChain> {
   const base = await connectChain(config);
   const api = base.api!;
   const { netuid } = config;
   const store = api.query.subtensorModule;
   const { swapRuntimeApi, gammaRuntimeApi, stakeInfoRuntimeApi } = api.call;
-  const calls = api.tx.subtensorModule;
 
   const buy = async (tao: bigint) => {
     const { taoAmount, alphaAmount } = (await swapRuntimeApi.simSwapTaoForAlpha(netuid, tao)) as any;
@@ -102,39 +117,34 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
     return { net: alphaAmount.toBigInt() as bigint, out: taoAmount.toBigInt() as bigint };
   };
 
-  function extrinsic(call: StakeCall): SubmittableExtrinsic {
-    switch (call.kind) {
-      case 'stake':
-        // The last argument is allow_partial: all of the amount, or nothing.
-        return calls.addStakeLimit(call.validator, netuid, call.trade.pay, call.trade.limit, false);
-      case 'unstake':
-        return calls.removeStakeLimit(call.validator, netuid, call.trade.pay, call.trade.limit, false);
-      case 'pay':
-        return calls.mintGammaWithStake(call.validator, call.account, netuid, call.alpha, call.quote.minimum, null);
-    }
-  }
+  const extrinsic = (call: StakeCall) => signedCall(api.tx.subtensorModule, netuid, call);
 
   const least = (api.consts.subtensorModule.initialMinStake as any).toBigInt() as bigint;
   const [factor, first] = await Promise.all([store.nominatorMinRequiredStake() as any, buy(least)]);
+
+  const keys: StateKeys = {
+    now: api.query.timestamp.now.key(),
+    wallet: (coldkey) => api.query.system.account.key(coldkey),
+    hotkeys: (coldkey) => store.stakingHotkeys.key(coldkey),
+    pool: (hotkey) => [
+      store.totalHotkeyAlpha.key(hotkey, netuid),
+      store.totalHotkeySharesV2.key(hotkey, netuid),
+      store.alphaSharePoolEpoch.key(hotkey, netuid),
+    ],
+    part: (hotkey, coldkey) => [
+      store.alphaV2.key(hotkey, coldkey, netuid),
+      store.alphaShareEpoch.key(hotkey, coldkey, netuid),
+    ],
+  };
+  // As the archive node answers, so that both are read by the same code.
+  const node = { send: (_: string, params: unknown[]) => (api.rpc.state.queryStorageAt as any).raw(...params) };
 
   return {
     base,
     minimum: least + (least - first.net),
     least,
     leftover: (least * factor.toBigInt()) / 1_000_000n,
-    keys: {
-      now: api.query.timestamp.now.key(),
-      hotkeys: (coldkey) => store.stakingHotkeys.key(coldkey),
-      pool: (hotkey) => [
-        store.totalHotkeyAlpha.key(hotkey, netuid),
-        store.totalHotkeySharesV2.key(hotkey, netuid),
-        store.alphaSharePoolEpoch.key(hotkey, netuid),
-      ],
-      part: (hotkey, coldkey) => [
-        store.alphaV2.key(hotkey, coldkey, netuid),
-        store.alphaShareEpoch.key(hotkey, coldkey, netuid),
-      ],
-    },
+    keys,
     async validators(others) {
       const permits = ((await store.validatorPermit(netuid)) as any).toJSON() as boolean[];
       const uids = permits.flatMap((permit, uid) => (permit ? [uid] : []));
@@ -166,7 +176,7 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
         .sort((a, b) => (a.alpha < b.alpha ? 1 : -1));
       let free = 0n;
       for (const subnets of availability.values()) for (const one of subnets.values()) free = one.available.toBigInt();
-      return { balance, positions, free };
+      return { balance, positions, free, now: await present(node, keys, coldkey, positions.map(({ hotkey }) => hotkey)) };
     },
     async shares(coldkey, hotkey) {
       const { mantissa, exponent } = (await store.alphaV2(hotkey, coldkey, netuid)) as any;
@@ -178,10 +188,10 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
       const quote = (await gammaRuntimeApi.simMintGammaWithStake(netuid, alpha)) as any;
       if (quote.isErr) {
         const error = quote.asErr;
-        throw new PageError(chainReason(error.isModule ? api.registry.findMetaError(error.asModule).name : error.type));
+        const reason = chainReason(error.isModule ? api.registry.findMetaError(error.asModule).name : error.type);
+        throw reason === REASONS.AmountTooLow ? new TooSmall(reason) : new PageError(reason);
       }
-      const gamma: bigint = quote.asOk[2].toBigInt();
-      return { tao: 0n, gamma, minimum: gamma - (gamma * TOLERANCE_PERCENT) / 100n };
+      return quotePayment(quote.asOk[2].toBigInt());
     },
     async fee(payer, call) {
       return (await extrinsic(call).paymentInfo(payer)).partialFee.toBigInt();
