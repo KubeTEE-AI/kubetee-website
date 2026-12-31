@@ -95,7 +95,9 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
         <div class="hero-account">
           <a class="hero-open" href="/start">Open an account</a>
           <ul class="hero-none">
+            <li>No sign-up form</li>
             <li>No email</li>
+            <li>No name, no phone number</li>
             <li>No credit card</li>
             <li>No subscription</li>
           </ul>
@@ -495,8 +497,9 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
     display: flex;
     justify-content: center;
     flex-wrap: wrap;
-    gap: 4px 20px;
-    margin: 18px 0 8px;
+    gap: 6px 20px;
+    max-width: 560px;
+    margin: 18px auto 10px;
     padding: 0;
     list-style: none;
     font-weight: 600;
