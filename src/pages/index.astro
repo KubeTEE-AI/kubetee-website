@@ -115,12 +115,8 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
         </div>
         <p class="hero-hint">Click to copy, then paste it to your agent.</p>
         <p class="hero-hint hero-hint-check">
-          The skill is scanned with
-          <a href="https://github.com/NVIDIA/SkillSpector" rel="noopener">NVIDIA SkillSpector</a>
-          on every change (<a href="/.well-known/skills/skillspector.json">latest scan result</a>),
-          and your agent checks the downloaded file's SHA-256 against the
-          <a href="/.well-known/skills/index.json">published skill index</a> before it installs
-          anything.
+          Scanned with NVIDIA SkillSpector (<a href="/.well-known/skills/skillspector.json">result</a>).
+          Your agent checks its <a href="/.well-known/skills/index.json">SHA-256</a> before installing.
         </p>
         <div class="hero-alt">
           <p class="hero-alt-title">
