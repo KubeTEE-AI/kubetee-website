@@ -43,6 +43,8 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
     <p id="fatal" class="notice error" role="alert" hidden></p>
 
     <div id="form">
+      {/* /stake/#pay lands here: the wallet comes first, and page.ts chooses the payment below. */}
+      <span id="pay"></span>
       <section class="card">
         <h2>Your wallet</h2>
         <div id="wallets"><p class="status">Looking for a wallet…</p></div>
@@ -100,9 +102,10 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <h3>Your KubeTEE account</h3>
           <div id="account-form">
             <p>
-              The payment becomes credit of your KubeTEE account. Open the account file you saved when you got your API key.
+              Your SN90 becomes gamma on the Bittensor network, and the gamma becomes credit of your KubeTEE account: 1 gamma
+              is $1. Open the file of that account.
               {hasStart ? (
-                <Fragment> No account yet? <a href="/start/" target="_blank" rel="noopener">Make one first</a>.</Fragment>
+                <Fragment> No account yet? Save an account file on <a href="/start/" target="_blank" rel="noopener">/start</a> (step 3, no payment needed) and come back.</Fragment>
               ) : (
                 <Fragment> Without such a file you cannot pay here, and new accounts cannot be made on this site yet.</Fragment>
               )}
@@ -211,10 +214,15 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
     <section id="result" class="card" hidden>
       <h2 id="result-title" tabindex="-1">Done</h2>
       <p id="result-text"></p>
-      <dl id="result-account" hidden>
-        <div><dt>Credited so far</dt><dd id="result-credited"></dd></div>
-        <div class="big"><dt>Credit left</dt><dd id="result-credit"></dd></div>
-      </dl>
+      <div id="result-account" hidden>
+        <dl>
+          <div><dt>Credited so far</dt><dd id="result-credited"></dd></div>
+          <div class="big"><dt>Credit left</dt><dd id="result-credit"></dd></div>
+        </dl>
+        {hasStart && (
+          <p>No API key yet? Open your account file on <a href="/start/#open-file" target="_blank" rel="noopener">/start</a> and make one.</p>
+        )}
+      </div>
       <button id="again" type="button" class="secondary">Back to your stake</button>
     </section>
 

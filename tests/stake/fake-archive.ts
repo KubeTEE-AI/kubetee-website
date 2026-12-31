@@ -52,7 +52,6 @@ export function fakeArchive(
     reads,
     async send(method, params: any[]) {
       calls.push(method);
-      if (method === 'chain_getFinalizedHead') return hashOf(head);
       if (method === 'chain_getHeader') return { number: `0x${head.toString(16)}` };
       if (method === 'chain_getBlockHash') return params[0] === 0 ? genesis : params[0] <= head ? hashOf(params[0]) : null;
       if (method !== 'state_queryStorageAt') throw new Error(method);

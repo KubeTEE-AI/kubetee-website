@@ -184,11 +184,11 @@ describe('rewards of a wallet', () => {
     for (const late of [1, 2]) {
       const story: [number, number, number][] = [[0, 100, 0], [30, 200, 0]];
       const { days, sent } = tell(story);
-      const { archive, past } = visit(days, fileOf(days, late), sent);
+      const { archive, live, past } = visit(days, fileOf(days, late), sent);
       const { total } = await past.rewards(ME, [A]);
       expect(total).toBe(sn90(28 + 1 + 2)); // the day of the purchase, and the one after it
       expect(archive.reads.map(({ day }) => day)).toEqual(expect.arrayContaining([29, 30]));
-      expect(archive.calls).not.toContain('chain_getFinalizedHead');
+      expect(live.calls).not.toContain('chain_getHeader'); // asked only to do without the file
     }
   });
 
@@ -216,10 +216,10 @@ describe('a file that is not of this chain or time', () => {
     ['older than 3 days', fileOf(days, 4)],
     ['from the future', changed((file) => (file.days.at(-1).time = '2026-12-31T23:00:00.000Z'))],
   ])('%s: everything is read as without it', async (_, file) => {
-    const { archive, past } = visit(days, file);
+    const { live, past } = visit(days, file);
     expect((await past.growth([A])).of.get(A)).toEqual({ week: 564n, month: 2970n });
     expect((await past.rewards(ME, [A])).total).toBe(sn90(30));
-    expect(archive.calls).toContain('chain_getFinalizedHead');
+    expect(live.calls).toContain('chain_getHeader');
   });
 
   it('is still used 3 days after it was made', async () => {
@@ -230,9 +230,20 @@ describe('a file that is not of this chain or time', () => {
 
   it('is not believed when the archive node tells another pool or time on the day that is checked', async () => {
     for (const change of [wrongPool(1), (file: any) => (file.days[1].time = '2026-12-01T23:59:36.000Z')]) {
-      const { archive, past } = visit(days, changed(change));
+      const { live, past } = visit(days, changed(change));
       expect((await past.rewards(ME, [A])).total).toBe(sn90(30));
-      expect(archive.calls).toContain('chain_getFinalizedHead');
+      expect(live.calls).toContain('chain_getHeader');
+    }
+  });
+
+  it('and an archive node that stands still: 30 days are still 30 days, or there is no figure', async () => {
+    for (const behind of [1, 4, 10]) {
+      const { past } = visit(days, null, undefined, days.slice(0, -behind));
+      const { total, from, to } = await past.rewards(ME, [A]);
+      expect([total, from, to]).toEqual([sn90(30), new Date(time(1)), new Date(time(NOW))]);
+      // Too far behind for 7 days ago.
+      if (behind > 7) await expect(past.growth([A])).rejects.toThrow();
+      else expect((await past.growth([A])).of.get(A)).toEqual({ week: 564n, month: 2970n });
     }
   });
 

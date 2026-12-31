@@ -40,6 +40,7 @@ export interface Point extends Pool {
 export const DAY_MS = 86_400_000;
 /** The daily file is no longer used when it is older. */
 const MOST_AGE_MS = 3 * DAY_MS;
+const HOUR_MS = 3_600_000;
 
 /** One day of the site's daily file (see past-days.ts): the last block of a UTC day, and the validators' pools after it. */
 export interface PastDay {
@@ -61,16 +62,19 @@ const samePool = (a: Pool, b: Pool) => a.alpha > 0n && a.shares > 0n && b.shares
 const changed = (a: Point, b: Point) => a.mine !== b.mine || a.epoch !== b.epoch;
 /** The shares changed, and the days between were not read. */
 const unclear = (a: Point, b: Point) => changed(a, b) && a.daysAgo - b.daysAgo > 1;
+/** The shares changed, and other changes may have come before: over several days, or with several transactions. */
+const goneBetween = (a: Point, b: Point) => unclear(a, b) || (changed(a, b) && b.sent > a.sent + 1n);
 
 /**
  * SN90 the wallet received between two points. On a day with a purchase or a sale only the shares it held
- * at both ends count (for a loss, the larger number). Over several days even those may have been gone in
- * between, so then nothing counts. Both ways the sum can be too low, never too high.
+ * at both ends count (for a loss, the larger number). Where even those may have been gone in between,
+ * nothing counts. So the sum can be too low, and not too high. One case does not show: a stake that comes
+ * or goes on the same day without a transaction of the wallet, as from another wallet or through a proxy.
  */
 function between(a: Point, b: Point): bigint {
   if (!samePool(a, b)) return 0n;
   const growth = b.alpha * a.shares - a.alpha * b.shares;
-  if (growth > 0n && unclear(a, b)) return 0n;
+  if (growth > 0n && goneBetween(a, b)) return 0n;
   const held = (growth > 0n) === (a.mine < b.mine) ? a.mine : b.mine;
   return (held * growth) / (a.shares * b.shares);
 }
@@ -79,6 +83,12 @@ function between(a: Point, b: Point): bigint {
 export function received(points: Point[]): bigint {
   const sum = points.slice(1).reduce((sum, point, i) => sum + between(points[i], point), 0n);
   return sum > 0n ? sum : 0n;
+}
+
+/** For each validator with rewards, and in all. */
+function sums(points: Map<string, Point[]>): Pick<Rewards, 'of' | 'total'> {
+  const of = new Map([...points].map(([hotkey, all]) => [hotkey, received(all)] as const).filter(([, sum]) => sum > 0n));
+  return { of, total: [...of.values()].reduce((sum, part) => sum + part, 0n) };
 }
 
 const worth = (shares: bigint, pool: Pool) => (pool.shares ? (shares * pool.alpha) / pool.shares : 0n);
@@ -136,6 +146,8 @@ export interface StateKeys {
 export interface Rewards {
   from: Date;
   to: Date;
+  /** When the past was read. Later `to` moves on (see goOn), and `from` does not. */
+  read: Date;
   /** On how many days the chain was read. */
   days: number;
   total: bigint;
@@ -242,13 +254,23 @@ export async function present(node: Archive, keys: StateKeys, coldkey: string, h
   return new Map(hotkeys.map((hotkey) => [hotkey, position(keys, day, hotkey, coldkey)]));
 }
 
-/** Adds the present to what was read, so that a payment made on this visit counts too. */
+/** Adds the present to what was read, so that new rewards and a payment made on this visit count too. */
 export function goOn(rewards: Rewards, now: Map<string, Point>) {
   for (const [hotkey, points] of rewards.points) {
     const point = now.get(hotkey);
-    if (point && point.at > points.at(-1)!.at) points.push(point);
+    if (!point || point.at <= points.at(-1)!.at) continue;
+    points.push(point);
+    rewards.to = point.at;
   }
+  Object.assign(rewards, sums(rewards.points));
 }
+
+/**
+ * Whether these are more than the last 30 days, because the page stayed open. Never in the first hour after
+ * they were read: the archive node limits what a visitor may read.
+ */
+export const outOfDate = ({ from, read, to }: Rewards) =>
+  to.getTime() - read.getTime() >= HOUR_MS && to.getTime() - from.getTime() > DAYS * DAY_MS;
 
 interface HistoryConfig {
   /** Blocks in a day. */
@@ -261,7 +283,7 @@ interface HistoryConfig {
 interface Sources {
   /** Keeps old state, and refuses a visitor who reads much of it. */
   archive: Archive;
-  /** Any node: it knows the present, and the hashes of old blocks. */
+  /** Any node: it knows the present, its newest block, and the hashes of old ones. */
   live: Archive;
   /** The daily file of this site, checked by pastDays(), or null without one. */
   file: () => Promise<PastDay[] | null>;
@@ -326,11 +348,14 @@ export function history({ archive, live, file }: Sources, keys: StateKeys, confi
     };
   }
 
-  /** Without the file: days ago are counted back from now. */
+  /**
+   * Without the file: days ago are counted back from the newest block of the live node. So 30 days stay 30
+   * days when the archive node stands still: it only lacks the newest ones.
+   */
   async function fromArchive(): Promise<Past> {
-    const [genesis, newest] = await Promise.all([ask('chain_getBlockHash', [0]), ask('chain_getFinalizedHead', [])]);
+    const [genesis, newest] = await Promise.all([ask('chain_getBlockHash', [0]), askLive('chain_getHeader', [])]);
     if (config.genesis && genesis !== config.genesis) throw new Error('the archive node is on another chain');
-    const head = Number((await ask('chain_getHeader', [newest])).number);
+    const head = Number(newest.number);
     return { file: () => undefined, hash: (daysAgo) => hashOf(head - daysAgo * config.day) };
   }
 
@@ -413,9 +438,8 @@ export function history({ archive, live, file }: Sources, keys: StateKeys, confi
     while (!(await lookAround()));
 
     const all = new Map([...hotkeys].map((hotkey) => [hotkey, points(hotkey)]));
-    const of = new Map([...all].map(([hotkey, points]) => [hotkey, received(points)] as const).filter(([, sum]) => sum > 0n));
-    const total = [...of.values()].reduce((sum, part) => sum + part, 0n);
-    return { from: days.get(DAYS)!.at, to: days.get(0)!.at, days: days.size, total, of, points: all };
+    const to = days.get(0)!.at;
+    return { from: days.get(DAYS)!.at, to, read: to, days: days.size, ...sums(all), points: all };
   }
 
   return {

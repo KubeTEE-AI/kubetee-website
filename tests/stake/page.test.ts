@@ -41,7 +41,18 @@ describe('/stake', () => {
   it('sends to /start for an account when that page exists', async () => {
     const block = part(await page('production'), 'account-form', 'open-file');
     expect(block).toContain('href="/start/"');
-    expect(text(block)).toContain('No account yet?');
+    expect(text(block)).toContain('No account yet? Save an account file on /start (step 3, no payment needed) and come back.');
+  });
+  it('says what gamma is where the payment is explained', async () => {
+    for (const start of ['', 'production']) {
+      expect(text(part(await page(start), 'account-form', 'open-file'))).toContain('and the gamma becomes credit of your KubeTEE account: 1 gamma is $1.');
+    }
+  });
+  it('names the way to an API key next to the new credit: an account that only ever paid here has none', async () => {
+    const block = part(await page('production'), 'result-account', 'again');
+    expect(text(block)).toContain('No API key yet? Open your account file on /start and make one.');
+    expect(block).toContain('href="/start/#open-file"');
+    expect(part(await page(), 'result-account', 'again')).not.toContain('API key');
   });
   it('says that an account file is needed when it does not, without a dead link', async () => {
     const html = await page();

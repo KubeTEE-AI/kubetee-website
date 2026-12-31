@@ -8,6 +8,7 @@ import {
   stakeRefusal,
   type Swap,
   tooLittleTao,
+  typedAmount,
   unstakeRefusal,
 } from '../../src/stake/amounts.ts';
 import { stakeConfig, stakeSecurityPolicy } from '../../src/stake/config.ts';
@@ -89,6 +90,14 @@ describe('rewards', () => {
     expect(some(away, [0, 8, 15, 23, 30])).toBe((sn90(15) * 101n) / 100n); // only from day 8 to day 23
     expect(some((day) => (day < 15 ? 100 : 200), [0, 14, 15, 30])).toBe(sn90(14 + 1 + 30));
     expect(some((day) => (day < 15 ? 100 : 200), [0, 13, 15, 30])).toBe(sn90(13 + 30));
+  });
+  it('counts nothing for a day with a change and several transactions: the stake may have been gone in between', () => {
+    const at = (day: number, mine: number, sent: bigint): Point => ({ ...point(day, mine), sent });
+    expect(received([at(0, 1000, 5n), at(1, 990, 7n), at(2, 990, 7n)])).toBe(sn90(9.9));
+    expect(received([at(0, 1000, 5n), at(1, 990, 6n), at(2, 990, 6n)])).toBe(sn90(9.9 + 9.9)); // a single one
+    expect(received([at(0, 1000, 5n), at(1, 1000, 9n)])).toBe(sn90(10)); // none of them changed this stake
+    // A loss still counts in full.
+    expect(received([at(0, 1000, 5n), at(3, 1000, 5n), { ...at(2, 990, 8n), daysAgo: 26 }])).toBe(sn90(20));
   });
   it('counts nothing across a pool that was emptied and opened again', () => {
     const before: Point = { ...point(0, 100), epoch: 1n };
@@ -306,6 +315,11 @@ describe('what stops a transaction before the wallet is asked', () => {
 });
 
 describe('amounts on the page', () => {
+  it('can be typed with a comma: some phones have no point on this keyboard', () => {
+    for (const text of ['0.5', '0,5', ' 0,5 ']) expect(typedAmount(text), text).toBe(UNIT / 2n);
+    expect(typedAmount('1,000')).toBe(UNIT); // never more than was meant
+    for (const text of ['', '0', ',5', '1,000.5', '1.000,5', '1,000,000', 'abc']) expect(typedAmount(text), text).toBeNull();
+  });
   it('are cut, never rounded up', () => {
     expect(shortUnits(sn90(1234.56789))).toBe('1,234.5678');
     expect(shortUnits(sn90(0.00009))).toBe('0');

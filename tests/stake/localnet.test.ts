@@ -35,6 +35,9 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
   const held = async (pair: KeyringPair, validator = validators[1]) =>
     (await chain.holdings(pair.address)).positions.find(({ hotkey }) => hotkey === validator)?.alpha ?? 0n;
 
+  /** The shares, as the page has read them before a payment. */
+  const seen = async (pair: KeyringPair) => (await chain.holdings(pair.address)).now.get(validators[1])!.mine;
+
   beforeAll(async () => {
     vi.stubEnv('PUBLIC_STAKE_PAGE', 'local'); // as in a build that has the page
     ({ api, alice, feed } = await enableGamma(config.service));
@@ -259,7 +262,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       const { staker, account, pay, all } = await staked();
       const call = await pay(all / 10n);
       prompts.length = 0;
-      const receipt = await payWithStake(services(), staker.address, wallet(staker), account, call);
+      const receipt = await payWithStake(services(), staker.address, wallet(staker), account, call, await seen(staker));
       expect(prompts).toHaveLength(1);
       expect(asked()).toEqual({
         method: 'mintGammaWithStake',
@@ -279,9 +282,9 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
 
     it('takes no payment from another wallet than the first one', async () => {
       const [one, two] = [await staked(), await staked()];
-      await payWithStake(services(), one.staker.address, wallet(one.staker), one.account, await one.pay(one.all / 10n));
+      await payWithStake(services(), one.staker.address, wallet(one.staker), one.account, await one.pay(one.all / 10n), await seen(one.staker));
       const wrong = { ...(await two.pay(two.all / 10n)), account: one.account.address };
-      await expect(payWithStake(services(), two.staker.address, wallet(two.staker), one.account, wrong)).rejects.toThrow(
+      await expect(payWithStake(services(), two.staker.address, wallet(two.staker), one.account, wrong, await seen(two.staker))).rejects.toThrow(
         /belongs to another wallet.*No SN90 was burned/,
       );
       expect(await held(two.staker)).toBeGreaterThanOrEqual(two.all);
@@ -291,7 +294,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       const { staker, account, pay, all } = await staked();
       const call = await pay(all / 10n);
       call.quote = { ...call.quote, minimum: call.quote.gamma * 2n };
-      await expect(payWithStake(services(), staker.address, wallet(staker), account, call)).rejects.toThrow('No SN90 was burned');
+      await expect(payWithStake(services(), staker.address, wallet(staker), account, call, await seen(staker))).rejects.toThrow('No SN90 was burned');
       expect(await held(staker)).toBeGreaterThanOrEqual(all);
     }, 60_000);
 
@@ -301,7 +304,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       const { rpc, cut, close } = await shakyConnection(() => news++ || cut());
       const shaky = await connectStake({ ...config, rpc });
       prompts.length = 0;
-      const receipt = await payWithStake({ ...services(), chain: shaky }, staker.address, wallet(staker), account, await pay(all / 10n));
+      const receipt = await payWithStake({ ...services(), chain: shaky }, staker.address, wallet(staker), account, await pay(all / 10n), await seen(staker));
       expect(receipt.credited).toBeGreaterThan(0n);
       expect(prompts).toHaveLength(1);
       expect(await held(staker)).toBeGreaterThanOrEqual(all - all / 10n - 1n);
@@ -311,10 +314,20 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     it.each([0, 6])('finds a payment that is in a block already, %d blocks before, and burns once', async (late) => {
       const { staker, account, pay, all } = await staked();
       prompts.length = 0;
-      const receipt = await payWithStake(services(), staker.address, eagerWallet(staker, late), account, await pay(all / 10n));
+      const receipt = await payWithStake(services(), staker.address, eagerWallet(staker, late), account, await pay(all / 10n), await seen(staker));
       expect(receipt.credited).toBeGreaterThan(0n);
       expect(prompts).toHaveLength(1);
       expect(await held(staker)).toBeGreaterThanOrEqual(all - all / 10n - 1n);
+    }, 60_000);
+
+    it('burns nothing when another tab has paid since the page read the stake', async () => {
+      const { staker, account, pay, all } = await staked();
+      const [call, before] = [await pay(all / 10n), await seen(staker)];
+      const once = () => payWithStake(services(), staker.address, wallet(staker), account, call, before);
+      await once();
+      prompts.length = 0;
+      await expect(once()).rejects.toThrow('Your stake has changed');
+      expect(prompts).toEqual([]);
     }, 60_000);
 
     it('gives no price for less than 0.1 gamma', async () => {
@@ -356,7 +369,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
       const account = await createAccount();
       const pay = async (alpha: bigint) => {
         const call = { kind: 'pay', validator: validators[1], account: account.address, alpha, quote: await chain.quotePayment(alpha) } as const;
-        await payWithStake(services(), staker.address, wallet(staker), account, call);
+        await payWithStake(services(), staker.address, wallet(staker), account, call, await seen(staker));
       };
       const first = await visit(staker);
       expect(first.amount).toBeGreaterThan((real * 98n) / 100n);

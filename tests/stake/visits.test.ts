@@ -1,7 +1,7 @@
 // What the page suggests to pay with, visit after visit. Only the chain remembers what was paid before.
 import { describe, expect, it } from 'vitest';
 import { offer } from '../../src/stake/amounts.ts';
-import { goOn, history, type Point, present, unused } from '../../src/stake/rewards.ts';
+import { goOn, history, outOfDate, type Point, present, unused } from '../../src/stake/rewards.ts';
 import { DAY, type DayState, fakeArchive, GENESIS, keys } from './fake-archive.ts';
 
 const sn90 = (n: number) => BigInt(Math.round(n * 1e9));
@@ -51,6 +51,14 @@ function wallet() {
       write();
       return story;
     },
+    /** A day on which all of the stake leaves in the first hour and comes back in the last one. */
+    dayWithout() {
+      const amount = story.staked();
+      [alpha, all, mine] = [alpha - amount, all - mine, 0n];
+      story.wait(1);
+      sent++;
+      return story.move(amount);
+    },
     /** A transaction that has nothing to do with this stake. */
     other() {
       sent++;
@@ -91,7 +99,7 @@ describe('a payment is not suggested twice', () => {
     near(amount!, me.received());
     expect(hint).toBe(
       `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${Number(amount) / 1e9} SN90.` +
-        ' If SN90 came into this stake from another wallet on the day of a payment, this page cannot see that payment.',
+        ' If SN90 came into this stake on the day of a payment, from another wallet, through a proxy or in the same transaction, this page cannot see that payment.',
     );
   });
 
@@ -191,6 +199,18 @@ describe('a stake can hide a payment of the same day', () => {
   });
 });
 
+describe('a stake that was gone for a part of a day', () => {
+  // The ends of such a day look like those of any other: only the number of transactions tells.
+  it.each([1, 14])('is not counted for the day, %d days long', async (days) => {
+    const me = wallet();
+    for (let day = 0; day < days; day++) me.dayWithout();
+    const { rewards, offer } = await me.visit();
+    expect(rewards.total).toBeLessThanOrEqual(me.received());
+    if (days === 1) near(rewards.total, me.received());
+    expect(offer().amount ?? 0n).toBeLessThanOrEqual(me.received());
+  });
+});
+
 describe('shares that grow by themselves, as those of a validator\'s owner', () => {
   it('can hide a payment too: only rewards after it are suggested', async () => {
     const me = wallet();
@@ -241,6 +261,34 @@ describe('during one visit', () => {
     me.move(-visit.offer().amount!);
     await news();
     expect(visit.offer().amount).toBeNull();
+  });
+  it('shows the rewards of now next to what is left of them', async () => {
+    const me = wallet();
+    const { rewards, offer } = await me.visit();
+    const [before, { from }] = [rewards.total, rewards];
+    me.wait(1);
+    const now = await me.now();
+    goOn(rewards, now);
+    near(rewards.total, before + me.staked() / 401n, 10n);
+    expect(rewards.of).toEqual(new Map([[VALIDATOR, rewards.total]]));
+    expect(rewards).toMatchObject({ from, to: now.get(VALIDATOR)!.at });
+    expect(offer().amount).toBe(rewards.total - (rewards.total % 100_000n));
+  });
+  it('reads everything again when these are not the last 30 days any more, once an hour at most', async () => {
+    const [HOUR, DAY_MS] = [3_600_000, 86_400_000];
+    const { rewards } = await wallet().visit();
+    const after = (days: number, ms: number) => {
+      const read = new Date(rewards.from.getTime() + days * DAY_MS);
+      return outOfDate({ ...rewards, read, to: new Date(read.getTime() + ms) });
+    };
+    // With the daily file a reading covers a part of a day less.
+    expect(after(29.5, 0)).toBe(false);
+    expect(after(29.5, 11 * HOUR)).toBe(false);
+    expect(after(29.5, 13 * HOUR)).toBe(true);
+    // Without it, a little more when the chain was slow.
+    expect(after(30.1, 0)).toBe(false);
+    expect(after(30.1, HOUR / 2)).toBe(false);
+    expect(after(30.1, 2 * HOUR)).toBe(true);
   });
   it('does not take an old answer for news', async () => {
     const me = wallet();

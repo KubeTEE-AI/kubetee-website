@@ -12,9 +12,9 @@
 // The numbers are the chain's own, exact and as text: SN90 in units of 10^-9, shares as mantissa and
 // exponent ("863e-21"), and the epoch, which changes when a pool is emptied or opened again.
 //
-// Which hotkeys: every validator (a hotkey with a permit) with SN90 in its pool, and any that was one on a
-// day still in the file. Nothing about stakers: no wallet, no part of a pool. A hotkey that is its own
-// owner is a wallet too, so it is left out, and the page asks the archive node about it.
+// Which hotkeys: every validator (a hotkey with a permit) with SN90 in its pool, and any that was one before,
+// for as long as SN90 is left in its pool. Nothing about stakers: no wallet, no part of a pool. A hotkey that
+// is its own owner is a wallet too, so it is left out, and the page asks the archive node about it.
 //
 // Finished days are never read again; each run adds the missing ones and refreshes the running one.
 //
@@ -31,6 +31,7 @@ const NETUID = 90;
 export const GENESIS = '0x2f0555cc76fc2840a25a6ea3b9637146806f1f44b090c175ffde2a7e5ab36c03';
 const DAYS = 31;
 const RPC_MIN_INTERVAL_MS = 1_500; // old state in a burst is refused
+const MOST_HOURS = 6;
 
 const SUBNET = u16Le(NETUID);
 const account = (hotkey) => `${blake2_128(hotkey)}${hotkey}`;
@@ -164,6 +165,12 @@ export async function refresh(previous, rpc, guesses = new Map()) {
   return { netuid: NETUID, genesis: GENESIS, days };
 }
 
+/** An archive node that stands still gives no error, and the file would get old without anybody knowing. */
+export function checkAge({ days }, now = Date.now()) {
+  const hours = (now - Date.parse(days.at(-1).time)) / 3_600_000;
+  if (hours > MOST_HOURS) throw new Error(`the newest block of the archive node is ${Math.floor(hours)} hours old`);
+}
+
 /** One line for each day. */
 export const asText = ({ days, ...about }) =>
   `${JSON.stringify(about).slice(0, -1)}${Object.keys(about).length ? ',' : ''}"days":[\n${days.map((day) => JSON.stringify(day)).join(',\n')}\n]}\n`;
@@ -178,6 +185,7 @@ async function main() {
   let questions = 0;
   const ask = rpcClient('fetch-sn90-pools', archiveUrls(), RPC_MIN_INTERVAL_MS);
   const next = await refresh(previous, (...question) => (questions++, ask(...question)), guesses);
+  checkAge(next);
   const text = asText(next);
   const last = next.days.at(-1);
   console.log(

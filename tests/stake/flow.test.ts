@@ -48,7 +48,8 @@ function world({ shares = 100n, deposit = 0n, spent = 0n, lost = false, expires 
     if (lost) throw new TransactionError('unknown', 'lost', expires);
     return call.kind === 'pay' ? call.quote.gamma : call.trade.get;
   });
-  const chain = { base, send, shares: async () => state.shares } as unknown as StakeChain;
+  const holdings = async () => ({ now: new Map([['5Validator', { mine: state.shares }]]) });
+  const chain = { base, send, holdings, shares: async () => state.shares } as unknown as StakeChain;
   const gateway = {
     credited: vi.fn(async () => ({ credited: state.spent, remaining: state.spent })),
     createKey: vi.fn(async () => 'sk-new'),
@@ -130,7 +131,7 @@ describe('paying with rewards', () => {
   it('burns the SN90, turns it into credit and makes no key', async () => {
     const { state, chain, gateway, base } = world();
     const steps: StakeStep[] = [];
-    const receipt = await payWithStake({ chain, gateway, sleep, onStep: (step) => steps.push(step) }, '5Payer', signer, account, pay());
+    const receipt = await payWithStake({ chain, gateway, sleep, onStep: (step) => steps.push(step) }, '5Payer', signer, account, pay(), 100n);
     expect(receipt).toMatchObject({ credited: units(9), remaining: units(9) });
     expect(state.burned).toBe(units(7));
     expect(base.spend).toHaveBeenCalledWith(account, units(9));
@@ -142,21 +143,30 @@ describe('paying with rewards', () => {
   it('burns nothing when the gateway is down', async () => {
     const { chain, gateway, send } = world();
     gateway.credited = async () => Promise.reject(new GatewayError('unreachable', 'down'));
-    await expect(payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay())).rejects.toMatchObject({ code: 'unreachable' });
+    await expect(payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay(), 100n)).rejects.toMatchObject({ code: 'unreachable' });
     expect(send).not.toHaveBeenCalled();
   });
 
   it('refuses a payment into another account than the opened one', async () => {
     const { chain, gateway, send } = world();
     await expect(
-      payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, { ...pay(), account: '5Other' }),
+      payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, { ...pay(), account: '5Other' }, 100n),
     ).rejects.toThrow('another account');
     expect(send).not.toHaveBeenCalled();
   });
 
+  it('does not ask the wallet when another tab has paid since: neither before its credit step nor after', async () => {
+    for (const paid of [{ shares: 95n, deposit: units(9) }, { shares: 100n, deposit: units(9) }, { shares: 95n, spent: units(9) }]) {
+      const { chain, gateway, send } = world(paid);
+      const again = payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay(), 100n);
+      await expect(again).rejects.toThrow(paid.deposit ? /waits to become credit.*Nothing was paid/ : /stake has changed.*Nothing was paid/);
+      expect(send).not.toHaveBeenCalled();
+    }
+  });
+
   it('goes on with a payment it lost sight of, and burns once', async () => {
     const { state, chain, gateway, send } = world({ lost: true });
-    expect((await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay())).credited).toBe(units(9));
+    expect((await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay(), 100n)).credited).toBe(units(9));
     expect(send).toHaveBeenCalledTimes(1);
     expect(state.burned).toBe(units(7));
   });
@@ -164,7 +174,7 @@ describe('paying with rewards', () => {
   it('says not to pay again when it cannot tell, and finishes when the payment shows', async () => {
     const { chain, gateway, send, change } = world({ lost: true, lands: false, expires: null });
     const services = creditOnly({ chain, gateway, sleep });
-    const lost = await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay()).catch((error) => error);
+    const lost = await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay(), 100n).catch((error) => error);
     expect(lost).toBeInstanceOf(LostPayment);
     expect(lost.message).toContain('Do not pay again');
     change(pay());
@@ -177,7 +187,7 @@ describe('paying with rewards', () => {
     const { chain, gateway, base, send } = world();
     const spend = base.spend.getMockImplementation()!;
     base.spend.mockRejectedValue(new TransactionError('failed', 'The network refused the transaction.'));
-    const error = await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay()).catch((e) => e);
+    const error = await payWithStake({ chain, gateway, sleep }, '5Payer', signer, account, pay(), 100n).catch((e) => e);
     expect(error).toBeInstanceOf(UnfinishedPayment);
     expect(error.message).toContain('Your payment is safe');
     base.spend.mockImplementation(spend);

@@ -73,19 +73,31 @@ export function creditOnly({ chain, gateway, onStep, ...rest }: StakeServices & 
   };
 }
 
-/** Burns SN90 into gamma for the account and turns it into credit. The wallet is asked once. */
+/**
+ * Burns SN90 into gamma for the account and turns it into credit. The wallet is asked once. It is not asked
+ * when its shares are no longer those the page has `seen`, or when a payment waits in the account: then
+ * another tab may have paid, and the same rewards would be burned twice.
+ */
 export async function payWithStake(
   services: StakeServices & { gateway: Gateway },
   payer: string,
   signer: Signer,
   account: Account,
   call: StakeCall & { kind: 'pay' },
+  seen: bigint,
 ): Promise<Receipt> {
   if (call.account !== account.address) throw new PageError('This payment is for another account than the one that is open.');
   const { chain } = services;
   const credit = creditOnly(services);
   // Only the first step differs from /start: SN90 pays instead of TAO.
-  const mint = (_: unknown, onSigned: () => void) => chain.send(payer, signer, call, onSigned);
+  const mint = async (_: unknown, onSigned: () => void) => {
+    const [deposit, { now }] = await Promise.all([chain.base.deposit(account.address), chain.holdings(payer)]);
+    if (deposit) throw new PageError('A payment in this account waits to become credit. Go back and finish it first. Nothing was paid now.');
+    if (now.get(call.validator)?.mine !== seen) {
+      throw new PageError('Your stake has changed, perhaps by a payment in another tab. Go back and check the amount. Nothing was paid now.');
+    }
+    return chain.send(payer, signer, call, onSigned);
+  };
   const payment = { payer, signer, hotkey: account.address, quote: call.quote };
   return payAndCreateKey({ ...credit, chain: { ...credit.chain, mint } }, account, payment);
 }

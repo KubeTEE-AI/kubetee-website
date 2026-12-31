@@ -5,7 +5,7 @@ import { type Account, openAccount } from '../start/account.ts';
 import { PageError, told } from '../start/errors.ts';
 import { type AccountState, finish, LostPayment, readAccount, type Receipt, resume, UnfinishedPayment } from '../start/flow.ts';
 import { gatewayClient } from '../start/gateway.ts';
-import { formatUnits, formatUsd, type MintQuote, parseUnits, UNIT } from '../start/money.ts';
+import { formatUnits, formatUsd, type MintQuote, UNIT } from '../start/money.ts';
 import { connectWallet, type ConnectedWallet, findWallets, walletLabel } from '../start/wallet.ts';
 import {
   offer,
@@ -17,13 +17,14 @@ import {
   tooLittleTao,
   TooSmall,
   type Trade,
+  typedAmount,
   unstakeRefusal,
 } from './amounts.ts';
 import { connectStake, type Holdings, type StakeCall, type StakeChain, type Validator } from './chain.ts';
 import { stakeConfig } from './config.ts';
 import { changeStake, creditOnly, lookAgain, LostChange, payWithStake, type StakeStep } from './flow.ts';
 import { pastDays } from './past-days.ts';
-import { type Archive, goOn, type Growth, type History, history, type Rewards } from './rewards.ts';
+import { type Archive, goOn, type Growth, type History, history, outOfDate, type Rewards } from './rewards.ts';
 
 type Kind = StakeCall['kind'];
 
@@ -92,7 +93,7 @@ const checked = (name: string) => document.querySelector<HTMLInputElement>(`inpu
 const kind = () => checked('kind') as Kind;
 const payer = () => (wallet ? $<HTMLSelectElement>('payer').value : null);
 const validator = () => (kind() === 'stake' ? checked('validator') : $<HTMLSelectElement>('position').value) || null;
-const amount = () => parseUnits(input('amount').value);
+const amount = () => typedAmount(input('amount').value);
 const staked = (hotkey: string | null) => holdings?.positions.find((one) => one.hotkey === hotkey)?.alpha ?? 0n;
 
 function callOf(quote: Quote, hotkey: string): StakeCall | null {
@@ -342,7 +343,7 @@ function listPositions() {
   $('total').textContent = holdings ? `${shortUnits(positions.reduce((sum, { alpha }) => sum + alpha, 0n))} SN90` : '…';
   $('rewards').textContent = rewards === 'reading' ? 'reading…' : sums ? `${shortUnits(sums.total)} SN90` : 'not available';
   $('rewards-dates').textContent = sums
-    ? `From ${shownDay(sums.from)} to ${shownDay(sums.to)}, read from the chain on ${sums.days} days. On a day when you staked or unstaked, only the smaller stake counts. Where such a day could not be read, nothing counts.`
+    ? `From ${shownDay(sums.from)} to ${shownDay(sums.to)}, read from the chain on ${sums.days} days. On a day when you staked or unstaked, only the smaller stake counts. With several transactions on such a day, or when it could not be read, nothing counts.`
     : holdings && !rewards
       ? 'The node that keeps the past of the chain did not answer. Reload this page later to try again.'
       : '';
@@ -410,6 +411,14 @@ async function openExisting() {
     opening = false;
     render();
   }
+}
+
+/** Reads the opened account again: another tab may have paid into it. */
+async function refreshAccount() {
+  const mine = account;
+  if (!mine) return;
+  const now = await readAccount(creditOnly(services()), mine).catch(() => null);
+  if (now && mine === account) known = now;
 }
 
 function renderAccount() {
@@ -528,7 +537,7 @@ async function backToForm(sent: boolean) {
   } else void refreshQuote(true);
   render();
   $('action').scrollIntoView();
-  if (account) known = await readAccount(creditOnly(services()), account).catch(() => known);
+  await refreshAccount();
   await refreshHoldings(true);
 }
 
@@ -543,7 +552,8 @@ async function act() {
   }
   const [{ signer }, call, mine] = [wallet, callOf(quote, hotkey)!, account];
   if (call.kind === 'pay') {
-    return run(STEPS, () => payWithStake(services(), from, signer, mine!, call), showCredit, mine);
+    const seen = holdings!.now.get(hotkey)?.mine ?? 0n;
+    return run(STEPS, () => payWithStake(services(), from, signer, mine!, call, seen), showCredit, mine);
   }
   await run(
     ['wallet', 'payment'],
@@ -738,6 +748,7 @@ async function start() {
   // The site cannot send a header against framing, so the page refuses it itself.
   if (window.top !== window.self) throw new PageError('Open this page in its own tab.');
   bind();
+  if (location.hash === '#pay') document.querySelector<HTMLInputElement>('input[name=kind][value=pay]')!.checked = true; // from /start
   render();
   chain = await connectStake(config);
   $<HTMLButtonElement>('open').disabled = false;
@@ -745,9 +756,11 @@ async function start() {
   await refreshValidators();
   void refreshGrowth();
   render();
-  setInterval(() => {
+  setInterval(async () => {
     if (busy || opening || document.visibilityState !== 'visible' || $('form').hidden) return;
-    void refreshHoldings(true).then(() => refreshQuote(true));
+    await Promise.all([refreshAccount(), refreshHoldings(true)]);
+    if (rewards && rewards !== 'reading' && outOfDate(rewards)) void refreshRewards();
+    void refreshQuote(true);
   }, QUOTE_EVERY_MS);
 }
 

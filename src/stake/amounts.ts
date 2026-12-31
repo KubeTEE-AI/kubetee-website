@@ -1,7 +1,7 @@
 // Prices, limits and refusals. Amounts are whole units in a bigint, as in ../start/money.ts.
 import { PageError } from '../start/errors.ts';
 import { TOLERANCE_PERCENT } from '../start/config.ts';
-import { type MintQuote, UNIT } from '../start/money.ts';
+import { type MintQuote, parseUnits, UNIT } from '../start/money.ts';
 import { FEE_RESERVE, PRICE_TOLERANCE_PERCENT } from './config.ts';
 import { type Rewards, unused } from './rewards.ts';
 
@@ -91,10 +91,18 @@ export function offer(
   }
   const sum = `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${shortUnits(amount)} SN90.`;
   if (amount <= tooSmall) return none(`${sum} That is too little for a payment, so no amount is suggested.${since}`);
-  // The chain keeps one figure a day, so SN90 that comes in on that day hides one that was paid.
-  const hidden = ' If SN90 came into this stake from another wallet on the day of a payment, this page cannot see that payment.';
+  // The page reads one figure a day, so SN90 that comes in on that day hides one that was paid. With two
+  // transactions of the wallet itself it notices (see `unused`).
+  const hidden =
+    ' If SN90 came into this stake on the day of a payment, from another wallet, through a proxy or in the same transaction, this page cannot see that payment.';
   return { amount, hint: sum + since + hidden };
 }
+
+/**
+ * What the visitor typed. In many languages the keyboard for numbers has a comma and no point. So 1,000 is 1:
+ * less than was meant, and the page shows the amount before anything is signed.
+ */
+export const typedAmount = (text: string): bigint | null => parseUnits(text.replace(',', '.'));
 
 /** For reading: cut to `digits` decimals, with thousands separators. */
 export function shortUnits(units: bigint, digits = 4): string {

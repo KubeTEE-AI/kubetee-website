@@ -140,7 +140,9 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
   };
   const node: Archive = {
     send: (method, params) => {
-      const rpc = { state_queryStorageAt: api.rpc.state.queryStorageAt, chain_getBlockHash: api.rpc.chain.getBlockHash }[method] as any;
+      const { queryStorageAt } = api.rpc.state;
+      const { getBlockHash, getHeader } = api.rpc.chain;
+      const rpc = { state_queryStorageAt: queryStorageAt, chain_getBlockHash: getBlockHash, chain_getHeader: getHeader }[method] as any;
       return rpc.raw(...params);
     },
   };

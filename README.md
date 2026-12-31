@@ -83,13 +83,18 @@ Rules the code keeps, besides those of `/start`:
 
 - No validator is chosen for the visitor, and there is no yearly rate.
 - Rewards are read from the state of the chain (what one share of a validator's pool grew by), never
-  estimated. On a day when the visitor staked or unstaked, only the smaller stake counts. Where such a
-  day could not be read, nothing counts. Without an answer the page says "not available".
+  estimated. On a day when the visitor staked or unstaked, only the smaller stake counts. With several
+  transactions on such a day, or when it could not be read, nothing counts. Without an answer the page
+  says "not available".
 - A payment suggests what is left of the rewards of 30 days after everything that left this validator's
   stake, by payment or unstaking. It is read from the chain on every visit and kept nowhere. The chain
   tells one sum for each day, so when the visitor sent several transactions on a day with a change, the
-  rewards until that day count as used. When too few days could be read, or the rest is less than the
-  chain takes for a payment, no amount is suggested.
+  rewards until that day count as used. SN90 that comes in on the day of a payment without a transaction of
+  its own (from another wallet, through a proxy, or in one batch with the payment) hides that payment, and
+  the page says so. When too few days could be read, or the rest is less than the chain takes for a payment,
+  no amount is suggested.
+- Right before the wallet is asked to pay, the page reads the stake and the account again. When either has
+  changed, as by a payment in another tab, it stops.
 - Staking and unstaking carry a limit price and are all or nothing. A payment carries the least gamma.
 - A payment never suggests all that is staked with a validator.
 
@@ -97,9 +102,9 @@ Old state comes from two places:
 
 - `src/data/sn90-pools.json`: the last block of each of the last 31 UTC days, and the pool of every
   validator after it. `scripts/fetch-sn90-pools.mjs` adds a day each night
-  (`.github/workflows/dashboard-data.yml`) and never reads a finished day again. It holds no wallet of a
-  staker. It is a part of the script of `/stake`, so no other page loads it and a build without the page
-  has no trace of it.
+  (`.github/workflows/dashboard-data.yml`) and never reads a finished day again. The job fails when the
+  newest block of the archive node is older than 6 hours. The file holds no wallet of a staker. It is a part
+  of the script of `/stake`, so no other page loads it and a build without the page has no trace of it.
 - Bittensor's public archive node, which the page's content security policy allows besides the hosts of
   `/start`. It limits how much old state one visitor may read.
 
@@ -112,7 +117,9 @@ short and never longer. The present always comes from the live node.
 The page does not use a file that is not right in every part, is of another chain (genesis, and the hash
 of its newest block) or older than 3 days, or that tells another pool or time than the archive node does
 on the oldest day. Then it reads all of the past from the archive node: 2 days for the list of validators,
-and as many for a wallet as above.
+and as many for a wallet as above. Days are counted back from the newest block of the live node, so an archive
+node that stands still makes them no longer. A page that stays open reads a wallet's rewards again when they
+cover more than 30 days, once an hour at most.
 
 ```bash
 # On the local chain of /start, with validators, stake and rewards added:

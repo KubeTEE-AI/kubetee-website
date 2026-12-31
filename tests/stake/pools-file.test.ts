@@ -4,7 +4,7 @@ import { bnToU8a, stringToU8a, u8aConcat, u8aToHex } from '@polkadot/util';
 import { blake2AsHex, decodeAddress, encodeAddress, xxhashAsHex } from '@polkadot/util-crypto';
 import { describe, expect, it } from 'vitest';
 import { blake2_128, hexToSs58, ss58ToHex, twox128 } from '../../scripts/chain.mjs';
-import { asText, GENESIS, refresh } from '../../scripts/fetch-sn90-pools.mjs';
+import { asText, checkAge, GENESIS, refresh } from '../../scripts/fetch-sn90-pools.mjs';
 
 const hex = (address: string) => u8aToHex(decodeAddress(address)).slice(2);
 /** Addresses made of a word: nobody has them. */
@@ -165,6 +165,12 @@ describe('the daily file of the pools', () => {
     expect(days.map(({ pools }: any) => GONE in pools)).toEqual(Array(32).fill(true));
     // The same when all days are read at once.
     expect((await refresh(null, chain({ ...world, now }).rpc)).days).toEqual(days);
+  });
+
+  it('is reported when the node stands still, which gives no error of its own', async () => {
+    const file = await refresh(null, chain({ now }).rpc);
+    expect(() => checkAge(file, now + 5 * 3_600_000)).not.toThrow();
+    expect(() => checkAge(file, now + 7 * 3_600_000)).toThrow('7 hours old');
   });
 
   it('gives nothing on another chain, or when the state is not what it knows', async () => {
