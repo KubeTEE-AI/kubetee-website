@@ -7,7 +7,7 @@ import { PageError } from '../start/errors.ts';
 import type { MintQuote } from '../start/money.ts';
 import { quotePayment, quoteStake, quoteUnstake, TooSmall, type Trade } from './amounts.ts';
 import type { StakeConfig } from './config.ts';
-import { type Point, present, scaled, type StateKeys } from './rewards.ts';
+import { type Archive, type Point, present, scaled, type StateKeys } from './rewards.ts';
 
 export type StakeCall =
   | { kind: 'stake' | 'unstake'; validator: string; trade: Trade }
@@ -40,6 +40,8 @@ export interface StakeChain {
   /** The chain as /start knows it: deposits, credit, and sending. */
   base: Chain;
   keys: StateKeys;
+  /** The same node, asked as the archive node is, so that both are read by the same code. */
+  node: Archive;
   /** The least TAO the chain takes for a stake, the pool's fee included. */
   minimum: bigint;
   /** What an unstake must give, in TAO, unless it takes everything. */
@@ -136,8 +138,12 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
       store.alphaShareEpoch.key(hotkey, coldkey, netuid),
     ],
   };
-  // As the archive node answers, so that both are read by the same code.
-  const node = { send: (_: string, params: unknown[]) => (api.rpc.state.queryStorageAt as any).raw(...params) };
+  const node: Archive = {
+    send: (method, params) => {
+      const rpc = { state_queryStorageAt: api.rpc.state.queryStorageAt, chain_getBlockHash: api.rpc.chain.getBlockHash }[method] as any;
+      return rpc.raw(...params);
+    },
+  };
 
   return {
     base,
@@ -145,6 +151,7 @@ export async function connectStake(config: StakeConfig): Promise<StakeChain> {
     least,
     leftover: (least * factor.toBigInt()) / 1_000_000n,
     keys,
+    node,
     async validators(others) {
       const permits = ((await store.validatorPermit(netuid)) as any).toJSON() as boolean[];
       const uids = permits.flatMap((permit, uid) => (permit ? [uid] : []));

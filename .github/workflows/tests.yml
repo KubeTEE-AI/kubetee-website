@@ -114,6 +114,7 @@ jobs:
           PUBLIC_START_PAGE: production
         run: |
           test ! -e dist/stake
+          test -z "$(find dist -name '*sn90-pools*')"
           test -z "$(grep -rlE 'addStakeLimit|removeStakeLimit|mintGammaWithStake' dist)"
           PUBLIC_STAKE_PAGE=production pnpm build --outDir dist-stake
           grep -q '<meta name="robots" content="noindex"' dist-stake/stake/index.html

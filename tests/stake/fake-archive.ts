@@ -30,29 +30,39 @@ const u64 = (value: bigint) => u8aToHex(bnToU8a(value, { bitLength: 64, isLe: tr
 const float = ([mantissa, exponent]: [bigint, number]) =>
   u8aToHex(u8aConcat(bnToU8a(mantissa, { bitLength: 128 }), bnToU8a(BigInt(exponent), { bitLength: 64, isNegative: true })));
 
-/** The last of `days` is now, the one 30 before it is 30 days ago. A null has no state any more. `sent`: transactions of the wallet until then. */
+export const blockOf = (day: number) => 5000 + day * DAY;
+export const hashOf = (block: number) => `0x${block.toString(16).padStart(64, '0')}`;
+
+/**
+ * The last of `days` is now, the one 30 before it is 30 days ago. A null has no state any more. `sent`:
+ * transactions of the wallet until then. A question without a block is about now, as on any node.
+ */
 export function fakeArchive(
   coldkey: string,
   days: (DayState | null)[],
   genesis = GENESIS,
   sent: (day: number) => number = () => 0,
-): Archive & { calls: string[] } {
-  const head = 5000 + (days.length - 1) * DAY;
+  time: (day: number) => number = (day) => START + day * 86_400_000,
+): Archive & { calls: string[]; reads: { day: number; keys: string[] }[] } {
+  const head = blockOf(days.length - 1);
   const calls: string[] = [];
+  const reads: { day: number; keys: string[] }[] = [];
   return {
     calls,
+    reads,
     async send(method, params: any[]) {
       calls.push(method);
-      if (method === 'chain_getFinalizedHead') return 'head';
+      if (method === 'chain_getFinalizedHead') return hashOf(head);
       if (method === 'chain_getHeader') return { number: `0x${head.toString(16)}` };
-      if (method === 'chain_getBlockHash') return params[0] === 0 ? genesis : params[0];
+      if (method === 'chain_getBlockHash') return params[0] === 0 ? genesis : params[0] <= head ? hashOf(params[0]) : null;
       if (method !== 'state_queryStorageAt') throw new Error(method);
-      const [wanted, block] = params;
-      const index = (block - 5000) / DAY;
+      const [wanted, block = hashOf(head)] = params;
+      const index = (Number(block) - 5000) / DAY;
+      reads.push({ day: index, keys: wanted });
       const day = days[index];
       if (!day) throw new Error('4003: State already discarded');
       const state: Record<string, string> = {
-        now: u64(BigInt(START + index * 86_400_000)),
+        now: u64(BigInt(time(index))),
         // The account of a wallet starts with its counter of transactions. What follows does not matter here.
         [keys.wallet(coldkey)]: u8aToHex(u8aConcat(bnToU8a(sent(index), { bitLength: 32 }), new Uint8Array(52))),
       };

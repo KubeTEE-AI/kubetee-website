@@ -9,8 +9,11 @@ import { encodeAddress } from '@polkadot/util-crypto';
 const SCALE = 30;
 const DAYS = 30;
 const WEEK = 7;
-/** Days that are always read, in days ago. Others are read only where the wallet bought or sold, up to this many in all. */
-const ALWAYS = [DAYS, 22, 15, WEEK, 0];
+/**
+ * Days read when the wallet sent transactions around them, in days ago: they show a validator used only in
+ * between. Others are read only where the wallet bought or sold, up to this many in all, the present included.
+ */
+const BETWEEN = [15, 22, WEEK];
 const MOST_DAYS = 16;
 /** A wallet with more validators than this gets no figure instead of a very long wait. */
 const MOST_VALIDATORS = 200;
@@ -32,6 +35,20 @@ export interface Point extends Pool {
   mine: bigint;
   /** How many transactions the wallet had sent until then. */
   sent: bigint;
+}
+
+export const DAY_MS = 86_400_000;
+/** The daily file is no longer used when it is older. */
+const MOST_AGE_MS = 3 * DAY_MS;
+
+/** One day of the site's daily file (see past-days.ts): the last block of a UTC day, and the validators' pools after it. */
+export interface PastDay {
+  /** Days since 1970. */
+  day: number;
+  at: Date;
+  block: number;
+  hash: string;
+  pools: Map<string, Pool>;
 }
 
 /** The chain keeps shares as mantissa x 10^exponent. Here they are whole numbers of 10^-30. */
@@ -178,6 +195,8 @@ interface Day {
   at: Date;
   daysAgo: number;
   read: Read;
+  /** What the daily file says of this day. */
+  file?: PastDay;
 }
 
 async function readDay(ask: Archive['send'], keys: StateKeys, wanted: string[], daysAgo: number, hash?: string): Promise<Day> {
@@ -194,19 +213,27 @@ function pool(keys: StateKeys, read: Read, hotkey: string): Pool {
   return { alpha: integer(read(alpha)), shares: float(read(shares)), epoch: integer(read(epoch)) };
 }
 
+/** From the daily file where it knows the pool. */
+const poolOn = (keys: StateKeys, { file, read }: Day, hotkey: string) => file?.pools.get(hotkey) ?? pool(keys, read, hotkey);
+
+/** How many transactions the wallet had sent. */
+function sentBy(keys: StateKeys, { read }: Day, coldkey: string): bigint {
+  const wallet = read(keys.wallet(coldkey));
+  return wallet ? u8aToBigInt(hexToU8a(wallet).subarray(0, 4), { isLe: true }) : 0n;
+}
+
 const keysOf = (keys: StateKeys, coldkey: string, hotkeys: Iterable<string>) => [
   keys.wallet(coldkey),
   ...[...hotkeys].flatMap((hotkey) => [...keys.pool(hotkey), ...keys.part(hotkey, coldkey)]),
 ];
 
-function position(keys: StateKeys, { at, daysAgo, read }: Day, hotkey: string, coldkey: string): Point {
-  const all = pool(keys, read, hotkey);
+function position(keys: StateKeys, day: Day, hotkey: string, coldkey: string): Point {
+  const { at, daysAgo, read } = day;
+  const all = poolOn(keys, day, hotkey);
   const [mine, epoch] = keys.part(hotkey, coldkey);
   // Shares written before the pool was last emptied are worth nothing.
   const current = all.epoch === 0n || integer(read(epoch)) === all.epoch;
-  const wallet = read(keys.wallet(coldkey));
-  const sent = wallet ? u8aToBigInt(hexToU8a(wallet).subarray(0, 4), { isLe: true }) : 0n;
-  return { ...all, at, daysAgo, mine: current ? float(read(mine)) : 0n, sent };
+  return { ...all, at, daysAgo, mine: current ? float(read(mine)) : 0n, sent: sentBy(keys, day, coldkey) };
 }
 
 /** The wallet's part of these pools now, all from one block. Any node knows it. */
@@ -230,8 +257,27 @@ interface HistoryConfig {
   sleep?: (ms: number) => Promise<void>;
 }
 
+/** Where the state of the chain comes from. */
+interface Sources {
+  /** Keeps old state, and refuses a visitor who reads much of it. */
+  archive: Archive;
+  /** Any node: it knows the present, and the hashes of old blocks. */
+  live: Archive;
+  /** The daily file of this site, checked by pastDays(), or null without one. */
+  file: () => Promise<PastDay[] | null>;
+}
+
+/** Where the past days are. */
+interface Past {
+  hash(daysAgo: number): Promise<string>;
+  file(daysAgo: number): PastDay | undefined;
+}
+
+/** A block that the chain does not have yet. */
+class NoBlock extends Error {}
+
 /** A figure read from the chain, or an error. Never an estimate. */
-export function history(archive: Archive, keys: StateKeys, config: HistoryConfig): History {
+export function history({ archive, live, file }: Sources, keys: StateKeys, config: HistoryConfig): History {
   const { sleep = (ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)) } = config;
 
   async function ask(method: string, params: unknown[]): Promise<any> {
@@ -244,80 +290,175 @@ export function history(archive: Archive, keys: StateKeys, config: HistoryConfig
       }
     }
   }
+  const askLive = live.send.bind(live);
 
-  async function height(): Promise<number> {
-    const [genesis, newest] = await Promise.all([ask('chain_getBlockHash', [0]), ask('chain_getFinalizedHead', [])]);
-    if (config.genesis && genesis !== config.genesis) throw new Error('the archive node is on another chain');
-    return Number((await ask('chain_getHeader', [newest])).number);
+  async function hashOf(block: number): Promise<string> {
+    const hash = await ask('chain_getBlockHash', [block]);
+    if (!hash) throw new NoBlock();
+    return hash;
   }
 
-  const state = async (head: number, daysAgo: number, wanted: string[]): Promise<Day> =>
-    readDay(ask, keys, wanted, daysAgo, await ask('chain_getBlockHash', [head - daysAgo * config.day]));
+  /** The daily file and the time now, if it is of this chain and not old. The live node tells both. */
+  async function daily(): Promise<{ days: PastDay[]; now: Date } | null> {
+    try {
+      const days = await file();
+      if (!days) return null;
+      const newest = days.at(-1)!;
+      const [{ at: now }, hash] = await Promise.all([readDay(askLive, keys, [], 0), askLive('chain_getBlockHash', [newest.block])]);
+      const age = now.getTime() - newest.at.getTime();
+      return hash === newest.hash && age >= 0 && age <= MOST_AGE_MS ? { days, now } : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Days ago are UTC days here, each read at its end, so the 30 days are up to one day short and never
+   * longer. The newest days are missing until the job has run: their ends are counted on from the last one.
+   */
+  function fromFile({ days, now }: { days: PastDay[]; now: Date }): Past {
+    const today = Math.floor(now.getTime() / DAY_MS);
+    const finished = new Map(days.slice(0, -1).map((day) => [today - day.day, day]));
+    const last = days.at(-2)!;
+    return {
+      file: (daysAgo) => finished.get(daysAgo),
+      hash: async (daysAgo) => finished.get(daysAgo)?.hash ?? hashOf(last.block + (today - last.day - daysAgo) * config.day),
+    };
+  }
+
+  /** Without the file: days ago are counted back from now. */
+  async function fromArchive(): Promise<Past> {
+    const [genesis, newest] = await Promise.all([ask('chain_getBlockHash', [0]), ask('chain_getFinalizedHead', [])]);
+    if (config.genesis && genesis !== config.genesis) throw new Error('the archive node is on another chain');
+    const head = Number((await ask('chain_getHeader', [newest])).number);
+    return { file: () => undefined, hash: (daysAgo) => hashOf(head - daysAgo * config.day) };
+  }
+
+  async function readRewards(past: Past, coldkey: string, known: string[]): Promise<Rewards> {
+    const list = keys.hotkeys(coldkey);
+    const hotkeys = new Set(known);
+    let days = new Map<number, Day>(); // by days ago
+
+    /** One day of the past, from the archive node: the wallet's shares, and the pools that the file does not know. */
+    async function old(daysAgo: number): Promise<Day> {
+      const file = past.file(daysAgo);
+      // On the oldest day the file is checked: this costs no question of its own.
+      const checked = daysAgo === DAYS;
+      const wanted = [...hotkeys].flatMap((hotkey) => [
+        ...(file?.pools.has(hotkey) && !checked ? [] : keys.pool(hotkey)),
+        ...keys.part(hotkey, coldkey),
+      ]);
+      const day = await readDay(ask, keys, [list, keys.wallet(coldkey), ...wanted], daysAgo, await past.hash(daysAgo));
+      if (!file) return day;
+      const right = (hotkey: string) => {
+        const [real, told] = [pool(keys, day.read, hotkey), file.pools.get(hotkey)];
+        return !told || (told.alpha === real.alpha && told.shares === real.shares && told.epoch === real.epoch);
+      };
+      if (day.at.getTime() !== file.at.getTime() || (checked && ![...hotkeys].every(right))) {
+        throw new Error('the daily file is not what the chain says');
+      }
+      return { ...day, file };
+    }
+
+    /** Reads one day. False when it names a validator that was not asked about on the other days. */
+    async function look(daysAgo: number): Promise<boolean> {
+      const day = daysAgo ? await old(daysAgo) : await readDay(askLive, keys, [list, ...keysOf(keys, coldkey, hotkeys)], 0);
+      days.set(daysAgo, day);
+      const before = hotkeys.size;
+      for (const hotkey of addresses(day.read(list))) hotkeys.add(hotkey);
+      if (hotkeys.size > MOST_VALIDATORS) throw new Error('too many validators');
+      return hotkeys.size === before;
+    }
+
+    const inOrder = () => [...days.values()].sort((a, b) => b.daysAgo - a.daysAgo);
+    const points = (hotkey: string) => inOrder().map((day) => position(keys, day, hotkey, coldkey));
+
+    /** Whether the wallet sent a transaction between the days read before and after this one. */
+    function active(daysAgo: number): boolean {
+      const read = inOrder();
+      const [before, after] = [read.findLast((day) => day.daysAgo > daysAgo)!, read.find((day) => day.daysAgo < daysAgo)!];
+      return sentBy(keys, before, coldkey) !== sentBy(keys, after, coldkey);
+    }
+
+    /**
+     * After the days in between: the middle of the newest time in which the wallet bought or sold and which
+     * is not clear yet. Rewards leave its shares alone, so with the same shares at both ends the days in
+     * between would add nothing.
+     */
+    function nextDay(): number | null {
+      if (days.size >= MOST_DAYS) return null;
+      const between = BETWEEN.find((daysAgo) => !days.has(daysAgo) && active(daysAgo));
+      if (between) return between;
+      const middles = [...hotkeys].flatMap((hotkey) =>
+        points(hotkey).flatMap((b, i, all) => (i && unclear(all[i - 1], b) ? [(all[i - 1].daysAgo + b.daysAgo) >> 1] : [])),
+      );
+      return middles.length ? Math.min(...middles) : null;
+    }
+
+    /** False when another validator came up: then begin again, and ask about it on every day. */
+    async function lookAround(): Promise<boolean> {
+      days = new Map();
+      for (const daysAgo of [0, DAYS]) if (!(await look(daysAgo))) return false;
+      for (let day = nextDay(); day !== null; day = nextDay()) {
+        try {
+          if (!(await look(day))) return false;
+        } catch (error) {
+          // What is not clear without the missing days counts as nothing (see `between` and `unused`).
+          if (isTooFast(error) || error instanceof NoBlock) return true;
+          throw error;
+        }
+      }
+      return true;
+    }
+    while (!(await lookAround()));
+
+    const all = new Map([...hotkeys].map((hotkey) => [hotkey, points(hotkey)]));
+    const of = new Map([...all].map(([hotkey, points]) => [hotkey, received(points)] as const).filter(([, sum]) => sum > 0n));
+    const total = [...of.values()].reduce((sum, part) => sum + part, 0n);
+    return { from: days.get(DAYS)!.at, to: days.get(0)!.at, days: days.size, total, of, points: all };
+  }
 
   return {
     async rewards(coldkey, known) {
-      const head = await height();
-      const list = keys.hotkeys(coldkey);
-      const hotkeys = new Set(known);
-      let days = new Map<number, Day>(); // by days ago
-
-      /** Reads one day. False when it names a validator that was not asked about on the other days. */
-      async function look(daysAgo: number): Promise<boolean> {
-        const day = await state(head, daysAgo, [list, ...keysOf(keys, coldkey, hotkeys)]);
-        days.set(daysAgo, day);
-        const before = hotkeys.size;
-        for (const hotkey of addresses(day.read(list))) hotkeys.add(hotkey);
-        if (hotkeys.size > MOST_VALIDATORS) throw new Error('too many validators');
-        return hotkeys.size === before;
-      }
-
-      const points = (hotkey: string) =>
-        [...days.values()].sort((a, b) => b.daysAgo - a.daysAgo).map((day) => position(keys, day, hotkey, coldkey));
-
-      /**
-       * The middle of the newest time in which the wallet bought or sold and which is not clear yet. Rewards
-       * leave its shares alone, so with the same shares at both ends the days in between would add nothing.
-       */
-      function nextDay(): number | null {
-        if (days.size >= MOST_DAYS) return null;
-        const middles = [...hotkeys].flatMap((hotkey) =>
-          points(hotkey).flatMap((b, i, all) => (i && unclear(all[i - 1], b) ? [(all[i - 1].daysAgo + b.daysAgo) >> 1] : [])),
-        );
-        return middles.length ? Math.min(...middles) : null;
-      }
-
-      /** False when another validator came up: then begin again, and ask about it on every day. */
-      async function lookAround(): Promise<boolean> {
-        days = new Map();
-        for (const daysAgo of ALWAYS) if (!(await look(daysAgo))) return false;
-        for (let day = nextDay(); day !== null; day = nextDay()) {
-          try {
-            if (!(await look(day))) return false;
-          } catch (error) {
-            // What is not clear without the missing days counts as nothing (see `between` and `unused`).
-            if (isTooFast(error)) return true;
-            throw error;
-          }
+      const found = await daily();
+      if (found) {
+        try {
+          return await readRewards(fromFile(found), coldkey, known);
+        } catch (error) {
+          if (isTooFast(error)) throw error; // it would refuse the rest too
         }
-        return true;
       }
-      while (!(await lookAround()));
-
-      const all = new Map([...hotkeys].map((hotkey) => [hotkey, points(hotkey)]));
-      const of = new Map([...all].map(([hotkey, points]) => [hotkey, received(points)] as const).filter(([, sum]) => sum > 0n));
-      const total = [...of.values()].reduce((sum, part) => sum + part, 0n);
-      return { from: days.get(DAYS)!.at, to: days.get(0)!.at, days: days.size, total, of, points: all };
+      return readRewards(await fromArchive(), coldkey, known);
     },
 
     async growth(hotkeys) {
-      const [head, wanted] = [await height(), hotkeys.flatMap(keys.pool)];
-      const [month, week, now] = await Promise.all([DAYS, WEEK, 0].map((daysAgo) => state(head, daysAgo, wanted)));
-      const since = (then: Read, hotkey: string) => growth(pool(keys, then, hotkey), pool(keys, now.read, hotkey));
+      const found = await daily();
+      let read: { at: Date; pool: (hotkey: string) => Pool }[];
+      if (found) {
+        // Whole days, up to the last finished one: the present would make the 7 and 30 days longer or shorter.
+        const none: Pool = { alpha: 0n, shares: 0n, epoch: 0n };
+        const finished = found.days.slice(0, -1);
+        read = [DAYS, WEEK, 0].map((before) => {
+          const { at, pools } = finished.at(-1 - before)!;
+          return { at, pool: (hotkey) => pools.get(hotkey) ?? none };
+        });
+      } else {
+        const [past, wanted] = [await fromArchive(), hotkeys.flatMap(keys.pool)];
+        const old = async (daysAgo: number) => readDay(ask, keys, wanted, daysAgo, await past.hash(daysAgo));
+        read = (await Promise.all([old(DAYS), old(WEEK), readDay(askLive, keys, wanted, 0)])).map(({ at, read }) => ({
+          at,
+          pool: (hotkey) => pool(keys, read, hotkey),
+        }));
+      }
+      const [month, week, last] = read;
       return {
         from: month.at,
-        to: now.at,
+        to: last.at,
         of: new Map(
-          hotkeys.map((hotkey) => [hotkey, { week: since(week.read, hotkey), month: since(month.read, hotkey) }]),
+          hotkeys.map((hotkey) => {
+            const [a, b, c] = [month, week, last].map(({ pool }) => pool(hotkey));
+            return [hotkey, { week: growth(b, c), month: growth(a, c) }];
+          }),
         ),
       };
     },

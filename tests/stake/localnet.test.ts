@@ -28,6 +28,8 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
   let feed: () => Promise<string[]>;
   let born: number; // the block by which the validators had stake
   const prompts: any[] = [];
+  /** As on the page, without the daily file: that one is of another chain. */
+  const past = (archive: WsProvider) => history({ archive, live: chain.node, file: async () => null }, chain.keys, config);
   const wallet = (pair: KeyringPair) => extensionSigner(api, pair, prompts);
   const free = async (pair: KeyringPair) => chain.base.balance(pair.address);
   const held = async (pair: KeyringPair, validator = validators[1]) =>
@@ -332,7 +334,7 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
 
     /** What a new visit suggests to pay with. Nothing is remembered from the one before. */
     async function visit(staker: KeyringPair) {
-      const rewards = await history(archive, chain.keys, config).rewards(staker.address, []);
+      const rewards = await past(archive).rewards(staker.address, []);
       goOn(rewards, (await chain.holdings(staker.address)).now);
       return { ...offer(rewards, validators[1], await held(staker)), received: rewards.of.get(validators[1]) ?? 0n };
     }
@@ -398,12 +400,12 @@ describe.skipIf(!process.env.START_LOCALNET)('staking on a local chain', () => {
     await changeStake({ chain, sleep }, staker.address, wallet(staker), await stakeCall(UNIT));
     const more = (await held(staker)) - grown;
     await days(8); // finalized blocks are some behind
-    const { total, of } = await history(archive, chain.keys, config).rewards(staker.address, []);
+    const { total, of } = await past(archive).rewards(staker.address, []);
     const real = (await held(staker)) - start - more;
     expect(total).toBeGreaterThanOrEqual((start * 49n) / 1000n);
     expect(total).toBeLessThanOrEqual(real);
     expect(of).toEqual(new Map([[validators[1], total]]));
-    const { of: rates } = await history(archive, chain.keys, config).growth(validators);
+    const { of: rates } = await past(archive).growth(validators);
     expect(rates.get(validators[1])!.month).toBeGreaterThanOrEqual(490n);
     await archive.disconnect();
   }, 150_000);

@@ -60,20 +60,19 @@ function wallet() {
     staked: () => (mine * alpha) / all,
     /** What the last 30 days really brought. */
     received: () => got.slice(-30).reduce((sum, one) => sum + one, 0n),
-    /** A new visit: everything is read again. `refuses` tells from which day on the archive node does. */
+    /** A new visit: everything is read again. `refuses` tells after how many old days the archive node does. */
     async visit(refuses = Infinity) {
       const archive = fakeArchive(ME, days, GENESIS, (day) => counts[day]);
       let reads = 0;
       const send = (method: string, params: unknown[]) =>
         method === 'state_queryStorageAt' && ++reads > refuses ? Promise.reject(LIMIT) : archive.send(method, params);
-      const rewards = await history({ send }, keys, config).rewards(ME, [VALIDATOR]);
+      const rewards = await history({ archive: { send }, live: archive, file: async () => null }, keys, config).rewards(ME, [VALIDATOR]);
       return { rewards, offer: () => offer(rewards, VALIDATOR, story.staked()) };
     },
     /** What the page reads between two visits, from any node. */
     async now() {
       const archive = fakeArchive(ME, days, GENESIS, (day) => counts[day]);
-      const send = (method: string, [wanted]: any[]) => archive.send(method, [wanted, 5000 + (days.length - 1) * DAY]);
-      const now = await present({ send }, keys, ME, [VALIDATOR]);
+      const now = await present(archive, keys, ME, [VALIDATOR]);
       now.get(VALIDATOR)!.at.setSeconds(++block); // some blocks after the one of the visit
       return now;
     },
@@ -209,7 +208,7 @@ describe('when the archive node refuses partway', () => {
   it('suggests nothing when it cannot tell what was paid, and says so', async () => {
     const me = wallet().wait(2);
     me.move(-sn90(50)).wait(1).move(sn90(300)).wait(1);
-    const { amount, hint } = (await me.visit(5)).offer();
+    const { amount, hint } = (await me.visit(3)).offer();
     expect(amount).toBeNull();
     expect(hint).toBe(
       'The chain could not be read on enough days to know what you already paid or unstaked, so no amount is suggested. Try again later.',
@@ -219,7 +218,7 @@ describe('when the archive node refuses partway', () => {
   });
   it('still knows a single payment, because it is the only transaction', async () => {
     const me = wallet().wait(2).move(-sn90(30)).wait(1);
-    const { amount } = (await me.visit(5)).offer();
+    const { amount } = (await me.visit(3)).offer();
     expect(amount).toBeGreaterThan(sn90(20));
     expect(amount).toBeLessThan(me.received() - sn90(30));
   });

@@ -11,7 +11,7 @@ import {
   unstakeRefusal,
 } from '../../src/stake/amounts.ts';
 import { stakeConfig, stakeSecurityPolicy } from '../../src/stake/config.ts';
-import { growth, history, type Point, received, scaled } from '../../src/stake/rewards.ts';
+import { type Archive, growth, history, type Point, received, scaled } from '../../src/stake/rewards.ts';
 import { UNIT } from '../../src/start/money.ts';
 import { DAY, type DayState, fakeArchive, GENESIS, keys, type PoolState } from './fake-archive.ts';
 
@@ -121,7 +121,11 @@ describe('rewards from an archive node', () => {
     ...more,
   });
   const month = (state: (day: number) => DayState | null) => Array.from({ length: 31 }, (_, day) => state(day));
-  const read = (days: (DayState | null)[], genesis?: string) => history(fakeArchive(ME, days, genesis), keys, config).rewards(ME, []);
+  /** The live node knows the same chain. Without the daily file (past-days.test.ts), all of the past comes from the archive. */
+  const past = (archive: Archive, days: (DayState | null)[], sent?: (day: number) => number) =>
+    history({ archive, live: fakeArchive(ME, days, GENESIS, sent), file: async () => null }, keys, config);
+  const read = (days: (DayState | null)[], genesis?: string, sent?: (day: number) => number) =>
+    past(fakeArchive(ME, days, genesis, sent), days, sent).rewards(ME, []);
 
   it('reads 30 days for each validator, with the dates of the chain', async () => {
     const rewards = await read(month((day) => ({ [A]: pool(day, 100), [B]: pool(day, 10) })));
@@ -139,32 +143,36 @@ describe('rewards from an archive node', () => {
     expect(rewards.total).toBe(0n);
   });
   it('reads few days: a public archive node limits what one visitor may read', async () => {
-    const count = async (days: (DayState | null)[], known: string[]) => {
-      const archive = fakeArchive(ME, days);
-      const { total } = await history(archive, keys, config).rewards(ME, known);
-      return [archive.calls.filter((call) => call === 'state_queryStorageAt').length, total];
+    const count = async (days: (DayState | null)[], known: string[], sent?: (day: number) => number) => {
+      const archive = fakeArchive(ME, days, GENESIS, sent);
+      const { total } = await past(archive, days, sent).rewards(ME, known);
+      return [archive.reads.length, total];
     };
-    // Nothing bought or sold: five days tell all.
-    expect(await count(month((day) => ({ [A]: pool(day, 100), [B]: pool(day, 10) })), [A, B])).toEqual([5, sn90(33)]);
+    // The present is not old state, so the live node tells it. No transaction since the first day: that day tells all.
+    const quiet = month((day) => ({ [A]: pool(day, 100), [B]: pool(day, 10) }));
+    expect(await count(quiet, [A, B])).toEqual([1, sn90(33)]);
+    // Transactions that changed nothing here: four days, to find a validator used only for some days.
+    expect(await count(quiet, [A, B], (day) => day)).toEqual([4, sn90(33)]);
     // One purchase: only the days around it are looked for.
     const [reads, total] = await count(month((day) => ({ [A]: pool(day, day < 11 ? 100 : 200) })), [A]);
     expect(total).toBe(sn90(11 + 2 * 19));
     expect(reads).toBeLessThan(10);
-    // A purchase every day: it stops at 16 days and counts the newest ones, which it knows for sure.
+    // A purchase every day: it stops at 16 days, now included, and counts the newest ones, which it knows for sure.
     const daily = (day: number) => 100 + day;
     const [most, less] = await count(month((day) => ({ [A]: pool(day, daily(day)) })), [A]);
-    expect(most).toBe(16);
+    expect(most).toBe(15);
     const real = days(daily);
     expect(less).toBeLessThan(real);
     expect(less).toBeGreaterThan((real * 35n) / 100n);
   });
   it('finds a validator that the wallet used only for some days in between', async () => {
     const days = month((day) => (day > 5 && day < 25 ? { [A]: pool(day), [B]: pool(day, 100) } : { [A]: pool(day, 100), [B]: pool(day) }));
-    expect((await read(days)).of).toEqual(new Map([[A, sn90(10)], [B, sn90(18)]]));
+    const sent = (day: number) => (day > 5 ? (day < 25 ? 1 : 2) : 0); // the two moves
+    expect((await read(days, GENESIS, sent)).of).toEqual(new Map([[A, sn90(10)], [B, sn90(18)]]));
   });
   it('waits when the archive node asks for a pause, and makes do with the days it got', async () => {
-    const limited = (state: (day: number) => DayState, refuses: (question: number) => boolean) => {
-      const archive = fakeArchive(ME, month(state));
+    const limited = (state: (day: number) => DayState, refuses: (question: number) => boolean, sent?: (day: number) => number) => {
+      const archive = fakeArchive(ME, month(state), GENESIS, sent);
       let question = 0;
       return {
         send: async (method: string, params: unknown[]) => {
@@ -173,13 +181,14 @@ describe('rewards from an archive node', () => {
         },
       };
     };
-    const ask = (...o: Parameters<typeof limited>) => history(limited(...o), keys, config).rewards(ME, [A]);
+    const ask = (...o: Parameters<typeof limited>) => past(limited(...o), month(o[0]), o[2]).rewards(ME, [A]);
     const steady = (day: number) => ({ [A]: pool(day, 100) });
     expect((await ask(steady, (question) => question < 4)).total).toBe(sn90(30));
     await expect(ask(steady, () => true)).rejects.toThrow('limit exceeded');
-    // Refused from the sixth day on: the purchase of day 11 leaves days 8 to 15 unclear, and they count nothing.
+    // Refused from the fourth old day on: the purchase of day 11 leaves days 8 to 15 unclear, and they count nothing.
     const bought = (day: number) => ({ [A]: pool(day, day < 11 ? 100 : 200) });
-    expect(await ask(bought, (question) => question > 5)).toMatchObject({ total: sn90(8 + 2 * 15), days: 5 });
+    const purchase = (day: number) => Number(day >= 11);
+    expect(await ask(bought, (question) => question > 3, purchase)).toMatchObject({ total: sn90(8 + 2 * 15), days: 4 });
   });
   it('is zero for a wallet that never staked', async () => {
     expect(await read(month((day) => ({ [A]: pool(day) })))).toMatchObject({ total: 0n });
@@ -187,13 +196,13 @@ describe('rewards from an archive node', () => {
   it('gives no figure when the archive does not answer, is another chain or has dropped the state', async () => {
     const full = month((day) => ({ [A]: pool(day, 100) }));
     const silent = { send: async () => Promise.reject(new Error('WebSocket is not connected')) };
-    await expect(history(silent, keys, config).rewards(ME, [])).rejects.toThrow();
+    await expect(past(silent, full).rewards(ME, [])).rejects.toThrow();
     await expect(read(full, '0xother')).rejects.toThrow('another chain');
     await expect(read(month((day) => (day === 0 ? null : full[day])))).rejects.toThrow();
   });
   it('tells what 100 SN90 received at each validator in 7 and in 30 days', async () => {
-    const archive = fakeArchive(ME, month((day) => (day < 20 ? { [A]: pool(day) } : { [A]: pool(day), [B]: pool(day) })));
-    const { of, to } = await history(archive, keys, config).growth([A, B]);
+    const days = month((day) => (day < 20 ? { [A]: pool(day) } : { [A]: pool(day), [B]: pool(day) }));
+    const { of, to } = await past(fakeArchive(ME, days), days).growth([A, B]);
     expect(of.get(A)).toEqual({ week: 569n, month: 3000n }); // 1300/1230 and 1300/1000
     expect(of.get(B)).toEqual({ week: 569n, month: null });
     expect(to).toEqual(new Date('2026-12-31T00:00:00Z'));

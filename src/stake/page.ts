@@ -22,7 +22,8 @@ import {
 import { connectStake, type Holdings, type StakeCall, type StakeChain, type Validator } from './chain.ts';
 import { stakeConfig } from './config.ts';
 import { changeStake, creditOnly, lookAgain, LostChange, payWithStake, type StakeStep } from './flow.ts';
-import { goOn, type Growth, type History, history, type Rewards } from './rewards.ts';
+import { pastDays } from './past-days.ts';
+import { type Archive, goOn, type Growth, type History, history, type Rewards } from './rewards.ts';
 
 type Kind = StakeCall['kind'];
 
@@ -63,7 +64,7 @@ interface Quote {
 }
 
 let chain: StakeChain | null = null; // until the network has answered
-let past: Promise<History> | null = null; // the archive node, once asked for
+let past: History | null = null;
 let validators: Validator[] = [];
 let growth: Growth | null = null;
 let wallet: ConnectedWallet | null = null;
@@ -206,15 +207,25 @@ async function refreshValidators() {
   listPositions();
 }
 
-// Old state, from the archive node. Without an answer the page shows no figure.
+// Old state, from the daily file of this site and the archive node. Without an answer the page shows no figure.
 
-function archive(): Promise<History> {
-  past ??= (async () => {
-    const provider = new WsProvider(config.archive);
-    await provider.isReady;
-    return history(provider, chain!.keys, config);
-  })();
-  return past;
+/** Connected with the first question: the list of validators needs none when the daily file is there. */
+let connection: Promise<WsProvider> | null = null;
+const archive: Archive = {
+  async send(method, params) {
+    connection ??= (async () => {
+      const provider = new WsProvider(config.archive);
+      await provider.isReady;
+      return provider;
+    })();
+    return (await connection).send(method, params);
+  },
+};
+
+function pastOf({ base, node, keys }: StakeChain): History {
+  // A part of this page's script, so that no other page loads it.
+  const file = async () => pastDays((await import('../data/sn90-pools.json')).default, base.genesis);
+  return (past ??= history({ archive, live: node, file }, keys, config));
 }
 
 function inTime<T>(work: Promise<T>): Promise<T> {
@@ -226,7 +237,7 @@ function inTime<T>(work: Promise<T>): Promise<T> {
 
 async function refreshGrowth() {
   const hotkeys = validators.filter(({ active }) => active).map(({ hotkey }) => hotkey);
-  growth = await inTime(archive().then((past) => past.growth(hotkeys))).catch(() => null);
+  growth = await inTime(pastOf(chain!).growth(hotkeys)).catch(() => null);
   listValidators();
 }
 
@@ -237,7 +248,7 @@ async function refreshRewards() {
   listPositions();
   suggest();
   const positions = holdings?.positions.map(({ hotkey }) => hotkey) ?? [];
-  const found = await inTime(archive().then((past) => past.rewards(from, positions))).catch(() => null);
+  const found = await inTime(pastOf(chain!).rewards(from, positions)).catch(() => null);
   if (from !== payer()) return;
   rewards = found;
   if (found && holdings) goOn(found, holdings.now);

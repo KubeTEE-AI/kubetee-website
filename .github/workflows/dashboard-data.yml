@@ -33,12 +33,25 @@ jobs:
       # the public finney archive RPC (no key). TAOSTATS_API_KEY only adds
       # the alpha burned and TAO paid per day; the step still succeeds
       # without it.
+      #
+      # The two fetch steps do not depend on each other. When one fails, the
+      # other still runs, its result is committed, and the job ends as failed.
+      # Each has its own time limit, so that none can use up the job's.
       - name: Fetch gamma minted and spent on SN90
+        timeout-minutes: 10
         run: node scripts/fetch-gamma-data.mjs
         env:
           TAOSTATS_API_KEY: ${{ secrets.TAOSTATS_API_KEY }}
 
+      # One reading a day of the pools of SN90's validators, for /stake: no
+      # wallet of a staker. Same archive RPC, about 6 questions, no key.
+      - name: Fetch the pools of SN90's validators
+        if: ${{ !cancelled() }}
+        timeout-minutes: 6
+        run: node scripts/fetch-sn90-pools.mjs
+
       - name: Commit if changed
+        if: ${{ !cancelled() }}
         env:
           # Runtime env var (not a ${{ }} interpolation) — safe from command
           # injection; also correct on feature-branch workflow_dispatch runs.
@@ -47,11 +60,11 @@ jobs:
         run: |
           git config user.name "kubetee-bot"
           git config user.email "bot@kubetee.ai"
-          git add src/data/gamma.json
+          git add src/data/gamma.json src/data/sn90-pools.json
           if git diff --cached --quiet; then
             echo "No data change."
           else
-            git commit -m "data: refresh gamma dashboard (auto)"
+            git commit -m "data: refresh gamma dashboard and SN90 pools (auto)"
             git pull --rebase origin "${BRANCH}"
             git push origin "HEAD:${BRANCH}"
             # GITHUB_TOKEN pushes don't trigger deploy.yml (anti-recursion) —

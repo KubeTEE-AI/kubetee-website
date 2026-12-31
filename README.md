@@ -93,9 +93,26 @@ Rules the code keeps, besides those of `/start`:
 - Staking and unstaking carry a limit price and are all or nothing. A payment carries the least gamma.
 - A payment never suggests all that is staked with a validator.
 
-Old state comes from Bittensor's public archive node, which the page's content security policy allows
-besides the hosts of `/start`. That node limits how much old state one visitor may read, so the page
-reads 3 days for the list of validators and 5 to 16 for a wallet.
+Old state comes from two places:
+
+- `src/data/sn90-pools.json`: the last block of each of the last 31 UTC days, and the pool of every
+  validator after it. `scripts/fetch-sn90-pools.mjs` adds a day each night
+  (`.github/workflows/dashboard-data.yml`) and never reads a finished day again. It holds no wallet of a
+  staker. It is a part of the script of `/stake`, so no other page loads it and a build without the page
+  has no trace of it.
+- Bittensor's public archive node, which the page's content security policy allows besides the hosts of
+  `/start`. It limits how much old state one visitor may read.
+
+With the file, the figures of the validators are for 7 and 30 whole UTC days up to the last finished one,
+without a question to the archive node. For a wallet the page asks that node only for the wallet's own
+shares: on one old day when the wallet has sent no transaction since, on four when it has, and on up to
+15 when it bought or sold often. These 30 days begin at the end of a UTC day, so they are up to one day
+short and never longer. The present always comes from the live node.
+
+The page does not use a file that is not right in every part, is of another chain (genesis, and the hash
+of its newest block) or older than 3 days, or that tells another pool or time than the archive node does
+on the oldest day. Then it reads all of the past from the archive node: 2 days for the list of validators,
+and as many for a wallet as above.
 
 ```bash
 # On the local chain of /start, with validators, stake and rewards added:
