@@ -16,9 +16,10 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
   <p>TAO is the coin of the Bittensor network. To pay here you need a wallet with TAO in it.</p>
 
   <h3>Get a wallet and buy TAO by card</h3>
+  <p>Only a phone? Take SubWallet. Only a computer? Take SubWallet or Talisman.</p>
   <ul>
     <li>
-      <a href="https://www.tao.com/" {...link}>TAO.com</a>: phone app and browser extension. Buy in the app: "Buy TAO", then "Pay
+      <a href="https://www.tao.com/" {...link}>TAO.com</a>: phone app and Chrome extension. Buy in the app: "Buy TAO", then "Pay
       with Coinbase". To pay on this page, use its extension on a computer, with the same wallet (its recovery phrase brings the
       wallet to the extension).
     </li>
@@ -47,8 +48,8 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
   <h3>Good to know</h3>
   <ul>
     <li>The provider in the wallet sells you the TAO. It checks your identity and sets the price, the fees and the countries. It shows its fees before you pay.</li>
-    <li>Buying by card is not offered in every country, and a new account can take time.</li>
-    <li>KubeTEE does not sell TAO, never holds it and gets no payment from these companies.</li>
+    <li>Buying by card is not offered in every country, and a new account can take time. If the wallet shows no button to buy TAO, use an exchange.</li>
+    <li>KubeTEE does not sell TAO, never holds yours and gets no payment from these companies.</li>
     <li>Use only the official links above. Type your recovery phrase only in the wallet itself. Nobody from KubeTEE asks for it.</li>
   </ul>
 </details>
@@ -60,6 +61,7 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
   summary:focus-visible, a:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
   h3 { margin: 20px 0 6px; font-size: 16px; }
   ul, ol { padding-left: 20px; list-style: disc; }
+  p + ul { margin-top: 8px; }
   ul + p { margin-top: 12px; }
   ol { margin-top: 12px; list-style: decimal; }
   li { margin-top: 6px; }

@@ -41,7 +41,7 @@ describe('the part "New to TAO?"', () => {
   });
   it('says for each wallet where it runs, where it sells TAO and how it pays here', () => {
     const [tao, subwallet, talisman] = [...part.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, item]) => text(item));
-    expect(tao).toMatch(/TAO\.com.*phone app and browser extension.*"Buy TAO", then "Pay with Coinbase"/);
+    expect(tao).toMatch(/TAO\.com.*phone app and Chrome extension.*"Buy TAO", then "Pay with Coinbase"/);
     expect(tao).toMatch(/To pay on this page, use its extension on a computer, with the same wallet/);
     expect(subwallet).toMatch(/SubWallet.*phone and computer.*"Buy".*On a phone, this page opens in the app's own browser/);
     expect(talisman).toMatch(/Talisman.*browser extension for a computer.*"More", then "Buy\/Sell"/);
@@ -67,7 +67,7 @@ describe('the part "New to TAO?"', () => {
       'checks your identity',
       'not offered in every country',
       'a new account can take time',
-      'KubeTEE does not sell TAO, never holds it and gets no payment from these companies',
+      'KubeTEE does not sell TAO, never holds yours and gets no payment from these companies',
       'the amount you want to spend, plus a little for fees',
       'Type your recovery phrase only in the wallet itself. Nobody from KubeTEE asks for it',
     ]) expect(said).toContain(line);
