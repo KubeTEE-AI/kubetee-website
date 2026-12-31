@@ -587,7 +587,7 @@ const TEXT: Record<Kind, { title: string; unit: string; pay: string; get: string
     pay: 'SN90 burned',
     get: 'Your credit',
     least: 'Least credit, if the price moves',
-    button: 'Pay with',
+    button: 'Pay',
     call: 'SubtensorModule.mint_gamma_with_stake (or mintGammaWithStake)',
   },
   unstake: {
