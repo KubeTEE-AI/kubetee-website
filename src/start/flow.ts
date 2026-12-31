@@ -126,7 +126,7 @@ const paidSince = (chain: Chain, account: Account, before: AccountState) => asyn
   (await chain.deposit(account.address)) + (await chain.spent(account.address)) > before.deposit + before.spent;
 
 /** Whether a transaction this page lost sight of has landed: yes, no and never will, or null for no answer. */
-async function cameThrough(
+export async function cameThrough(
   chain: Chain,
   { expires }: { expires: number | null },
   sleep: (ms: number) => Promise<void>,

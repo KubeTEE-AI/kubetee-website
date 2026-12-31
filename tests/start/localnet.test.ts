@@ -1,6 +1,5 @@
 // The page's own chain and signing code against a real Bittensor runtime, on a local chain
 // (see localnet-setup.ts). Skipped unless START_LOCALNET=1.
-import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { ApiPromise } from '@polkadot/api';
 import type { Signer } from '@polkadot/api/types';
@@ -12,22 +11,11 @@ import { finish, payAndCreateKey, readAccount } from '../../src/start/flow.ts';
 import { gatewayClient } from '../../src/start/gateway.ts';
 import { quoteForUsd, UNIT } from '../../src/start/money.ts';
 import { localGateway } from './local-gateway.ts';
-import { enableGamma } from './localnet-setup.ts';
+import { enableGamma, extensionSigner, shakyConnection } from './localnet-setup.ts';
 
 const config = startConfig({ PUBLIC_START_PAGE: 'local' })!;
 const usd = (n: number) => BigInt(n) * UNIT;
 const sleep = () => new Promise<void>((resolve) => setTimeout(resolve, 300));
-
-/** Signs what a wallet extension is given: the JSON payload, not the page's own objects. */
-export function extensionSigner(api: ApiPromise, pair: KeyringPair, prompts: any[]): Signer {
-  return {
-    signPayload: async (payload) => {
-      prompts.push(payload);
-      const raw = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version });
-      return { id: prompts.length, ...raw.sign(pair) };
-    },
-  };
-}
 
 describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
   let api: ApiPromise, alice: KeyringPair, bob: KeyringPair, chain: Chain;
@@ -78,23 +66,9 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     expect(await chain.deposit(account.address)).toBe(0n);
   }, 60_000);
 
-  /** The page's chain through a connection the test can cut. It comes back by itself, as in a browser. */
   async function shakyChain(onNews = () => {}) {
-    const sockets = new Set<Socket>();
-    const proxy = createServer((near) => {
-      const far = connect(9944, '127.0.0.1');
-      for (const [one, other] of [[near, far], [far, near]]) {
-        sockets.add(one);
-        one.pipe(other);
-        one.on('error', () => {}).on('close', () => other.destroy());
-      }
-      // The node's first word on a transaction: it has it.
-      far.on('data', (data) => data.includes('author_extrinsicUpdate') && onNews());
-    });
-    await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
-    const { port } = proxy.address() as AddressInfo;
-    const shaky = await connectChain({ ...config, rpc: `ws://127.0.0.1:${port}` });
-    return { shaky, cut: () => sockets.forEach((socket) => socket.destroy()), close: () => proxy.close() };
+    const { rpc, cut, close } = await shakyConnection(onNews);
+    return { shaky: await connectChain({ ...config, rpc }), cut, close };
   }
 
   it('finishes when the connection is cut right after the payment was sent', async () => {

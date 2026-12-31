@@ -4,7 +4,7 @@ The public KubeTEE website — [kubetee.ai](https://kubetee.ai). A simple, high-
 
 ## Stack
 
-- [Astro](https://astro.build) 7 — static output, with small scripts for the copy buttons, the menus and the dashboard; the `/start` page (below) has more
+- [Astro](https://astro.build) 7 — static output, with small scripts for the copy buttons, the menus and the dashboard; the `/start` and `/stake` pages (below) have more
 - No UI framework, no CSS framework — scoped styles in the components
 - Brand assets in `public/brand/` (logos, icons, guidelines)
 
@@ -72,6 +72,36 @@ docker run --rm -d --name kubetee-localnet -p 127.0.0.1:9944:9944 \
   ghcr.io/raofoundation/subtensor-localnet:v603
 START_LOCALNET=1 pnpm test
 PUBLIC_START_PAGE=local pnpm build && node tests/start/try.ts   # open the address it prints
+```
+
+## `/stake`: stake SN90, pay with staking rewards, unstake
+
+A visitor connects a browser wallet, sees the SN90 staked on each validator and the rewards received in
+the last 30 days, and can stake, unstake, or pay for KubeTEE credit with staked SN90. The code is in
+`src/stake/`, the tests in `tests/stake/`. Wallet, chain connection, signature check and payment steps
+are those of `src/start/`.
+
+The page is **not part of the site** unless `PUBLIC_STAKE_PAGE` is set when it is built. It takes the
+values of `PUBLIC_START_PAGE`, on its own: `staging` and `production` use real TAO and SN90. Without
+it the site has no trace of the page, and `/start` is the same, byte for byte. A payment needs the
+account file that `/start` makes, so `/stake` alone cannot open a new account.
+
+Rules the code keeps, besides those of `/start`:
+
+- No validator is chosen for the visitor, and there is no yearly rate.
+- Rewards are read from the state of the chain (what one share of a validator's pool grew by), never
+  estimated. Where the visitor bought or sold, only the smaller amount counts. Without an answer the
+  page says "not available".
+- Staking and unstaking carry a limit price and are all or nothing. A payment carries the least gamma.
+- A payment never suggests all that is staked with a validator.
+
+Old state comes from Bittensor's public archive node, which the page's content security policy allows
+besides the hosts of `/start`. That node limits how much old state one visitor may read, so the page
+reads 3 days for the list of validators and 5 to 16 for a wallet.
+
+```bash
+# On the local chain of /start, with validators, stake and rewards added:
+PUBLIC_STAKE_PAGE=local pnpm build && node tests/stake/try.ts   # open the address it prints
 ```
 
 ## Agent bootstrap — maintain `public/llms.txt` as integrations land
