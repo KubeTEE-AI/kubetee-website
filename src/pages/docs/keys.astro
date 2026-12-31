@@ -12,6 +12,7 @@ const toc = {
 };
 const mine = docsPages.find((p) => p.slug === 'keys')!.routes;
 const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
+const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
 ---
 
 <DocsLayout slug="keys" toc={toc}>
@@ -28,10 +29,13 @@ const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
       still need a little TAO for the network fee. You do not need alpha to start.
     </li>
     <li>New credit is normally there within a minute: we add it once your purchase is final on the Bittensor network.</li>
-    {/* Deposit bonus. The script below hides this line once data-until has passed. */}
-    <li data-until="2027-01-01T00:00:00Z">
-      <strong>Until 31 December 2026 (23:59 UTC) your purchases are doubled</strong>, up to 500 gamma of bonus for each hotkey.
-    </li>
+    {/* Deposit bonus. It is left out of a build after data-until, and the script below hides it before that build. */}
+    {bonus && (
+      <li data-until="2027-01-01T00:00:00Z">
+        <strong>Until 31 December 2026 (23:59 UTC) your purchases are doubled</strong>, up to 500 gamma of bonus for each hotkey.
+      </li>
+    )}
+    <li>Without an agent: <a href="/start">open an account in your browser</a>. You pay from your own wallet and get a key on the same page.</li>
     <li>The onboarding agent does the first purchase with you. To add more, ask it again: it shows the exact purchase and waits for your yes.</li>
     <li>Back up the recovery phrase of the wallet offline, for example on paper. It is the only way back if the computer is lost.</li>
   </ul>
