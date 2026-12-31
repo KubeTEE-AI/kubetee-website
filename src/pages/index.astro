@@ -93,16 +93,17 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
           Trusted Execution Environments.
         </p>
         <div class="hero-account">
+          <h2 class="hero-private">The most private and confidential signup</h2>
           <a class="hero-open" href="/start">Open an account</a>
-          <p class="hero-signature">Sign up with a cryptographic signature from your wallet. We hold no password that anybody could steal.</p>
           <ul class="hero-none">
+            <li>No password with us</li>
             <li>No sign-up form</li>
             <li>No email</li>
             <li>No name, no phone number</li>
             <li>No credit card</li>
             <li>No subscription</li>
           </ul>
-          <p>Pay with TAO from your own wallet, from $5. Your API key is normally there within a minute.</p>
+          <p>Sign with your own wallet and pay with TAO, from $5. Your API key is normally there within a minute.</p>
         </div>
         <p class="hero-alt-title">Or let your AI agent do it for you:</p>
         <div class="hero-cta">
@@ -494,9 +495,11 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
     outline-offset: 3px;
   }
 
-  .hero-signature {
-    margin-top: 18px;
-    font-size: 16px;
+  .hero-private {
+    margin: 0 0 22px;
+    font-size: clamp(24px, 4.4vw, 34px);
+    text-wrap: balance;
+    line-height: 1.25;
     color: var(--text);
   }
 
