@@ -91,7 +91,8 @@ describe('a payment is not suggested twice', () => {
     const { amount, hint } = (await me.visit()).offer();
     near(amount!, me.received());
     expect(hint).toBe(
-      `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${Number(amount) / 1e9} SN90.`,
+      `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${Number(amount) / 1e9} SN90.` +
+        ' If SN90 came into this stake from another wallet on the day of a payment, this page cannot see that payment.',
     );
   });
 

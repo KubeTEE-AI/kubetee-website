@@ -91,7 +91,9 @@ export function offer(
   }
   const sum = `Your rewards with this validator in the last 30 days, less what you already paid or unstaked: ${shortUnits(amount)} SN90.`;
   if (amount <= tooSmall) return none(`${sum} That is too little for a payment, so no amount is suggested.${since}`);
-  return { amount, hint: sum + since };
+  // The chain keeps one figure a day, so SN90 that comes in on that day hides one that was paid.
+  const hidden = ' If SN90 came into this stake from another wallet on the day of a payment, this page cannot see that payment.';
+  return { amount, hint: sum + since + hidden };
 }
 
 /** For reading: cut to `digits` decimals, with thousands separators. */
