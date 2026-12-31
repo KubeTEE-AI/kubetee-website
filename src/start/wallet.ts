@@ -35,6 +35,12 @@ const NAMES: Record<string, string> = {
   'subwallet-js': 'SubWallet',
   'nova-wallet': 'Nova Wallet',
   'polkadot-js': 'Polkadot.js',
+  // TAO.com's extension was the "Bittensor Wallet" before: its names in latent-to/taoapp, wallet-extensions.ts.
+  '@opentensor/bittensor-extension': 'TAO.com',
+  '@Opentensor/Bittensor Extension': 'TAO.com',
+  'Opentensor/Bittensor Extension': 'TAO.com',
+  'bittensor-wallet': 'TAO.com',
+  bittensor: 'TAO.com',
   'tao-com': 'TAO.com',
 };
 
@@ -42,10 +48,15 @@ const injected = (): Record<string, Injected> => (window as any).injectedWeb3 ??
 
 export const walletLabel = (key: string) => NAMES[key] ?? key.slice(0, 40);
 
-/** SubWallet and Nova also answer as "polkadot-js" on a phone: list one wallet once, by its own name. */
+/**
+ * Lists one wallet once, by its own name: SubWallet and Nova also answer as "polkadot-js" on a phone, and
+ * TAO.com has several names.
+ */
 export function distinctWallets(wallets: Record<string, Injected>): string[] {
   const keys = Object.keys(wallets).filter((key) => typeof wallets[key]?.enable === 'function');
-  return keys.filter((key) => key !== 'polkadot-js' || !keys.some((k) => k !== key && wallets[k] === wallets[key]));
+  return keys
+    .filter((key) => key !== 'polkadot-js' || !keys.some((k) => k !== key && wallets[k] === wallets[key]))
+    .filter((key, i, all) => all.findIndex((k) => walletLabel(k) === walletLabel(key)) === i);
 }
 
 /** Wallets add themselves while the page loads, some of them late: look again for a moment. */

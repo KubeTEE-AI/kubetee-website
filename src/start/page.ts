@@ -17,7 +17,7 @@ import {
   type Step,
 } from './flow.ts';
 import { gatewayClient, type KeyInfo } from './gateway.ts';
-import { bonusFor, formatUnits, formatUsd, type MintQuote, parseUnits, quoteForUsd, UNIT } from './money.ts';
+import { bonusFor, formatUnits, formatUsd, holdsEnough, type MintQuote, parseUnits, quoteForUsd, UNIT } from './money.ts';
 import { connectWallet, type ConnectedWallet, findWallets, walletLabel } from './wallet.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -29,8 +29,6 @@ function status(id: string, text: string, bad = false) {
   $(id).classList.toggle('bad', bad);
 }
 
-/** An account must keep this much TAO to exist on the chain; a payment may not go below it. */
-const KEEP = 1_000n;
 const QUOTE_EVERY_MS = 30_000;
 const QUOTE_FRESH_MS = 60_000;
 const SILENT_WALLET_MS = 30_000;
@@ -50,6 +48,7 @@ let busy = false;
 let opening = false; // an account file is being opened: no payment may start for the account it replaces
 let renewed = false; // the price was too old to pay with, and was asked again
 let keyVisible = false;
+let tooLittle = false; // the wallet holds too little for the amount, and the page says how to get TAO
 
 const services = (): Services => ({ chain: chain!, gateway, onStep: showStep, onNotice: showNotice });
 
@@ -99,6 +98,7 @@ function selectKnownPayer() {
 
 async function lookForWallets() {
   const found = await findWallets();
+  show('more-tao', found.length > 0); // without a wallet, the same help is open in the first step
   if (!found.length) {
     show('no-wallet', true);
     $('wallets').replaceChildren();
@@ -402,10 +402,20 @@ function whatIsMissing(): string {
   }
   if (!quote) return 'Waiting for the price.';
   if (balance === null) return 'Reading your balance.';
-  if (balance < quote.tao + (quote.fee ?? 0n) + KEEP) {
+  if (!holdsEnough(balance, quote)) {
     return 'This wallet does not hold enough TAO for the amount and the network fee.';
   }
   return saved ? '' : 'Save your account file first.';
+}
+
+/** Opens the help on getting TAO when the wallet turns out to hold too little, and closes it when it holds enough. */
+function renderTaoHelp() {
+  const enough = holdsEnough(balance, quote);
+  // Only on a change: the visitor may open or close it in between.
+  if (enough === null || enough === !tooLittle) return;
+  tooLittle = !enough;
+  show('too-little', tooLittle);
+  $<HTMLDetailsElement>('get-tao').open = tooLittle;
 }
 
 function render() {
@@ -426,6 +436,7 @@ function render() {
   $('pay-account').textContent = account?.address ?? '…';
   $('pay').textContent = quote ? `Pay ${shortTao(quote.tao)}` : 'Pay';
 
+  renderTaoHelp();
   $('step-wallet').classList.toggle('done', !!wallet);
   $('step-amount').classList.toggle('done', !!quote);
   $('step-account').classList.toggle('done', saved);

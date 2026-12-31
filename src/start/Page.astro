@@ -11,6 +11,7 @@ import {
   startConfig,
   TOLERANCE_PERCENT,
 } from './config';
+import GetTao from './GetTao.astro';
 
 const config = startConfig(import.meta.env)!;
 ---
@@ -88,12 +89,19 @@ const config = startConfig(import.meta.env)!;
         <div id="no-wallet" hidden>
           <p>No Bittensor wallet was found in this browser.</p>
           <div class="phone">
-            <p>On a phone, open this page in the browser inside your wallet app. Safari and Chrome cannot reach a wallet.</p>
+            <p>
+              Safari and Chrome on a phone cannot reach a wallet. With TAO.com, open this page on a computer that has its browser
+              extension. With SubWallet, stay on this phone:
+            </p>
             <a id="subwallet" class="button" href="https://mobile.subwallet.app/browser" rel="noopener">Open in SubWallet</a>
             <button id="copy-page" type="button" class="secondary">Copy this page's address</button>
-            <p class="hint">For Nova Wallet: copy the address and paste it in Nova's browser.</p>
+            <p class="hint">Already use Nova Wallet? Copy the address and paste it in Nova's browser. Nova does not sell TAO by card.</p>
           </div>
-          <p class="computer">Install a wallet extension that holds TAO, such as Talisman, SubWallet or Polkadot.js, then reload this page.</p>
+          <p class="computer">Already have TAO.com, SubWallet, Talisman or Polkadot.js? Switch the extension on in this browser, then reload this page.</p>
+          <GetTao open>
+            <span class="phone">With TAO.com, go on at a computer. With SubWallet, press "Open in SubWallet" above and pay on this phone.</span>
+            <span class="computer">Come back to this page, reload it and connect the wallet.</span>
+          </GetTao>
         </div>
         <div id="connected" hidden>
           <label for="payer">Pay from</label>
@@ -127,6 +135,12 @@ const config = startConfig(import.meta.env)!;
           <div><dt>Least credit, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
+        <div id="more-tao">
+          <p id="too-little" class="notice warn" role="status" hidden>
+            This wallet does not hold enough TAO for this amount and the network fee. Add TAO to it, or choose a smaller amount.
+          </p>
+          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+        </div>
         <p class="estimate">
           The credit is an estimate. The price can move until your payment is in a block, so you can get up to {TOLERANCE_PERCENT.toString()}%
           less. If it gets worse than that, nothing is bought and you pay only the network fee.

@@ -5,8 +5,9 @@
 //
 // then open http://127.0.0.1:8787/start/ . One server is the site, the KubeTEE gateway (see
 // local-gateway.ts) and a mock wallet that signs with //Alice or //Bob, the public keys of local chains.
-// Add ?wallet=none to see the page without a wallet, ?wallet=decline for a wallet that says no, or
-// ?wallet=silent for one that never answers. BONUS=off leaves out the deposit bonus.
+// Add ?wallet=none to see the page without a wallet, ?wallet=empty for a wallet whose first account holds
+// no TAO, ?wallet=decline for one that says no, or ?wallet=silent for one that never answers.
+// BONUS=off leaves out the deposit bonus.
 // NOW=2027-01-02T10:00:00Z moves the gateway's clock, for a browser whose clock is moved too.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
@@ -32,6 +33,7 @@ if (mode !== 'none') {
     { address: '${alice.address}', name: 'Test wallet', type: 'sr25519' },
     { address: '${bob.address}', name: 'Second wallet', type: 'sr25519' },
   ];
+  if (mode === 'empty') accounts.unshift({ address: '${SERVICE}', name: 'Empty wallet', type: 'sr25519' });
   const signPayload = async (payload) => {
     if (mode === 'decline') throw new Error('Cancelled');
     if (mode === 'silent') return new Promise(() => {});

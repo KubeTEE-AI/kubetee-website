@@ -31,6 +31,15 @@ export interface MintQuote {
   minimum: bigint;
 }
 
+/** An account must keep this much TAO to exist on the chain; a payment may not go below it. */
+const KEEP = 1_000n;
+
+/** Whether a wallet holds a payment, its fee and what must stay. Null while the balance or the price is not known. */
+export function holdsEnough(balance: bigint | null, quote: { tao: bigint; fee: bigint | null } | null): boolean | null {
+  if (balance === null || !quote) return null;
+  return balance >= quote.tao + (quote.fee ?? 0n) + KEEP;
+}
+
 type GammaFor = (tao: bigint) => Promise<bigint>;
 
 const PROBE = UNIT / 10n;
