@@ -424,12 +424,12 @@ export const mcpServices = [
   {
     name: 'Firecrawl',
     by: 'run by KubeTEE',
-    tools: 5,
+    tools: 4,
     does: 'Reads web pages for your agent. It can read one page, follow a whole website, or list the pages a site has, and hands the content back as clean text.',
     useFor: 'market and competitor research, reading supplier or regulator pages, keeping an internal knowledge base up to date.',
     inside: true,
     confidentiality:
-      'We run Firecrawl ourselves, inside our confidential computing environment. To do its job it contacts the public websites and search engines you ask about, so they see the address or the search words, as they would from any browser.',
+      'We run Firecrawl ourselves, inside our confidential computing environment. To do its job it contacts the public websites you ask about, so they see the address of the page, as they would from any browser.',
     link: 'https://www.firecrawl.dev/',
   },
   {
