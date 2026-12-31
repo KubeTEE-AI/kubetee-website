@@ -26,6 +26,8 @@ jobs:
         env:
           # Adds /start (README). Remove it to take the page down.
           PUBLIC_START_PAGE: production
+          # Adds /stake, and the link to it on /start. Remove it to take both down.
+          PUBLIC_STAKE_PAGE: production
         # CNAME + .nojekyll live in public/ so Astro copies them into dist/
         # inside the action's own upload-pages-artifact step.
 

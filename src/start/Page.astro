@@ -79,7 +79,9 @@ const config = startConfig(import.meta.env)!;
         <p id="keys-status" class="status" role="status"></p>
         <p class="hint">To add credit to this account, go on below.</p>
       </div>
-    </details>
+    </details>{import.meta.env.PUBLIC_STAKE_PAGE && ( // no space before it and no style rule: nothing of it is left without /stake
+      <p class="hint" style="margin: 0 0 16px; font-size: 15px">Hold SN90? <a href="/stake/#pay" target="_blank" rel="noopener">Pay with your staking rewards</a>.</p>
+    )}
 
     <ol class="steps">
       <li id="step-wallet">

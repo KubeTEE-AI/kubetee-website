@@ -1,6 +1,7 @@
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import Page from '../../src/stake/Page.astro';
+import StartPage from '../../src/start/Page.astro';
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -60,6 +61,20 @@ describe('/stake', () => {
     expect(text(part(html, 'account-form', 'open-file'))).toContain(
       'Without such a file you cannot pay here, and new accounts cannot be made on this site yet.',
     );
+  });
+  it('has one link on /start, and only when it is built', async () => {
+    vi.stubEnv('PUBLIC_START_PAGE', 'production');
+    const start = async (stake: string) => {
+      vi.stubEnv('PUBLIC_STAKE_PAGE', stake);
+      return (await AstroContainer.create()).renderToString(StartPage);
+    };
+    const open = await start('production');
+    expect(open.match(/href="\/stake/g)).toHaveLength(1);
+    expect(open).toContain('href="/stake/#pay"');
+    expect(text(open)).toContain('Hold SN90? Pay with your staking rewards .');
+    const closed = await start('');
+    expect(closed).not.toContain('href="/stake');
+    expect(text(closed)).not.toMatch(/stak|SN90/i);
   });
   it('promises nothing', async () => {
     expect(text(await page('production'))).not.toMatch(/\b(earn\w*|yields?|returns?|up to|APY|APR|per year|yearly|bonus)\b/i);

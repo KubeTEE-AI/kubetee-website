@@ -74,9 +74,12 @@ the last 30 days, and can stake, unstake, or pay for KubeTEE credit with staked 
 `src/stake/`, the tests in `tests/stake/`. Wallet, chain connection, signature check and payment steps
 are those of `src/start/`.
 
+`deploy.yml` sets `PUBLIC_STAKE_PAGE` to `production`, so the page is open. One link on `/start` leads to
+it. It has `noindex`, and no menu, sitemap, `llms.txt` or `llms-full.txt` names it.
+
 The page is **not part of the site** unless `PUBLIC_STAKE_PAGE` is set when it is built. It takes the
 values of `PUBLIC_START_PAGE`, on its own: `staging` and `production` use real TAO and SN90. Without
-it the site has no trace of the page, and `/start` is the same, byte for byte. A payment needs the
+it the site has no trace of the page, and `/start` has no link to it. A payment needs the
 account file that `/start` makes, so `/stake` alone cannot open a new account.
 
 Rules the code keeps, besides those of `/start`:
