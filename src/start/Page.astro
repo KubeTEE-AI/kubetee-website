@@ -108,6 +108,9 @@ const config = startConfig(import.meta.env)!;
           <p class="hint">Balance: <span id="balance">…</span></p>
         </div>
         <p id="wallet-status" class="status" role="status"></p>
+        <div id="more-tao">
+          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+        </div>
         <p class="hint">KubeTEE never asks for a seed phrase or a private key.</p>
       </li>
 
@@ -134,12 +137,10 @@ const config = startConfig(import.meta.env)!;
           <div><dt>Least credit, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
-        <div id="more-tao">
-          <p id="too-little" class="notice warn" role="status" hidden>
-            This wallet does not hold enough TAO for this amount and the network fee. Add TAO to it, or choose a smaller amount.
-          </p>
-          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
-        </div>
+        <p id="too-little" class="notice warn" role="status" hidden>
+          This wallet does not hold enough TAO for this amount and the network fee. <a href="#get-tao">Add TAO to it</a>, or choose a
+          smaller amount.
+        </p>
         <p class="estimate">
           The credit is an estimate. The price can move until your payment is in a block, so you can get up to {TOLERANCE_PERCENT.toString()}%
           less. If it gets worse than that, nothing is bought and you pay only the network fee.

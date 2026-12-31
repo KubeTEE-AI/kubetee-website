@@ -98,7 +98,7 @@ function selectKnownPayer() {
 
 async function lookForWallets() {
   const found = await findWallets();
-  show('more-tao', found.length > 0); // without a wallet, the same help is open in the first step
+  show('more-tao', found.length > 0); // without a wallet, the same help stands there open
   if (!found.length) {
     show('no-wallet', true);
     $('wallets').replaceChildren();
