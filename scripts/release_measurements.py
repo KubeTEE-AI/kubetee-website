@@ -227,6 +227,16 @@ def _is_protected_production_entry(
         return True
 
     previous = document.get("previous")
+    # The current release can be signed on another launch measurement before its
+    # replicas restart with it (another Kata version). That entry stays too.
+    try:
+        if (entry["image_ref"], entry["host_data"]) == (
+            document["provenance"]["image_ref"],
+            document["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"],
+        ):
+            return True
+    except (KeyError, TypeError):
+        pass
     if not isinstance(previous, dict):
         return False
     try:

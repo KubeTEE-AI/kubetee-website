@@ -71,6 +71,13 @@ class AgentReferenceTest(unittest.TestCase):
         self.assertIn("Its command `verify-headers` checks evidence that came in headers: exit code 3 means that no check failed", self.flat)
         self.assertIn("It cannot check the proof.", self.flat)
 
+    def test_evidence_of_a_provider_is_the_word_of_the_gateway_until_it_is_checked(self):
+        for needle in ("`X-KubeTEE-Backend-Evidence`", "`backend_evidence_digest`", "`X-KubeTEE-Stream-Evidence: 1`",
+                       "treat the answer as one without evidence", "this is the word of the gateway",
+                       "It never proves which model weights ran, nor that nobody can log a request",
+                       "https://kubetee.ai/docs/evidence-reference#provider-check"):
+            self.assertIn(needle, self.flat)
+
     def test_the_two_decision_routes_have_their_own_types(self):
         for needle in ("`predicate`", "`choices`", "`levels`", "`noul`", "`criteria`"):
             self.assertIn(needle, self.doc)
@@ -88,7 +95,7 @@ class AgentReferenceTest(unittest.TestCase):
         self.assertNotRegex(self.doc, r"(?i)\b\d+k (?:tokens|context)|context window of")
 
     def test_nothing_that_is_not_live_is_offered(self):
-        # Provider evidence is added with the release that turns it on. Client encryption ends at the gateway.
+        # Client encryption ends at the gateway.
         self.assertNotRegex(self.doc, r"(?i)end-to-end")
         # Listed by the gateway's tools/list, and turned off.
         self.assertNotIn("litellm_publish_artifact", self.doc.split("Tools whose name starts with `litellm_`")[0])

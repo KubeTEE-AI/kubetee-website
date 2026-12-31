@@ -1,11 +1,11 @@
 ---
 import ServiceLayout from '../layouts/ServiceLayout.astro';
-import { checked, models, boards, rivalNote } from '../data/services';
+import { checked, boardsChecked, models, boards, rivalNote } from '../data/services';
 import { prices, usd, saving, inTee, ourSource } from '../data/prices';
 
 const title = 'AI models in confidential computing (TEE) — KubeTEE';
 const description =
-  'The open AI models KubeTEE serves, with a TEE label on each one that runs in a TEE: what each is good for, its published results, and the closest models from Anthropic, OpenAI and xAI.';
+  'The open AI models KubeTEE serves, with a TEE label on each one that runs in a TEE: what each is good for, its published results, and how it scores next to Claude 5.6 and models from OpenAI and xAI.';
 
 const kinds = [...new Set(models.map((m) => m.kind))];
 ---
@@ -36,8 +36,8 @@ const kinds = [...new Set(models.map((m) => m.kind))];
         <p class="body-text">
           Each model below shows two things. First, the results its maker
           publishes, and for some models a result we measured ourselves,
-          marked as ours. Second, how it scores next to the closest current models
-          from Anthropic, OpenAI and xAI on the same independent public
+          marked as ours. Second, how it scores next to current models from
+          Anthropic, OpenAI and xAI on the same independent public
           leaderboards, so the figures are like for like. {rivalNote}
         </p>
         <ul class="notes">
@@ -50,7 +50,8 @@ const kinds = [...new Set(models.map((m) => m.kind))];
             ))
           }
           <li>
-            All figures were read on {checked}. They change as labs release
+            The figures in the tables were read on {boardsChecked}, all others
+            on {checked} unless a card says so. They change as labs release
             new models, and tests run by a maker are not directly comparable
             with tests run by someone else.
           </li>
@@ -97,7 +98,7 @@ const kinds = [...new Set(models.map((m) => m.kind))];
                   {m.resultsNote && <p class="none">{m.resultsNote}</p>}
                 </div>
                 <div class="model-vs">
-                  <h5>{m.compareHeading ?? 'Closest from Anthropic, OpenAI and xAI'}</h5>
+                  <h5>{m.compareHeading ?? 'Next to Claude 5.6, OpenAI and xAI'}</h5>
                   {m.compare && (
                     <div class="table-wrap" role="region" aria-label={`${m.name} compared`} tabindex="0">
                       <table>

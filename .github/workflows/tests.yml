@@ -85,7 +85,12 @@ jobs:
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test the /start page
+        run: pnpm test
+
       - name: Build the site
+        env:
+          PUBLIC_START_PAGE: production # as in deploy.yml
         run: pnpm build
 
       - name: Check the built pages exist
@@ -97,3 +102,8 @@ jobs:
         env:
           DOCS_DIST: dist
         run: python3 -m unittest -v tests.test_docs_pages
+
+      - name: Check /start is public
+        run: |
+          grep -q '/start</loc>\|/start/</loc>' dist/sitemap-0.xml
+          ! grep -q noindex dist/start/index.html
