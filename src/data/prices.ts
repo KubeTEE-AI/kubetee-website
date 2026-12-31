@@ -63,7 +63,6 @@ export const prices: PriceRow[] = [
     basis: "at DeepSeek's peak hours",
     note: "DeepSeek's peak-hours price. Its off-peak price, $0.15 / $0.60, is lower than ours.",
   },
-  { id: 'amazon/ergo-1.0-tee', name: 'Amazon Ergo 1.0', status: 'Deprecated on 31 December 2026', maker: 'Amazon', use: 'Software engineering by AI agents', unit: tokens, ours: [0.85, 2.65], theirs: [1.0, 3.0], src: 'https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-amazon-ergo-1-0.html' },
   {
     id: 'tencent/hy4.1-flash-tee',
     name: 'Hy4.1 Flash',
@@ -135,7 +134,6 @@ export const cachedInput: Record<string, number> = {
   'z-ai/glm-5.3-tee': 0.26,
   'z-ai/glm-5.3-flash-tee': 0.03,
   'deepseek/deepseek-v4.1-flash-1214-tee': 0.006,
-  'amazon/ergo-1.0-tee': 0.032725,
   'tencent/hy4.1-flash-tee': 0.015,
   'qwen/qwen4-35b-a3b-tee': 0.003,
   'thinkingmachines/inkling-2-mini-tee': 0.02838,

@@ -223,24 +223,6 @@ export const models: Model[] = [
       'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards, at a much lower cost: in LiveBench, a solved task cost $0.16, against $3.17 with Claude Sonnet 5.6. Above Grok 4.7 on every board that lists both. Above GPT-6.1 Terra on Terminal-Bench 4.1 and the Vals Index, and below it on the Intelligence Index and LiveBench.',
   },
   {
-    id: 'amazon/ergo-1.0-tee',
-    name: 'Amazon Ergo 1.0',
-    maker: 'Amazon',
-    kind: 'Chat',
-    notice:
-      'Deprecated on 31 December 2026. It answers until that date and can be withdrawn after it without further notice. For software work by AI agents, use DeepSeek V4.1 Flash 1214 or Kimi K3.1 Pro.',
-    goodFor:
-      'software engineering by AI agents and long professional tasks. It works with text only.',
-    results: [
-      { value: '74.2', label: 'DeepSWE: fixing real software problems', src: 'https://www.aboutamazon.com/amazon-ergo' },
-      { value: '46.2', label: 'Terminal-Bench 4.0: software tasks done in a computer terminal', src: 'https://www.aboutamazon.com/amazon-ergo' },
-      { value: '86.2', label: 'GDPval-AA 1.0: everyday professional work', src: 'https://www.aboutamazon.com/amazon-ergo' },
-    ],
-    compare: compare('Amazon Ergo 1.0', { aa: '35', tb: '33.9%', vals: '56.59%', lb: '60.5', cost: '$0.74' }, small),
-    versus:
-      'Below Claude Sonnet 5.6 and Claude Opus 5.6 on all four boards. Level with Grok 4.7 on the Intelligence Index, a little below it on Terminal-Bench 4.1 and LiveBench, and ahead of GPT-6 Luna. The Vals Index also lists a newer entry, Ergo 1.0 (12/11/26), at 57.48%.',
-  },
-  {
     id: 'tencent/hy4.1-flash-tee',
     name: 'Hy4.1 Flash',
     maker: 'Tencent',
