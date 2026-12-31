@@ -89,6 +89,8 @@ jobs:
         run: pnpm test
 
       - name: Build the site
+        env:
+          PUBLIC_START_PAGE: production # as in deploy.yml
         run: pnpm build
 
       - name: Check the built pages exist
@@ -101,23 +103,20 @@ jobs:
           DOCS_DIST: dist
         run: python3 -m unittest -v tests.test_docs_pages
 
-      # /start handles payments: it must stay out of the site until it is switched on.
-      - name: Check /start is built only when asked
+      - name: Check /start is public
         run: |
-          test ! -e dist/start
-          PUBLIC_START_PAGE=production pnpm build --outDir dist-start
-          grep -q '<meta name="robots" content="noindex"' dist-start/start/index.html
-          # Open, not announced: it only adds files. No menu, page, sitemap or llms.txt changes.
-          diff -r dist dist-start | tee start.diff
-          test "$(grep -vc '^Only in dist-start' start.diff)" = 0
+          grep -q '/start</loc>\|/start/</loc>' dist/sitemap-0.xml
+          ! grep -q noindex dist/start/index.html
 
-      # The same for /stake. Without it, /start holds no code of it either.
+      # /stake handles staking and payments: it must stay out of the site until it is switched on.
       - name: Check /stake is built only when asked
+        env:
+          PUBLIC_START_PAGE: production
         run: |
           test ! -e dist/stake
-          test ! -e dist-start/stake
-          test -z "$(grep -rlE 'addStakeLimit|removeStakeLimit|mintGammaWithStake' dist dist-start)"
+          test -z "$(grep -rlE 'addStakeLimit|removeStakeLimit|mintGammaWithStake' dist)"
           PUBLIC_STAKE_PAGE=production pnpm build --outDir dist-stake
           grep -q '<meta name="robots" content="noindex"' dist-stake/stake/index.html
-          diff -r dist dist-stake | tee stake.diff
-          test "$(grep -vc '^Only in dist-stake' stake.diff)" = 0
+          # Open, not announced: no menu, page, sitemap or llms.txt changes. /start shares scripts with it.
+          diff -r -x _astro -x start dist dist-stake | tee stake.diff
+          test "$(cat stake.diff)" = 'Only in dist-stake: stake'

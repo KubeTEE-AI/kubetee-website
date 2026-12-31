@@ -42,14 +42,7 @@ The page is **not part of the site** unless `PUBLIC_START_PAGE` is set when it i
 | `production` | `llm.kubetee.ai` | Bittensor mainnet |
 | `local` | `127.0.0.1:8787` | a local test chain |
 
-It goes public in two separate steps:
-
-1. **Open:** set `PUBLIC_START_PAGE: production` as `env` of the build step in
-   `.github/workflows/deploy.yml`. The page is then at `/start` for whoever knows the address. It has
-   `noindex`, and no menu, page, sitemap, `llms.txt` or `llms-full.txt` names it; the tests check that
-   the rest of the site stays the same, byte for byte.
-2. **Announce:** a change of its own that drops `noindex` in `src/start/Page.astro` and the sitemap
-   filter in `astro.config.mjs`, and adds the links.
+`deploy.yml` sets it to `production`. Without it, links to the page lead nowhere.
 
 The gateway answers signed requests from the origin `https://kubetee.ai` only, so a staging or
 production build served from anywhere else shows prices but cannot finish.

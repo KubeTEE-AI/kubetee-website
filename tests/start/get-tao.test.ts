@@ -30,7 +30,7 @@ beforeAll(async () => {
   page = await container.renderToString(Page);
 });
 
-describe('the part "New to TAO?"', () => {
+describe('the part "New to TAO or don\'t have a wallet?"', () => {
   it('names TAO.com, SubWallet, Talisman, then an exchange, by their official pages', () => {
     expect(tags(part, 'a').map((tag) => /href="([^"]+)"/.exec(tag)![1])).toEqual([
       'https://www.tao.com/',
@@ -61,7 +61,7 @@ describe('the part "New to TAO?"', () => {
   });
   it('says who sells, what can stop a purchase and what KubeTEE does not do', () => {
     const said = text(part);
-    expect(said).toMatch(/^ ?New to TAO\?/);
+    expect(said).toMatch(/^ ?New to TAO or don.t have a wallet\?/);
     for (const line of [
       'TAO is the coin of the Bittensor network',
       'checks your identity',
@@ -112,12 +112,17 @@ describe('/start without a wallet', () => {
 
 describe('/start with a wallet', () => {
   const quote = { tao: UNIT, fee: 700_000n };
-  it('keeps the part closed and one click away, next to the amount', () => {
-    const more = element(element(page, 'step-amount'), 'more-tao');
+  it('keeps the part closed and one click away, in the first step', () => {
+    const more = element(element(page, 'step-wallet'), 'more-tao');
     expect(tags(more, 'details')[0]).toContain('id="get-tao"');
     expect(tags(more, 'details')[0]).not.toMatch(/\sopen\b/);
-    expect(element(more, 'too-little')).toMatch(/^<p[^>]*\shidden/);
-    expect(text(element(more, 'too-little'))).toContain('does not hold enough TAO for this amount');
+    expect(tags(element(page, 'step-amount'), 'details')).toEqual([]);
+  });
+  it('says next to the amount when the wallet holds too little, and leads to the part', () => {
+    const warning = element(element(page, 'step-amount'), 'too-little');
+    expect(warning).toMatch(/^<p[^>]*\shidden/);
+    expect(text(warning)).toContain('does not hold enough TAO for this amount');
+    expect(warning).toContain('href="#get-tao"');
   });
   it('knows a wallet with enough TAO, to the last unit', () => {
     // The payment, its fee, and what an account must keep to exist.

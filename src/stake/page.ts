@@ -624,7 +624,8 @@ function renderTaoHelp() {
   // Only when it begins or ends: the visitor may open or close it in between.
   if (!reason || !tooLittle) $<HTMLDetailsElement>('get-tao').open = !!reason;
   tooLittle = reason;
-  $('too-little').textContent = reason;
+  $('too-little-reason').textContent = reason;
+  show('too-little', !!reason);
 }
 
 function render() {

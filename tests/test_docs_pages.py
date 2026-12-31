@@ -148,6 +148,8 @@ class DocsPagesTest(unittest.TestCase):
 
     def test_the_site_links_the_documentation_from_its_header_and_footer(self):
         for f, page in self.site.items():
+            if f == DIST / "start" / "index.html":
+                continue  # no menu: a click must not leave a payment
             for scope in ("header", "footer"):
                 self.assertIn("/docs", page.scopes[scope], "%s: %s" % (f.relative_to(DIST), scope))
 

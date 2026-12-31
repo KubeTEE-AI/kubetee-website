@@ -17,13 +17,12 @@ const config = startConfig(import.meta.env)!;
 ---
 
 <Layout
-  title="Get an API key — KubeTEE"
+  title="Open an account — KubeTEE"
   description="Pay with TAO from your own wallet and get a KubeTEE API key. No agent and no command line."
   path="/start"
 >
   <Fragment slot="head">
     <meta http-equiv="Content-Security-Policy" content={contentSecurityPolicy(config)} />
-    <meta name="robots" content="noindex" />
     <meta name="referrer" content="no-referrer" />
   </Fragment>
 
@@ -39,8 +38,8 @@ const config = startConfig(import.meta.env)!;
     )}
     {config.mode === 'local' && <p class="notice warn">Local test chain. No real TAO.</p>}
 
-    <h1>Get an API key</h1>
-    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE.</p>
+    <h1>Open an account</h1>
+    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE. No sign-up form, no email, no name, no phone number, no credit card, no subscription.</p>
     <p class="hint intro">
       Your wallet pays. A small account file owns the credit. The key uses it. See <a href="/docs/models#models" target="_blank" rel="noopener">what a
       model costs</a> and <a href="/docs/keys" target="_blank" rel="noopener">how credit works</a>.
@@ -109,6 +108,9 @@ const config = startConfig(import.meta.env)!;
           <p class="hint">Balance: <span id="balance">…</span></p>
         </div>
         <p id="wallet-status" class="status" role="status"></p>
+        <div id="more-tao">
+          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+        </div>
         <p class="hint">KubeTEE never asks for a seed phrase or a private key.</p>
       </li>
 
@@ -135,12 +137,10 @@ const config = startConfig(import.meta.env)!;
           <div><dt>Least credit, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
-        <div id="more-tao">
-          <p id="too-little" class="notice warn" role="status" hidden>
-            This wallet does not hold enough TAO for this amount and the network fee. Add TAO to it, or choose a smaller amount.
-          </p>
-          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
-        </div>
+        <p id="too-little" class="notice warn" role="status" hidden>
+          This wallet does not hold enough TAO for this amount and the network fee. <a href="#get-tao">Add TAO to it</a>, or choose a
+          smaller amount.
+        </p>
         <p class="estimate">
           The credit is an estimate. The price can move until your payment is in a block, so you can get up to {TOLERANCE_PERCENT.toString()}%
           less. If it gets worse than that, nothing is bought and you pay only the network fee.

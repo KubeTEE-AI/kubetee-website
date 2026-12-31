@@ -34,5 +34,5 @@ export default defineConfig({
   // Astro 7 defaults to JSX whitespace rules, which drop the space between text and
   // inline elements written on separate lines. Keep the HTML-aware behaviour of Astro 5.
   compressHTML: true,
-  integrations: [sitemap({ filter: (page) => !/\/(start|stake)\b/.test(page) }), startPage, stakePage],
+  integrations: [sitemap({ filter: (page) => !/\/stake\b/.test(page) }), startPage, stakePage],
 });

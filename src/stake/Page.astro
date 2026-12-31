@@ -66,6 +66,9 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <p id="rewards-dates" class="hint"></p>
         </div>
         <p id="wallet-status" class="status" role="status"></p>
+        <div id="more-tao" hidden>
+          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+        </div>
         <p class="hint">KubeTEE never asks for a seed phrase or a private key.</p>
       </section>
 
@@ -158,10 +161,9 @@ const hasStart = !!import.meta.env.PUBLIC_START_PAGE;
           <div><dt id="q-least-label">Least SN90, if the price moves</dt><dd id="q-least">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
-        <div id="more-tao" hidden>
-          <p id="too-little" class="notice warn" role="status"></p>
-          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
-        </div>
+        <p id="too-little" class="notice warn" role="status" hidden>
+          <span id="too-little-reason"></span> <a href="#get-tao">Get TAO</a>
+        </p>
         <p id="leftover" class="notice"></p>
         <p id="burn" class="notice error" hidden>
           This SN90 is <span id="burn-from"></span>burned. It cannot come back, and the credit cannot be refunded, moved or turned back into TAO or SN90.

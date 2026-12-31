@@ -23,6 +23,9 @@ jobs:
 
       - name: Install, build, and upload site
         uses: withastro/action@a8b97df764791eb61fbf3338ef713b0e61ae05c5 # v6.1.4
+        env:
+          # Adds /start (README). Remove it to take the page down.
+          PUBLIC_START_PAGE: production
         # CNAME + .nojekyll live in public/ so Astro copies them into dist/
         # inside the action's own upload-pages-artifact step.
 

@@ -18,14 +18,19 @@ describe('/stake', () => {
   it('has the help of /start open when no wallet is found, and nothing else to say there', async () => {
     const block = part(await page(), 'no-wallet', 'connected');
     expect(block).toMatch(/<details[^>]*\sopen\b/);
-    expect(text(block)).toMatch(/No Bittensor wallet was found in this browser\. New to TAO\?/);
+    expect(text(block)).toMatch(/No Bittensor wallet was found in this browser\. New to TAO or don.t have a wallet\?/);
     expect(block).not.toContain('Polkadot.js');
   });
-  it('has it closed next to the amount otherwise', async () => {
-    const block = part(await page(), 'more-tao', 'leftover');
+  it('has it closed with the wallet otherwise, and next to the amount the way to it', async () => {
+    const html = await page();
+    const block = part(html, 'more-tao', 'action');
     expect(block).toMatch(/^id="more-tao" hidden/);
     expect(block).toMatch(/<details id="get-tao"/);
     expect(block).not.toMatch(/<details[^>]*\sopen\b/);
+    const warning = part(html, 'too-little', 'leftover');
+    expect(warning).toMatch(/^id="too-little"[^>]*\shidden/);
+    expect(warning).toContain('href="#get-tao"');
+    expect(warning).not.toContain('<details');
   });
   it('has a place for the validator right before the button, and in the warning about the burned SN90', async () => {
     const html = await page();
