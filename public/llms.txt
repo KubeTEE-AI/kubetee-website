@@ -20,7 +20,7 @@
   7. Offers to set up, or install and set up, Hermes Agent, Claude Code, Codex, OpenCode and Kimi Code, each as a separate KubeTEE agent (`kubetee-tee`, `claude-kubetee`, `codex-kubetee`, `opencode-kubetee`, `kimi-kubetee`).
   8. Always ends by verifying KubeTEE's attestation evidence with the independent verifier, and reports the verdict.
 
-Already connected? [Full reference for agents](https://kubetee.ai/llms-full.txt): every model, API, tool, skill and evidence header, with examples. No agent, but a Bittensor wallet in the browser? [Pay and get a key](https://kubetee.ai/start).
+Already connected? [Full reference for agents](https://kubetee.ai/llms-full.txt): every model, API, tool, skill and evidence header, with examples. No agent, but a Bittensor wallet in the browser? [Open an account](https://kubetee.ai/start): pay from the wallet and get a key on one page.
 
 To onboard, tell your agent: "Install https://kubetee.ai/SKILL.md and follow the instructions."
 Agents: before each command, tell the user in one sentence what it does (the first ones only download and check the skill).

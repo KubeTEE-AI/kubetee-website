@@ -17,7 +17,7 @@ const config = startConfig(import.meta.env)!;
 ---
 
 <Layout
-  title="Get an API key — KubeTEE"
+  title="Open an account — KubeTEE"
   description="Pay with TAO from your own wallet and get a KubeTEE API key. No agent and no command line."
   path="/start"
 >
@@ -38,8 +38,8 @@ const config = startConfig(import.meta.env)!;
     )}
     {config.mode === 'local' && <p class="notice warn">Local test chain. No real TAO.</p>}
 
-    <h1>Get an API key</h1>
-    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE.</p>
+    <h1>Open an account</h1>
+    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE. No email, no credit card, no subscription.</p>
     <p class="hint intro">
       Your wallet pays. A small account file owns the credit. The key uses it. See <a href="/docs/models#models" target="_blank" rel="noopener">what a
       model costs</a> and <a href="/docs/keys" target="_blank" rel="noopener">how credit works</a>.

@@ -92,6 +92,16 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
           services — inference, agents, and batch jobs inside hardware-secured
           Trusted Execution Environments.
         </p>
+        <div class="hero-account">
+          <a class="hero-open" href="/start">Open an account</a>
+          <ul class="hero-none">
+            <li>No email</li>
+            <li>No credit card</li>
+            <li>No subscription</li>
+          </ul>
+          <p>Pay with TAO from your own wallet, from $5. Your API key is normally there within a minute.</p>
+        </div>
+        <p class="hero-alt-title">Or let your AI agent do it for you:</p>
         <div class="hero-cta">
           <button
             type="button"
@@ -119,12 +129,6 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
           <a class="hero-alt-download" href="https://hermesagent.com/#downloads" rel="noopener">
             Download Hermes Agent
           </a>
-        </div>
-        <div class="hero-alt">
-          <p class="hero-alt-title">
-            Without an agent: pay with TAO from your own wallet and get a key on the same page.
-          </p>
-          <a class="hero-alt-download" href="/start">Get an API key</a>
         </div>
       </div>
     </section>
@@ -250,7 +254,7 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
         <a href="/agent-tools">Agent Tools</a>
         <a href="/skills-hub">Skills Hub</a>
         <a href="/docs">Docs</a>
-        <a href="/start">Get an API key</a>
+        <a href="/start">Open an account</a>
         <a href="/dashboard">Dashboard</a>
         <a href="https://github.com/KubeTEE-AI" rel="noopener">GitHub</a>
         <a href="https://discord.gg/KUeXm9XQG4" rel="noopener">Discord</a>
@@ -462,6 +466,50 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
     justify-content: center;
     gap: 16px;
     flex-wrap: wrap;
+  }
+
+  .hero-account {
+    margin-bottom: 44px;
+    font-size: 15px;
+    color: var(--text-muted);
+  }
+
+  .hero-open {
+    display: inline-block;
+    padding: 14px 32px;
+    border-radius: 8px;
+    background: var(--accent);
+    color: #0b1a09;
+    font-size: 18px;
+    font-weight: 700;
+    text-decoration: none;
+    transition: all 0.15s ease;
+  }
+
+  .hero-open:hover {
+    background: var(--accent-strong);
+  }
+
+  .hero-open:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 3px;
+  }
+
+  .hero-none {
+    display: flex;
+    justify-content: center;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    margin: 18px 0 8px;
+    padding: 0;
+    list-style: none;
+    font-weight: 600;
+    color: var(--text);
+  }
+
+  .hero-none li::before {
+    content: '✓ ';
+    color: var(--accent);
   }
 
   .install-box {
