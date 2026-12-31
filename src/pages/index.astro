@@ -94,6 +94,7 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
         </p>
         <div class="hero-account">
           <a class="hero-open" href="/start">Open an account</a>
+          <p class="hero-signature">The most secure sign-up: only a cryptographic signature from your wallet.</p>
           <ul class="hero-none">
             <li>No sign-up form</li>
             <li>No email</li>
@@ -491,6 +492,12 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
   .hero-open:focus-visible {
     outline: 2px solid var(--accent);
     outline-offset: 3px;
+  }
+
+  .hero-signature {
+    margin-top: 18px;
+    font-size: 16px;
+    color: var(--text);
   }
 
   .hero-none {
