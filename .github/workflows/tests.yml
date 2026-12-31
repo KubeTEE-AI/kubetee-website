@@ -85,12 +85,13 @@ jobs:
       - name: Install the locked dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Test the /start page
+      - name: Test the /start and /stake pages
         run: pnpm test
 
       - name: Build the site
         env:
-          PUBLIC_START_PAGE: production # as in deploy.yml
+          PUBLIC_START_PAGE: production # both as in deploy.yml
+          PUBLIC_STAKE_PAGE: production
         run: pnpm build
 
       - name: Check the built pages exist
@@ -107,3 +108,23 @@ jobs:
         run: |
           grep -q '/start</loc>\|/start/</loc>' dist/sitemap-0.xml
           ! grep -q noindex dist/start/index.html
+
+      # /stake handles staking and payments. It is open, and only /start leads to it.
+      - name: Check /stake is open and not announced
+        run: |
+          grep -q '<meta name="robots" content="noindex"' dist/stake/index.html
+          test -z "$(grep -l /stake dist/sitemap-0.xml dist/llms.txt dist/llms-full.txt)"
+          test "$(grep -rl --include='*.html' 'href="/stake' dist)" = dist/start/index.html
+
+      # It must be possible to take it down: without the setting nothing of it is left.
+      - name: Check a build without /stake has no trace of it
+        env:
+          PUBLIC_START_PAGE: production
+        run: |
+          pnpm build --outDir dist-closed
+          test ! -e dist-closed/stake
+          test -z "$(find dist-closed -name '*sn90-pools*')"
+          test -z "$(grep -rlE 'addStakeLimit|removeStakeLimit|mintGammaWithStake|/stake/' dist-closed)"
+          # No menu, page, sitemap or llms.txt differs. /start has the link and shares scripts with /stake.
+          diff -r -x _astro -x start dist-closed dist | tee stake.diff
+          test "$(cat stake.diff)" = 'Only in dist: stake'

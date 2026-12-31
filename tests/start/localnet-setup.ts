@@ -3,13 +3,16 @@
 //   docker run --rm -p 127.0.0.1:9944:9944 ghcr.io/raofoundation/subtensor-localnet:v603
 //
 // It signs with //Alice and //Bob, public development keys that only a local chain funds, and refuses
-// any chain that is not local.
+// any chain that is not local. LOCAL_RPC=ws://127.0.0.1:<port> names another local chain, for tests side by
+// side; give each container its own `--network`, or the chains find each other and stop.
+import { type AddressInfo, connect, createServer, type Socket } from 'node:net';
 import { ApiPromise, WsProvider } from '@polkadot/api';
+import type { Signer } from '@polkadot/api/types';
 import { Keyring } from '@polkadot/keyring';
 import type { KeyringPair } from '@polkadot/keyring/types';
 import { u8aToHex } from '@polkadot/util';
 
-export const LOCAL_RPC = 'ws://127.0.0.1:9944';
+export const LOCAL_RPC = process.env.LOCAL_RPC || 'ws://127.0.0.1:9944';
 export const LOCAL_NETUID = 1;
 
 export async function localChain() {
@@ -67,4 +70,33 @@ export async function enableGamma(service: string) {
   const feed = (price = 170_000_000_000n) => send(api, subtensorModule.feedTaoUsdPrice(price), bob);
   await feed();
   return { api, alice, bob, feed };
+}
+
+/** Signs what a wallet extension is given: the JSON payload, not the page's own objects. */
+export function extensionSigner(api: ApiPromise, pair: KeyringPair, prompts: any[]): Signer {
+  return {
+    signPayload: async (payload) => {
+      prompts.push(payload);
+      const raw = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version });
+      return { id: prompts.length, ...raw.sign(pair) };
+    },
+  };
+}
+
+/** A way to the local chain that the test can cut. The page's connection comes back by itself, as in a browser. */
+export async function shakyConnection(onNews = () => {}) {
+  const sockets = new Set<Socket>();
+  const proxy = createServer((near) => {
+    const far = connect(Number(new URL(LOCAL_RPC).port), '127.0.0.1');
+    for (const [one, other] of [[near, far], [far, near]]) {
+      sockets.add(one);
+      one.pipe(other);
+      one.on('error', () => {}).on('close', () => other.destroy());
+    }
+    // The node's first word on a transaction: it has it.
+    far.on('data', (data) => data.includes('author_extrinsicUpdate') && onNews());
+  });
+  await new Promise<void>((resolve) => proxy.listen(0, '127.0.0.1', resolve));
+  const { port } = proxy.address() as AddressInfo;
+  return { rpc: `ws://127.0.0.1:${port}`, cut: () => sockets.forEach((socket) => socket.destroy()), close: () => proxy.close() };
 }

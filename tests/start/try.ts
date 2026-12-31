@@ -7,11 +7,12 @@
 // local-gateway.ts) and a mock wallet that signs with //Alice or //Bob, the public keys of local chains.
 // Add ?wallet=none to see the page without a wallet, ?wallet=empty for a wallet whose first account holds
 // no TAO, ?wallet=decline for one that says no, or ?wallet=silent for one that never answers.
-// BONUS=off leaves out the deposit bonus.
+// BONUS=off leaves out the deposit bonus. WALLETS=//One,//Two signs with other development keys.
 // NOW=2027-01-02T10:00:00Z moves the gateway's clock, for a browser whose clock is moved too.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join, normalize } from 'node:path';
+import { Keyring } from '@polkadot/keyring';
 import { localGateway } from './local-gateway.ts';
 import { enableGamma, LOCAL_NETUID } from './localnet-setup.ts';
 
@@ -19,7 +20,9 @@ const SERVICE = process.env.PUBLIC_START_SERVICE || '5EKtGWqskt8qBqdAZ78pSWRCYRu
 const DIST = process.env.DIST || 'dist';
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
 
-const { api, alice, bob, feed } = await enableGamma(SERVICE);
+const { api, feed } = await enableGamma(SERVICE);
+const keyring = new Keyring({ type: 'sr25519', ss58Format: 42 });
+const [first, second] = (process.env.WALLETS || '//Alice,//Bob').split(',').map((uri) => keyring.addFromUri(uri));
 setInterval(() => feed().catch((error) => console.error('price feed:', error.message)), 10_000);
 const spent = async (hotkey: string) =>
   ((await api.query.subtensorModule.gammaSpent(LOCAL_NETUID, SERVICE, hotkey)) as any).toBigInt() as bigint;
@@ -30,8 +33,8 @@ const MOCK_WALLET = `
 const mode = new URLSearchParams(location.search).get('wallet');
 if (mode !== 'none') {
   const accounts = [
-    { address: '${alice.address}', name: 'Test wallet', type: 'sr25519' },
-    { address: '${bob.address}', name: 'Second wallet', type: 'sr25519' },
+    { address: '${first.address}', name: 'Test wallet', type: 'sr25519' },
+    { address: '${second.address}', name: 'Second wallet', type: 'sr25519' },
   ];
   if (mode === 'empty') accounts.unshift({ address: '${SERVICE}', name: 'Empty wallet', type: 'sr25519' });
   const signPayload = async (payload) => {
@@ -53,7 +56,7 @@ createServer(async (request, response) => {
     let body = '';
     for await (const chunk of request) body += chunk;
     const payload = JSON.parse(body);
-    const pair = payload.address === bob.address ? bob : alice;
+    const pair = payload.address === second.address ? second : first;
     const signed = api.registry.createType('ExtrinsicPayload', payload, { version: payload.version }).sign(pair);
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ id: 1, ...signed }));
   } else {

@@ -25,10 +25,10 @@
 //   node scripts/fetch-gamma-data.mjs            # write src/data/gamma.json
 //   node scripts/fetch-gamma-data.mjs --dry-run  # print, write nothing
 
-import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { archiveUrls, BLOCK_MS, DAY_MS, readLe, rpcClient, sleep, ss58ToHex, subtensorItem, TIMESTAMP_NOW, u16Le } from './chain.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const OUT = join(__dirname, '..', 'src', 'data', 'gamma.json');
@@ -44,10 +44,6 @@ const SERVICE_URL = 'https://llm.kubetee.ai/gamma/services.json';
 const START_DAY = '2026-12-03';
 const FLOOR_BLOCK = 9_640_000;
 
-const RPC_URLS = (process.env.GAMMA_RPC_URL ?? 'https://archive.chain.opentensor.ai')
-  .split(',')
-  .map((s) => s.trim())
-  .filter(Boolean);
 const TAOSTATS_API = 'https://api.taostats.io';
 const TAOSTATS_KEY = process.env.TAOSTATS_API_KEY;
 
@@ -55,144 +51,18 @@ const REQUEST_TIMEOUT_MS = 30_000;
 const MAX_ATTEMPTS = 6;
 const BACKOFF_BASE_MS = 5_000;       // 5s, 10s, 20s, 40s, 80s
 const RPC_MIN_INTERVAL_MS = 250;     // the public endpoint answers 429 to bursts
-const BLOCK_MS = 12_000;             // finney block time
-const DAY_MS = 86_400_000;
 const UNIT = 1_000_000_000n; // gamma, alpha and TAO all use 10^9 base units
 
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fail = (msg) => {
   console.error(`fetch-gamma-data: ${msg}`);
   process.exit(1);
 };
 
-// --- twox128 (two xxHash64 rounds), for storage key prefixes ---
-const M = (1n << 64n) - 1n;
-const P1 = 11400714785074694791n;
-const P2 = 14029467366897019727n;
-const P3 = 1609587929392839161n;
-const P4 = 9650029242287828579n;
-const P5 = 2870177450012600261n;
-const rotl = (x, r) => ((x << r) | (x >> (64n - r))) & M;
-const readLe = (b, i, n) => {
-  let v = 0n;
-  for (let k = n - 1; k >= 0; k--) v = (v << 8n) | BigInt(b[i + k]);
-  return v;
-};
-const xxRound = (acc, input) => (rotl((acc + input * P2) & M, 31n) * P1) & M;
-const xxMerge = (h, v) => (((h ^ xxRound(0n, v)) * P1) + P4) & M;
-function xxh64(b, seed) {
-  const n = b.length;
-  let i = 0;
-  let h;
-  if (n >= 32) {
-    let v1 = (seed + P1 + P2) & M;
-    let v2 = (seed + P2) & M;
-    let v3 = seed;
-    let v4 = (seed - P1) & M;
-    for (; i <= n - 32; i += 32) {
-      v1 = xxRound(v1, readLe(b, i, 8));
-      v2 = xxRound(v2, readLe(b, i + 8, 8));
-      v3 = xxRound(v3, readLe(b, i + 16, 8));
-      v4 = xxRound(v4, readLe(b, i + 24, 8));
-    }
-    h = (rotl(v1, 1n) + rotl(v2, 7n) + rotl(v3, 12n) + rotl(v4, 18n)) & M;
-    h = xxMerge(xxMerge(xxMerge(xxMerge(h, v1), v2), v3), v4);
-  } else {
-    h = (seed + P5) & M;
-  }
-  h = (h + BigInt(n)) & M;
-  for (; i <= n - 8; i += 8) {
-    h = ((rotl(h ^ xxRound(0n, readLe(b, i, 8)), 27n) * P1) + P4) & M;
-  }
-  if (i <= n - 4) {
-    h = ((rotl(h ^ ((readLe(b, i, 4) * P1) & M), 23n) * P2) + P3) & M;
-    i += 4;
-  }
-  for (; i < n; i++) h = (rotl(h ^ ((BigInt(b[i]) * P5) & M), 11n) * P1) & M;
-  h ^= h >> 33n;
-  h = (h * P2) & M;
-  h ^= h >> 29n;
-  h = (h * P3) & M;
-  h ^= h >> 32n;
-  return h;
-}
-const hexLe64 = (v) => {
-  let s = '';
-  for (let k = 0n; k < 8n; k++) s += Number((v >> (8n * k)) & 255n).toString(16).padStart(2, '0');
-  return s;
-};
-const twox128 = (text) => {
-  const b = new TextEncoder().encode(text);
-  return hexLe64(xxh64(b, 0n)) + hexLe64(xxh64(b, 1n));
-};
-// Known answer: the System.Number storage key every Substrate chain shares.
-if (twox128('System') + twox128('Number')
-  !== '26aa394eea5630e07c48ae0c9558cef702a5c1b19ab7a04f536c519aca4983ac') {
-  fail('twox128 self-check failed');
-}
-
-// --- SS58 (prefix 42) ---
-const B58 = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-function ss58ToHex(address) {
-  let n = 0n;
-  for (const c of address) {
-    const d = B58.indexOf(c);
-    if (d < 0) fail(`bad SS58 address ${address}`);
-    n = n * 58n + BigInt(d);
-  }
-  const raw = Buffer.from(n.toString(16).padStart(70, '0'), 'hex'); // 1 + 32 + 2
-  const sum = createHash('blake2b512')
-    .update(Buffer.concat([Buffer.from('SS58PRE'), raw.subarray(0, 33)]))
-    .digest();
-  if (raw.length !== 35 || raw[33] !== sum[0] || raw[34] !== sum[1]) {
-    fail(`bad SS58 checksum ${address}`);
-  }
-  return raw.subarray(1, 33).toString('hex');
-}
 const SERVICE_HEX = ss58ToHex(SERVICE_HOTKEY);
 
-// --- JSON-RPC with retry and endpoint fallback ---
-let rpcId = 0;
-let lastRpcAt = 0;
-async function rpcOnce(url, method, params) {
-  const wait = lastRpcAt + RPC_MIN_INTERVAL_MS - Date.now();
-  if (wait > 0) await sleep(wait);
-  lastRpcAt = Date.now();
-  const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ jsonrpc: '2.0', id: ++rpcId, method, params }),
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-  });
-  if (!res.ok) throw new Error(`${method} -> HTTP ${res.status}`);
-  const json = await res.json();
-  if (json.error) throw new Error(`${method} -> ${JSON.stringify(json.error)}`);
-  return json.result;
-}
-async function rpc(method, params = []) {
-  let lastErr;
-  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    for (const url of RPC_URLS) {
-      try {
-        return await rpcOnce(url, method, params);
-      } catch (err) {
-        lastErr = err;
-      }
-    }
-    if (attempt < MAX_ATTEMPTS) {
-      const delay = BACKOFF_BASE_MS * 2 ** (attempt - 1);
-      console.warn(`fetch-gamma-data: ${lastErr.message}; retry in ${delay / 1000}s`);
-      await sleep(delay);
-    }
-  }
-  throw lastErr;
-}
-
 // --- Chain reads ---
-const PALLET = twox128('SubtensorModule');
-const NETUID_KEY = Buffer.from([NETUID & 255, NETUID >> 8]).toString('hex'); // u16 LE, Identity hasher
-const itemPrefix = (item) => `0x${PALLET}${twox128(item)}${NETUID_KEY}`;
-const TIMESTAMP_NOW = `0x${twox128('Timestamp')}${twox128('Now')}`;
+const rpc = rpcClient('fetch-gamma-data', archiveUrls(), RPC_MIN_INTERVAL_MS);
+const itemPrefix = (item) => `${subtensorItem(item)}${u16Le(NETUID)}`; // u16 LE, Identity hasher
 
 const u64At = (hex, byteOffset = 0) => {
   const start = 2 + byteOffset * 2;

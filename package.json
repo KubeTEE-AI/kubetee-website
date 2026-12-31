@@ -9,7 +9,7 @@
     "build": "astro build",
     "preview": "astro preview",
     "astro": "astro",
-    "test": "tsc -p . && vitest run --dir tests/start"
+    "test": "tsc -p . && vitest run --dir tests/start && vitest run --dir tests/stake"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.8",

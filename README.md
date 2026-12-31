@@ -4,7 +4,7 @@ The public KubeTEE website — [kubetee.ai](https://kubetee.ai). A simple, high-
 
 ## Stack
 
-- [Astro](https://astro.build) 7 — static output, with small scripts for the copy buttons, the menus and the dashboard; the `/start` page (below) has more
+- [Astro](https://astro.build) 7 — static output, with small scripts for the copy buttons, the menus and the dashboard; the `/start` and `/stake` pages (below) have more
 - No UI framework, no CSS framework — scoped styles in the components
 - Brand assets in `public/brand/` (logos, icons, guidelines)
 
@@ -65,6 +65,68 @@ docker run --rm -d --name kubetee-localnet -p 127.0.0.1:9944:9944 \
   ghcr.io/raofoundation/subtensor-localnet:v603
 START_LOCALNET=1 pnpm test
 PUBLIC_START_PAGE=local pnpm build && node tests/start/try.ts   # open the address it prints
+```
+
+## `/stake`: stake SN90, pay with staking rewards, unstake
+
+A visitor connects a browser wallet, sees the SN90 staked on each validator and the rewards received in
+the last 30 days, and can stake, unstake, or pay for KubeTEE credit with staked SN90. The code is in
+`src/stake/`, the tests in `tests/stake/`. Wallet, chain connection, signature check and payment steps
+are those of `src/start/`.
+
+`deploy.yml` sets `PUBLIC_STAKE_PAGE` to `production`, so the page is open. One link on `/start` leads to
+it. It has `noindex`, and no menu, sitemap, `llms.txt` or `llms-full.txt` names it.
+
+The page is **not part of the site** unless `PUBLIC_STAKE_PAGE` is set when it is built. It takes the
+values of `PUBLIC_START_PAGE`, on its own: `staging` and `production` use real TAO and SN90. Without
+it the site has no trace of the page, and `/start` has no link to it. A payment needs the
+account file that `/start` makes, so `/stake` alone cannot open a new account.
+
+Rules the code keeps, besides those of `/start`:
+
+- No validator is chosen for the visitor, and there is no yearly rate.
+- Rewards are read from the state of the chain (what one share of a validator's pool grew by), never
+  estimated. On a day when the visitor staked or unstaked, only the smaller stake counts. With several
+  transactions on such a day, or when it could not be read, nothing counts. Without an answer the page
+  says "not available".
+- A payment suggests what is left of the rewards of 30 days after everything that left this validator's
+  stake, by payment or unstaking. It is read from the chain on every visit and kept nowhere. The chain
+  tells one sum for each day, so when the visitor sent several transactions on a day with a change, the
+  rewards until that day count as used. SN90 that comes in on the day of a payment without a transaction of
+  its own (from another wallet, through a proxy, or in one batch with the payment) hides that payment, and
+  the page says so. When too few days could be read, or the rest is less than the chain takes for a payment,
+  no amount is suggested.
+- Right before the wallet is asked to pay, the page reads the stake and the account again. When either has
+  changed, as by a payment in another tab, it stops.
+- Staking and unstaking carry a limit price and are all or nothing. A payment carries the least gamma.
+- A payment never suggests all that is staked with a validator.
+
+Old state comes from two places:
+
+- `src/data/sn90-pools.json`: the last block of each of the last 31 UTC days, and the pool of every
+  validator after it. `scripts/fetch-sn90-pools.mjs` adds a day each night
+  (`.github/workflows/dashboard-data.yml`) and never reads a finished day again. The job fails when the
+  newest block of the archive node is older than 6 hours. The file holds no wallet of a staker. It is a part
+  of the script of `/stake`, so no other page loads it and a build without the page has no trace of it.
+- Bittensor's public archive node, which the page's content security policy allows besides the hosts of
+  `/start`. It limits how much old state one visitor may read.
+
+With the file, the figures of the validators are for 7 and 30 whole UTC days up to the last finished one,
+without a question to the archive node. For a wallet the page asks that node only for the wallet's own
+shares: on one old day when the wallet has sent no transaction since, on four when it has, and on up to
+15 when it bought or sold often. These 30 days begin at the end of a UTC day, so they are up to one day
+short and never longer. The present always comes from the live node.
+
+The page does not use a file that is not right in every part, is of another chain (genesis, and the hash
+of its newest block) or older than 3 days, or that tells another pool or time than the archive node does
+on the oldest day. Then it reads all of the past from the archive node: 2 days for the list of validators,
+and as many for a wallet as above. Days are counted back from the newest block of the live node, so an archive
+node that stands still makes them no longer. A page that stays open reads a wallet's rewards again when they
+cover more than 30 days, once an hour at most.
+
+```bash
+# On the local chain of /start, with validators, stake and rewards added:
+PUBLIC_STAKE_PAGE=local pnpm build && node tests/stake/try.ts   # open the address it prints
 ```
 
 ## Agent bootstrap — maintain `public/llms.txt` as integrations land

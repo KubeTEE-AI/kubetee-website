@@ -31,15 +31,32 @@ export interface Payment {
   quote: MintQuote;
 }
 
+/**
+ * Another call of the visitor's wallet: /stake has three. `mint` signs, checks and sends it exactly as it
+ * does a payment. The code for it stands behind PUBLIC_STAKE_PAGE, which is read when the site is built:
+ * without /stake it is not in the site, and /start is the same, byte for byte.
+ */
+export interface OtherCall {
+  payer: string;
+  signer: Signer;
+  call: SubmittableExtrinsic;
+  /** The amount its events tell, or null without a receipt. */
+  receipt: (events: SubmittableResult['events']) => bigint | null;
+  /** What to say when the chain refused it, such as "Nothing was staked." */
+  nothing: string;
+}
+
 export interface Chain {
   genesis: string;
+  /** For /stake, and only in a build that has it. */
+  api?: ApiPromise;
   gammaFor(tao: bigint): Promise<bigint>;
   /** Free TAO of an address. */
   balance(address: string): Promise<bigint>;
   /** Network fee of the payment. */
   fee(payment: Omit<Payment, 'signer'>): Promise<bigint>;
   /** Buys gamma for the account; returns the gamma bought. Resolves once in a block. */
-  mint(payment: Payment, onSigned: () => void): Promise<bigint>;
+  mint(payment: Payment | OtherCall, onSigned: () => void): Promise<bigint>;
   /** Gamma bought for the account and not yet turned into credit. */
   deposit(hotkey: string): Promise<bigint>;
   /** The only wallet the chain lets pay into the account, or null before its first payment. */
@@ -51,7 +68,8 @@ export interface Chain {
   finalized(): Promise<number>;
 }
 
-const REASONS: Record<string, string> = {
+/** /stake adds the refusals only it can meet. */
+export const REASONS: Record<string, string> = {
   SlippageTooHigh: 'The price moved too much.',
   NotEnoughBalanceToStake: 'This wallet does not hold enough TAO.',
   TaoUsdPriceUnavailable: 'The chain has no fresh TAO price right now. Try again in a few minutes.',
@@ -150,7 +168,9 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
         .catch((error: Error) => {
           // 1010 and its neighbours are the node refusing the transaction before it enters the pool,
           // except 1013: the same transaction is there already.
-          const refused = /^10(?!13)\d\d:/.test(error.message);
+          // For the calls of /stake also 1012: it was there, and may be in a block by now.
+          const ofStake = import.meta.env.PUBLIC_STAKE_PAGE && !['mintGamma', 'spendGamma'].includes(signed.method.method);
+          const refused = (ofStake ? /^10(?!1[23])\d\d:/ : /^10(?!13)\d\d:/).test(error.message);
           if (refused) finish(() => reject(new TransactionError('failed', 'The network refused the transaction.')));
           else lost();
         });
@@ -159,6 +179,7 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
 
   return {
     genesis,
+    ...(import.meta.env.PUBLIC_STAKE_PAGE ? { api } : {}),
     async gammaFor(tao) {
       const quote = (await gammaApi.simMintGamma(netuid, tao)) as any;
       if (quote.isErr) throw new PageError(chainReason(moduleError(quote.asErr)));
@@ -174,7 +195,7 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       return (await mintCall(payment).paymentInfo(payment.payer)).partialFee.toBigInt();
     },
     async mint(payment, onSigned) {
-      const call = mintCall(payment);
+      const call = import.meta.env.PUBLIC_STAKE_PAGE && 'call' in payment ? payment.call : mintCall(payment as Payment);
       const head = await height().catch(() => 0);
       let signed: SubmittableExtrinsic;
       try {
@@ -185,7 +206,8 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
           withSignedTransaction: true,
         });
       } catch {
-        throw new TransactionError('rejected', 'The wallet did not sign. Nothing was paid.');
+        const nothing = import.meta.env.PUBLIC_STAKE_PAGE && 'call' in payment ? payment.nothing : 'Nothing was paid.';
+        throw new TransactionError('rejected', `The wallet did not sign. ${nothing}`);
       }
       // The library accepts any call in a transaction the wallet returns; this page does not.
       if (signed.method.toHex() !== call.method.toHex()) {
@@ -194,8 +216,14 @@ export async function connectChain(config: StartConfig): Promise<Chain> {
       onSigned();
       const result = await submit(signed, head).catch((error) => {
         if (!(error instanceof TransactionError) || error.outcome !== 'failed') throw error;
-        throw new TransactionError('failed', `${error.message} Nothing was bought. At most the network fee was paid.`);
+        const nothing = import.meta.env.PUBLIC_STAKE_PAGE && 'call' in payment ? payment.nothing : 'Nothing was bought.';
+        throw new TransactionError('failed', `${error.message} ${nothing} At most the network fee was paid.`);
       });
+      if (import.meta.env.PUBLIC_STAKE_PAGE && 'call' in payment) {
+        const amount = payment.receipt(result.events);
+        if (amount === null) throw new TransactionError('unknown', 'The transaction is in a block without its receipt.');
+        return amount;
+      }
       const minted = result.events.find(({ event }) => event.section === 'subtensorModule' && event.method === 'GammaMinted');
       if (!minted) throw new TransactionError('unknown', 'The payment is in a block without its receipt.');
       return (minted.event.data as any).gamma.toBigInt();
