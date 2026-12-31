@@ -1,6 +1,6 @@
 {
   "schema": "kubetee.tee-measurements/2",
-  "version": 230,
+  "version": 231,
   "status": "active",
   "role": "litellm",
   "tee": "snp",
@@ -179,6 +179,27 @@
     {
       "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.6@sha256:5a305414d4da8808662644b8cc965e8f83335a876acd818bcff4285ca474b5ec",
       "measurement": "4641717b8069315bb4093cbd6ed0373195e10fb0c10714f2dcfc34e55c1faee84b416ae9e1b492dbef5110672cc5a71f",
+      "host_data": "621cdac0de56c5b287213121ec6abc4952c2dcbcfe052c3c6e9a54ef8519a616",
+      "measured_at": "2026-12-31T03:00:01Z",
+      "pods": [
+        "litellm-6f8c6ddf6d-b6pf4",
+        "litellm-6f8c6ddf6d-chdqs",
+        "litellm-6f8c6ddf6d-hnnv2"
+      ],
+      "derivation": {
+        "kind": "production-initdata-from-staging-measurement",
+        "staging_host_data": "dfdb210a5a24894a15a6a8edd36b446caa6438a3e238d19c109b9c1fe642f80a",
+        "staging_measured_at": "2026-12-31T03:00:01Z",
+        "fleet_repository": "pamanseau/fleet-kubetee",
+        "fleet_commit": "32cf4390b6607864f0f65cf88b10178d0aa56cc8",
+        "initdata_path": "infrastructure/kubetee/infrastructure/litellm/production/initdata-litellm.toml",
+        "website_run_id": 52967125304,
+        "derived_at": "2026-12-31T12:46:36Z"
+      }
+    },
+    {
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.6@sha256:5a305414d4da8808662644b8cc965e8f83335a876acd818bcff4285ca474b5ec",
+      "measurement": "4641717b8069315bb4093cbd6ed0373195e10fb0c10714f2dcfc34e55c1faee84b416ae9e1b492dbef5110672cc5a71f",
       "host_data": "8f3eb069a11b721d0da86ff3b0a23fc618d4efc1fba7fb044492fec3ded9f964",
       "measured_at": "2026-12-30T11:49:41Z",
       "pods": [
@@ -245,6 +266,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "FTKcXO9R2FlbFP3_fwMmdNJMuSHKcz1THFU47vzMwLRDXK__jsjtzl58nv1P6NWZUVFJAC9TSIFpp9aIKbOaDQ"
+    "sig": "pwNGm2ISRsGL3lReZ044hK2ywUHzvyeo4ao9vHi-szv7i60hkIOYnScj-c0JILcHyjEthgBLhj4IyKu_8f25Bw"
   }
 }
