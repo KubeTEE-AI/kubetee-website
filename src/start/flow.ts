@@ -21,7 +21,7 @@ export interface AccountState {
   deposit: bigint;
   /** Turned into credit, ever. */
   spent: bigint;
-  /** Lifetime credit at KubeTEE, bonus included. */
+  /** Lifetime credit at KubeTEE, with the added 5%. */
   credited: bigint;
   /** Credit left to use. */
   remaining: bigint;

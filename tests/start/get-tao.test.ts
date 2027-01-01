@@ -128,6 +128,12 @@ describe('/start, the amount', () => {
   });
 });
 
+describe('/start, the payment', () => {
+  it('says that it is the wallet that may show only code, and what to do then', () => {
+    expect(text(element(page, 'step-pay'))).toContain('Does your wallet show only code? Decline, update it and try again.');
+  });
+});
+
 describe('/start with a wallet', () => {
   const quote = { tao: UNIT, fee: 700_000n };
   it('keeps the part closed and one click away, in the first step', () => {
