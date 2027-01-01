@@ -241,12 +241,14 @@ RedPill then add it in a last chunk. \`X-KubeTEE-Backend-Attested\`, or
 with \`not available (\`, treat the answer as one without evidence. Until you
 check it with the provider, this is the word of the gateway. It never proves
 which model weights ran, nor that nobody can log a request. For a machine of
-Phala, \`model_files\` can say that it checked its model files when its model
-server started, not at each request. For NEAR AI, \`told_to_load\` names the files
-that the machines are told to load, and nothing shows that they did. To Chutes
-and NEAR AI the gateway sends a chat request for a \`-tee\` model only when the
-machines there have passed its check. The steps, a check program, and the only
-sentences an app may tell its users:
+Phala, \`model_files\` can say that it compared its model files with a list when
+its model server started, not at each request. The gateway does not compare that
+list with the published files. For NEAR AI, \`told_to_load\` names the files that
+the machines are told to load, and nothing shows that they did. To Chutes and
+NEAR AI the gateway sends a chat request for a \`-tee\` model only when the
+machines there have passed its check. Otherwise another provider of the model can
+get it: the evidence of Phala and RedPill is checked only after the answer. The
+steps, a check program, and the only sentences an app may tell its users:
 https://kubetee.ai/docs/evidence-reference#provider-check
 
 Check the JSON of \`GET /v1/attestation\` with
