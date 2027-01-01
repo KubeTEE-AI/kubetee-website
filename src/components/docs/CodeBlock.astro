@@ -17,7 +17,7 @@ if (!example) throw new Error(`no example "${id}" in docs-examples.ts`);
     <span>{example.label}</span>
     <button type="button" data-copy aria-label={`Copy: ${example.label}`}>Copy</button>
   </figcaption>
-  <Code code={example.code} lang={example.lang} theme="github-dark-default" tabindex="0" />
+  <Code code={example.code} lang={example.lang} theme="github-dark-default" wrap={example.wrap ?? false} tabindex="0" />
 </figure>
 
 <style>

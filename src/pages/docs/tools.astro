@@ -8,6 +8,7 @@ import { mcpServices } from '../../data/services';
 const toc = {
   connect: 'Connect your agent',
   who: 'Who sees a call',
+  check: 'Tool calls are checked first',
   services: 'The services',
   call: 'Call a tool yourself',
 };
@@ -46,6 +47,25 @@ const toc = {
   <p>
     Treat what a tool returns as untrusted. A web page can contain text that tries to give your agent orders: the agent should
     read it as information, not follow it.
+  </p>
+
+  <H id="check" toc={toc} />
+  <p>
+    Before a call leaves KubeTEE, the gateway checks what your agent sends with it, together with the tool name. It looks for card
+    numbers and known key formats. Then Gemma 4 31B, an AI model, reads the call in a TEE at Chutes, or at Phala when Chutes does not
+    answer. The check is free, and you cannot turn it off. It stops a call that holds one of these:
+  </p>
+  <ul>
+    <li><strong><code>secret</code>:</strong> a password, a key or a card number.</li>
+    <li><strong><code>personal</code>:</strong> private facts about you or another person, such as a home address.</li>
+    <li><strong><code>business</code>:</strong> what a company would not want public, such as a price it has not announced.</li>
+  </ul>
+  <p>Nothing then goes to the service. The error names the kind, not your text:</p>
+  <CodeBlock id="tools-stopped" />
+  <p>Your agent can call again without that part. When the check gives no answer, the call stops too.</p>
+  <p>
+    <strong>The check can be wrong.</strong> It can miss private content or stop a harmless call. It does not check what a tool returns,
+    or tools you use without KubeTEE. So keep private content out of tool calls.
   </p>
 
   <H id="services" toc={toc} />

@@ -58,6 +58,7 @@ const toc = {
     <li><strong>An empty answer:</strong> the model used all of <code>max_tokens</code> to think. <a href="/docs/chat#answer">Give it more</a>.</li>
     <li><strong>404 for a video:</strong> the id is wrong, or the file has expired.</li>
     <li><strong>406 on <code>/mcp</code>:</strong> the <code>Accept</code> header must name <a href="/docs/tools#call">both types</a>.</li>
+    <li><strong>“MCP tool call stopped”:</strong> the <a href="/docs/tools#check">check before a tool call</a> did not let it pass. Nothing was sent, and the message says why.</li>
   </ul>
 
   <H id="report" toc={toc} />
