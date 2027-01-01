@@ -114,7 +114,7 @@ describe('/start, the amount', () => {
     const said = [...step.matchAll(/<p\b(?![^>]*\brole=)[^>]*>([\s\S]*?)<\/p>/g)].map(([, words]) => text(words).trim());
     expect(said).toEqual([
       'We add 5% to cover the slippage and fees of the transaction.',
-      'A payment is final. Credit cannot be refunded, moved or turned back into TAO.',
+      'Your credit never expires. A payment is final. Credit cannot be refunded, moved or turned back into TAO.',
     ]);
     expect([...step.matchAll(/<dt\b[^>]*>([^<]*)<\/dt>/g)].map(([, name]) => name)).toEqual(['You pay', 'Your credit']);
     expect(text(page)).not.toMatch(/bonus|doubl|gamma is|at least/i);
