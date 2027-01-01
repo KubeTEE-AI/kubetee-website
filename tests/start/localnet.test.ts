@@ -47,7 +47,7 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     expect(state.deposit).toBe(0n);
     expect(state.spent).toBeGreaterThanOrEqual(quote.minimum);
     // The gateway tells it in six decimals, the chain in nine.
-    expect(Math.abs(Number(receipt.credited - state.spent * 2n))).toBeLessThanOrEqual(500);
+    expect(Math.abs(Number(receipt.credited - (state.spent * 105n) / 100n))).toBeLessThanOrEqual(500);
     expect(held - (await chain.balance(alice.address))).toBeGreaterThanOrEqual(quote.tao);
     // The account itself never held TAO and is owned by nobody on the chain.
     expect(await chain.balance(account.address)).toBe(0n);
@@ -61,7 +61,7 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     expect(await chain.deposit(account.address)).toBeGreaterThan(0n);
 
     const reopened = await openAccount(file, 'correct horse');
-    // Without a bonus the credit is the payment itself, in the six decimals of the gateway.
+    // Without the added 5% the credit is the payment itself, in the six decimals of the gateway.
     expect((await finish(services(false), reopened)).key).toMatch(/^sk-/);
     expect(await chain.deposit(account.address)).toBe(0n);
   }, 60_000);
@@ -145,7 +145,7 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     expect(await chain.finalized()).toBeGreaterThan(0);
   }, 60_000);
 
-  it('buys at a price up to 5% worse than the quote, and nothing beyond that', async () => {
+  it('buys at a price up to 4% worse than the quote, and nothing beyond that', async () => {
     /** Pays while the price of TAO falls to `per1000` of the quoted one, with the wallet open. */
     const payAt = async (account: Account, per1000: bigint) => {
       // The chain takes a lower price at once and a higher one slowly, so start from the one it uses.
@@ -165,11 +165,11 @@ describe.skipIf(!process.env.START_LOCALNET)('on a local chain', () => {
     };
     try {
       const [near, beyond] = [await createAccount(), await createAccount()];
-      const quote = await payAt(near, 955n);
+      const quote = await payAt(near, 965n);
       const got = await chain.spent(near.address);
       expect(got).toBeGreaterThanOrEqual(quote.minimum);
-      expect(Number(got) / Number(quote.gamma)).toBeCloseTo(0.955, 3);
-      await expect(payAt(beyond, 945n)).rejects.toMatchObject({
+      expect(Number(got) / Number(quote.gamma)).toBeCloseTo(0.965, 3);
+      await expect(payAt(beyond, 955n)).rejects.toMatchObject({
         outcome: 'failed',
         message: expect.stringContaining('The price moved'),
       });

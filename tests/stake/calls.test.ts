@@ -42,15 +42,15 @@ describe('the call the wallet signs', () => {
 });
 
 describe('the least gamma of a payment', () => {
-  it('is 5% below the price, rounded up, and never zero', () => {
+  it('is 4% below the price, rounded up, and never zero', () => {
     for (const gamma of [1n, 19n, 100_000_000n, 9_220_000_001n]) {
       const quote = quotePayment(gamma);
       expect(quote).toMatchObject({ tao: 0n, gamma });
       expect(quote.minimum).toBeGreaterThan(0n);
       expect(quote.minimum).toBeLessThanOrEqual(gamma);
-      expect(quote.minimum * 100n).toBeGreaterThanOrEqual(gamma * 95n);
+      expect(quote.minimum * 100n).toBeGreaterThanOrEqual(gamma * 96n);
     }
-    expect(quotePayment(9_220_000_000n).minimum).toBe(8_759_000_000n);
+    expect(quotePayment(9_220_000_000n).minimum).toBe(8_851_200_000n);
   });
 });
 

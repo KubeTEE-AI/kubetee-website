@@ -2,15 +2,7 @@
 // /start: wallet, amount, account file, one payment, API key. Added to the site by
 // astro.config.mjs only when PUBLIC_START_PAGE is set (see config.ts and the README).
 import Layout from '../layouts/Layout.astro';
-import {
-  AMOUNTS_USD,
-  contentSecurityPolicy,
-  MAX_USD,
-  MIN_PASSWORD,
-  MIN_USD,
-  startConfig,
-  TOLERANCE_PERCENT,
-} from './config';
+import { AMOUNTS_USD, contentSecurityPolicy, MAX_USD, MIN_PASSWORD, MIN_USD, startConfig } from './config';
 import GetTao from './GetTao.astro';
 
 const config = startConfig(import.meta.env)!;
@@ -39,10 +31,10 @@ const config = startConfig(import.meta.env)!;
     {config.mode === 'local' && <p class="notice warn">Local test chain. No real TAO.</p>}
 
     <h1>Open an account</h1>
-    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE. No sign-up form, no email, no name, no phone number, no credit card, no subscription.</p>
+    <p class="lead">Pay with TAO from your own wallet and get a key for AI models that run in a TEE. No email, no name, no credit card, no subscription.</p>
     <p class="hint intro">
-      Your wallet pays. A small account file owns the credit. The key uses it. See <a href="/docs/models#models" target="_blank" rel="noopener">what a
-      model costs</a> and <a href="/docs/keys" target="_blank" rel="noopener">how credit works</a>.
+      See <a href="/docs/models#models" target="_blank" rel="noopener">what a model costs</a> and <a href="/docs/keys" target="_blank" rel="noopener">how
+      credit works</a>.
     </p>
     <noscript><p class="notice warn">This page needs JavaScript to talk to your wallet.</p></noscript>
     <p id="fatal" class="notice error" role="alert" hidden></p>
@@ -67,17 +59,17 @@ const config = startConfig(import.meta.env)!;
           <div id="opened-paid-row"><dt>Paid, not credited yet</dt><dd id="opened-paid"></dd></div>
         </dl>
         <p id="opened-empty" class="notice" hidden>
-          No payment has reached this account. Did you pay less than ten minutes ago? Then wait and open the file again. If it
-          was longer ago, the payment did not go through and you can pay again.
+          No payment has reached this account. Did you pay less than ten minutes ago? Wait, then open the file again. Longer
+          ago? That payment did not go through, and you can pay again.
         </p>
         <button id="resume" type="button"></button>
         <div id="keys" hidden>
           <h3>Keys of this account</h3>
           <ul id="keys-list"></ul>
-          <p class="hint">Has somebody else seen a key? Block it here at once, then make another one.</p>
+          <p class="hint">Has somebody else seen a key? Block it, then make another one.</p>
         </div>
         <p id="keys-status" class="status" role="status"></p>
-        <p class="hint">To add credit to this account, go on below.</p>
+        <p class="hint">To add credit, go on below.</p>
       </div>
     </details>{import.meta.env.PUBLIC_STAKE_PAGE && ( // no space before it and no style rule: nothing of it is left without /stake
       <p class="hint" style="margin: 0 0 16px; font-size: 15px">Hold SN90? <a href="/stake/#pay" target="_blank" rel="noopener">Pay with your staking rewards</a>.</p>
@@ -91,16 +83,16 @@ const config = startConfig(import.meta.env)!;
           <p>No Bittensor wallet was found in this browser.</p>
           <div class="phone">
             <p>
-              Safari and Chrome on a phone cannot reach a wallet. With TAO.com, open this page on a computer that has its browser
+              Safari and Chrome on a phone cannot reach a wallet. With TAO.com, open this page on a computer that has its
               extension. With SubWallet, stay on this phone:
             </p>
             <a id="subwallet" class="button" href="https://mobile.subwallet.app/browser" rel="noopener">Open in SubWallet</a>
             <button id="copy-page" type="button" class="secondary">Copy this page's address</button>
-            <p class="hint">Already use Nova Wallet? Copy the address and paste it in Nova's browser. Nova does not sell TAO by card.</p>
+            <p class="hint">Already use Nova Wallet? Paste the address in its browser.</p>
           </div>
-          <p class="computer">Already have TAO.com, SubWallet, Talisman or Polkadot.js? Switch the extension on in this browser, then reload this page.</p>
+          <p class="computer">Already have TAO.com, SubWallet, Talisman or Polkadot.js? Switch the extension on, then reload this page.</p>
           <GetTao open>
-            <span class="phone">With TAO.com, go on at a computer. With SubWallet, press "Open in SubWallet" above and pay on this phone.</span>
+            <span class="phone">With SubWallet, press "Open in SubWallet" above.</span>
             <span class="computer">Come back to this page, reload it and connect the wallet.</span>
           </GetTao>
         </div>
@@ -111,7 +103,7 @@ const config = startConfig(import.meta.env)!;
         </div>
         <p id="wallet-status" class="status" role="status"></p>
         <div id="more-tao">
-          <GetTao id="get-tao">Come back to this page. It reads the balance of the connected wallet again by itself.</GetTao>
+          <GetTao id="get-tao">Come back to this page. It reads the balance again by itself.</GetTao>
         </div>
         <p class="hint">KubeTEE never asks for a seed phrase or a private key.</p>
       </li>
@@ -133,24 +125,14 @@ const config = startConfig(import.meta.env)!;
         </fieldset>
         <dl class="quote" aria-live="polite">
           <div class="big"><dt>You pay</dt><dd id="q-tao">…</dd></div>
-          <div class="big"><dt>Your credit</dt><dd><span id="q-credit">…</span><small id="q-bonus"></small></dd></div>
-          <div><dt>Price now</dt><dd id="q-price">…</dd></div>
-          <div><dt>Network fee</dt><dd id="q-fee">about 0.0007 TAO</dd></div>
-          <div><dt>Least credit, if the price moves</dt><dd id="q-least">…</dd></div>
+          <div class="big"><dt>Your credit</dt><dd id="q-credit">…</dd></div>
         </dl>
         <p id="quote-status" class="status" role="status"></p>
         <p id="too-little" class="notice warn" role="status" hidden>
           This wallet does not hold enough TAO for this amount and the network fee. <a href="#get-tao">Add TAO to it</a>, or choose a
           smaller amount.
         </p>
-        <p class="estimate">
-          The credit is an estimate. The price can move until your payment is in a block, so you can get up to {TOLERANCE_PERCENT.toString()}%
-          less. If it gets worse than that, nothing is bought and you pay only the network fee.
-        </p>
-        <p id="bonus-rule" class="hint"></p>
-        <p class="hint">
-          Your TAO buys gamma on the Bittensor network, and the gamma becomes your KubeTEE credit: 1 gamma is $1.
-        </p>
+        <p class="hint">We add 5% to cover the slippage and fees of the transaction.</p>
         <p class="notice">A payment is final. Credit cannot be refunded, moved or turned back into TAO.</p>
       </li>
 
@@ -158,12 +140,11 @@ const config = startConfig(import.meta.env)!;
         <h2>Save your account file</h2>
         <div id="new-account">
           <p>
-            This page made a KubeTEE account for you (in Bittensor words, a hotkey), and your credit belongs to it. Save
-            its file. Without the file and
-            its password you cannot add credit, make another key, or finish a payment if this page closes. Nobody can
-            restore them, KubeTEE included. To add credit later, pay from the same wallet address.
+            Your credit belongs to the account in this file (a Bittensor hotkey). You need the file and its password to add
+            credit, make another key or finish a payment. Nobody can restore them, KubeTEE included. To add credit later, pay
+            from the same wallet.
           </p>
-          <label for="password">Choose a password for the file ({MIN_PASSWORD} characters or more)</label>
+          <label for="password">Password for the file ({MIN_PASSWORD} characters or more)</label>
           <input id="password" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
           <label for="password2">The same password again</label>
           <input id="password2" type="password" autocomplete="new-password" autocapitalize="off" autocorrect="off" spellcheck="false" />
@@ -172,7 +153,7 @@ const config = startConfig(import.meta.env)!;
             <button id="save" type="button">Save the file</button>
             <button id="copy-file" type="button" class="secondary">Copy its text</button>
           </div>
-          <p class="hint">Some wallet apps cannot save files. Copy the text and keep it in your notes or password manager.</p>
+          <p class="hint">Some wallet apps cannot save files. Then keep the text in your notes or password manager.</p>
           <p id="save-status" class="status" role="status"></p>
           <label class="check" id="saved-row" hidden>
             <input id="saved" type="checkbox" /> I have the file (or its text) and the password
@@ -190,10 +171,9 @@ const config = startConfig(import.meta.env)!;
           <div><dt>Your account (hotkey)</dt><dd id="pay-account" class="mono">…</dd></div>
         </dl>
         <p class="hint">
-          Some wallets show the amount in billionths of a TAO: <span id="pay-units">…</span>. An outdated wallet may show only
-          code: decline, update it and try again.
+          Some wallets show billionths of a TAO: <span id="pay-units">…</span>. Only code? Decline, update the wallet
+          and try again.
         </p>
-        <p class="estimate">You get about <strong id="pay-credit">…</strong> of credit, and at least <strong id="pay-least">…</strong>.</p>
         <button id="pay" type="button" disabled>Pay</button>
         <p id="pay-hint" class="hint"></p>
       </li>
@@ -207,7 +187,7 @@ const config = startConfig(import.meta.env)!;
         <li data-step="credit">Credit at KubeTEE</li>
         <li data-step="key">Your API key</li>
       </ol>
-      <p class="hint">After you confirm, this normally takes one to two minutes.</p>
+      <p class="hint">This normally takes one to two minutes.</p>
       <p id="progress-note" class="notice warn" role="status" hidden></p>
       <p id="progress-status" class="notice error" role="alert" hidden></p>
       <button id="retry" type="button" hidden>Try again</button>
@@ -224,23 +204,23 @@ const config = startConfig(import.meta.env)!;
         <div class="big"><dt>Credit left</dt><dd id="result-credit"></dd></div>
       </dl>
 
-      <h3>For an app or a client that speaks the OpenAI API</h3>
+      <h3>For an app that speaks the OpenAI API</h3>
       <pre id="lines-client" class="mono"></pre>
       <button type="button" class="secondary" data-copy="lines-client">Copy these lines</button>
 
       <h3>For an AI agent</h3>
-      <p>Put the key in the agent's environment first, then give it the sentence. The sentence does not hold your key.</p>
+      <p>Put the key in the agent's environment first, then give it the sentence.</p>
       <pre id="lines-env" class="mono"></pre>
       <button type="button" class="secondary" data-copy="lines-env">Copy the environment line</button>
       <pre id="lines-agent" class="mono"></pre>
       <button type="button" class="secondary" data-copy="lines-agent">Copy the sentence</button>
       <p class="hint">
-        Whoever has this key can spend all the credit of your account. Its name is <span id="result-name" class="mono"></span>.
-        Lost it, or has somebody else seen it? Open your account file on this page to block it and make another one.
+        Whoever has this key can spend all your credit. Its name is <span id="result-name" class="mono"></span>. Lost it, or has
+        somebody else seen it? Open your account file here, block the key and make another one.
       </p>
     </section>
     <p class="hint">
-      Questions or a problem? Ask on <a href="https://discord.gg/KUeXm9XQG4" target="_blank" rel="noopener">Discord</a>. Never send
+      Questions? Ask on <a href="https://discord.gg/KUeXm9XQG4" target="_blank" rel="noopener">Discord</a>. Never send
       anybody your account file, its password or a key.
     </p>
     <p id="copied" class="sr" role="status"></p>
@@ -351,11 +331,8 @@ const config = startConfig(import.meta.env)!;
   dd { text-align: right; min-width: 0; }
   .big dd { font-size: 19px; font-weight: 700; }
 
-  .big small { display: block; font-size: 13px; font-weight: 400; color: var(--accent); }
-
   .hint, .status { color: var(--text-muted); font-size: 14px; margin-top: 10px; overflow-wrap: anywhere; }
   .status:empty, .hint:empty { display: none; }
-  .estimate { margin-top: 14px; }
   .intro { margin: -14px 0 20px; }
   .hint a { color: var(--text); text-decoration: underline; }
   .status.bad { color: #ff9d8f; }

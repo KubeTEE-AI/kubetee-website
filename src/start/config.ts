@@ -70,19 +70,15 @@ export function contentSecurityPolicy(config: StartConfig): string {
 /** The model the example lines name. */
 export const EXAMPLE_MODEL = 'kubetee/auto-tee';
 
-/** The deposit bonus, as the home page announces it. */
-export const BONUS = {
-  until: Date.parse('2027-01-01T00:00:00Z'),
-  capUnits: 500_000_000_000n,
-  text: 'Until 31 December 2026 (23:59 UTC) KubeTEE doubles your purchases, up to $500 of bonus for each account.',
-};
-
 export const AMOUNTS_USD = [10, 25, 50, 100];
 export const MIN_USD = 5;
 export const MAX_USD = 500;
 
-/** A payment fails, and costs only the network fee, if it would buy over 5% less than quoted. */
-export const TOLERANCE_PERCENT = 5n;
+/**
+ * A payment fails, and costs only the network fee, if it would buy over 4% less than quoted. KubeTEE adds 5% to
+ * what arrives, and 96% with 5% added is 100.8%: never less than the page shows.
+ */
+export const TOLERANCE_PERCENT = 4n;
 
 /** Shortest password accepted for the account file. */
 export const MIN_PASSWORD = 10;
