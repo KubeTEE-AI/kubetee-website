@@ -51,9 +51,9 @@ const toc = {
 
   <H id="check" toc={toc} />
   <p>
-    Before a call leaves KubeTEE, the gateway checks what your agent sends with it, together with the tool name. It looks for card
-    numbers and known key formats. Then Gemma 4 31B, an AI model, reads the call in a TEE at Chutes, or at Phala when Chutes does not
-    answer. The check is free, and you cannot turn it off. It stops a call that holds one of these:
+    Before a call leaves KubeTEE, the gateway checks what your agent sends with it. It first looks for card numbers and common kinds
+    of API keys. If it finds none, Gemma 4 31B, an AI model, reads the call in a TEE at Chutes, or at Phala when Chutes does not
+    answer. The check is free, and you cannot turn it off. It stops a call when it finds one of these:
   </p>
   <ul>
     <li><strong><code>secret</code>:</strong> a password, a key or a card number.</li>
