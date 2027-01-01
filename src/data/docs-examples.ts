@@ -940,7 +940,7 @@ PASS reference-measurement signed release entry ...
 gateway says: provider-evidence (provider: chutes; tdx instance verified by this gateway: admitted)
 gateway signature: verified over the envelope and the request (not the answer) (3783 characters of evidence, 1 instance(s))
 instance 6729e6df-0683-4acc-a51b-4dbf8cb79fe0: verified with our own nonce: admitted, VM image 1.6.1, TCB UpToDate
-not checked here: the gateway's own SNP report, GPU evidence, the model's weights` },
+not checked here: the gateway's own SNP report, GPU evidence, the model's weights (check_model_files.py)` },
   {
     id: 'config-check', page: 'evidence-reference', lang: 'python', label: 'Python: fetch the configuration of the gateway you checked', kind: 'request',
     code: `import hashlib, json, re, urllib.request
