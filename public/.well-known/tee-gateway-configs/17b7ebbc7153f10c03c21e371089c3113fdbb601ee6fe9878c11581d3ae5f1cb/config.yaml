@@ -1,0 +1,441 @@
+general_settings:
+  artifacts_enabled: false
+  background_health_checks: true
+  coordination_redis:
+    password: os.environ/REDIS_PASSWORD
+    sentinel_nodes:
+    - - redis-litellm-sentinel.staging-litellm.svc.cluster.local
+      - 26379
+    sentinel_password: os.environ/REDIS_PASSWORD
+    service_name: mymaster
+  disable_env_credential_login: true
+  disable_requester_ip_address_logging: true
+  enable_health_check_routing: true
+  enable_new_chat_ui: false
+  enforce_fallback_model_access: false
+  health_check_interval: 30
+  health_check_skip_disabled_background_models: true
+  health_check_staleness_threshold: 120
+  master_key: os.environ/PROXY_MASTER_KEY
+  mcp_disabled_capabilities:
+  - prompts
+  - resources
+  pass_through_endpoints: []
+  skill_scanner:
+    api_key_env: SKILL_SCANNER_API_KEY
+    endpoint: https://skill-scanner.staging-skill-scanner.svc.cluster.local/scan
+    timeout_seconds: 180
+    use_llm: false
+  store_prompts_in_spend_logs: false
+  use_shared_health_check: true
+  use_spend_logs_ledger: true
+guardrails:
+- guardrail_name: mcp-private-data-guard
+  litellm_params:
+    checks:
+    - action: block
+      instructions: the call contains a password, PIN, API key, access token, private
+        key, seed phrase, card or account number, or an unprotected way into a system.
+      name: secret
+      threshold: 0.5
+    - action: block
+      instructions: 'the call contains private information about a person who is not
+        a public figure: contact details, home address, health, money, family, legal
+        trouble, identity numbers; also about the user.'
+      name: personal
+      threshold: 0.5
+    - action: block
+      instructions: 'the call contains information of a company that the company would
+        not want public: internal results, plans, prices, contract terms, customers,
+        staff, inventions before filing, weaknesses.'
+      name: business
+      threshold: 0.5
+    decision_model: kubetee/tool-check-tee
+    default_on: true
+    guardrail: decision_model
+    max_concurrent_decision_calls: 16
+    max_input_chars: 12000
+    mode: pre_mcp_call
+    timeout: 8
+    unreachable_fallback: fail_closed
+litellm_settings:
+  budget_exceeded_status_code: 402
+  cache: false
+  callbacks:
+  - prometheus
+  - kubetee_attestation.kubetee_attestation_logger
+  - kubetee_route_guard.kubetee_route_guard_logger
+  - kubetee_mcp_trust.kubetee_mcp_trust_logger
+  - kubetee_health_latest.kubetee_health_latest_logger
+  - redpill_tee.redpill_tee_logger
+  - kubetee_mcp_provider_costs.proxy_handler_instance
+  custom_prometheus_metadata_labels: []
+  enable_public_model_hub: true
+  failure_callback: []
+  json_logs: false
+  json_logs_include_request: false
+  log_raw_request_response: false
+  personal_key_model_access_from_teams: true
+  set_verbose: false
+  ssl_certificate: /run/kubetee-eastwest/client.pem
+  ssl_verify: /run/kubetee-eastwest/ca.pem
+  success_callback: []
+  turn_off_message_logging: true
+mcp_servers:
+  desearch:
+    allow_all_keys: true
+    allowed_tools:
+    - x-search
+    - x-posts-by-urls
+    - x-post-by-id
+    - x-posts-by-user
+    - x-post-retweeters
+    - x-user-posts
+    - x-user-replies
+    - x-post-replies
+    - x-trends
+    - tiktok
+    - facebook
+    - instagram
+    - youtube
+    - reddit
+    - threads
+    auth_type: bearer_token
+    authentication_token: os.environ/DESEARCH_API_KEY
+    description: Desearch (SN22) — read-only public X, TikTok, Facebook, Instagram,
+      YouTube, Reddit and Threads data, funded through the Gamma-linked Console account.
+      Not a confidential path.
+    guardrails:
+    - mcp-private-data-guard
+    include_all_tools: false
+    instructions: 'This is an outside service: it receives the words of your call
+      in clear text. Keep private content out of it. Read public X (Twitter) and social
+      network data with Desearch. X: x-search searches posts with filters, x-posts-by-urls
+      and x-post-by-id read posts, x-posts-by-user and x-user-posts read a user''s
+      posts, x-user-replies a user''s replies, x-post-replies and x-post-retweeters
+      the replies and reposts of a post, and x-trends the trending topics for a location.
+      tiktok, instagram, facebook, youtube, reddit and threads read public posts,
+      profiles, comments, hashtags, YouTube transcripts and channels, and subreddits:
+      set action and that action''s arguments; list actions return next_cursor for
+      the next page where the platform has one. These tools only read; what a read
+      costs is charged to your KubeTEE balance.'
+    mcp_info:
+      mcp_server_cost_info:
+        response_cost_field: cost_usd
+    server_id: 74622e34c7b2e30e73daa4d13460f36b
+    tool_name_to_description:
+      facebook: 'Read public Facebook data with Desearch. Set action and that action''s
+        arguments. search (query; optional count, sort, cursor) and hashtag (tag;
+        optional count, cursor) return Meta Ad Library ads that match, not organic
+        posts. post (id): one public post. profile (profile_id): a page or profile
+        by ID or public handle. profile_posts (profile_id; optional count, cursor):
+        its posts. comments (post_id; optional count, cursor): a post''s comments,
+        about 10 per page. post and profile return the item itself. List actions return
+        { results, next_cursor, next }. For the next page, call again with the same
+        action and target and cursor set to next_cursor, unchanged; next_cursor is
+        null on the last page. A cursor lasts 24 hours. This is an outside service:
+        it receives the words of your call in clear text. Keep private content out
+        of it.'
+      instagram: 'Read public Instagram data with Desearch. Set action and that action''s
+        arguments. search (query; optional count): profiles that match, one page with
+        no cursor. media (id): one post by shortcode, numeric ID, or URL. profile
+        (username): one profile. profile_posts (username; optional count, cursor):
+        a user''s posts. comments (shortcode; optional count, cursor): a post''s comments.
+        hashtag (tag; optional count, cursor): posts with a hashtag. media and profile
+        return the item itself. List actions return { results, next_cursor, next }.
+        For the next page, call again with the same action and target and cursor set
+        to next_cursor, unchanged; next_cursor is null on the last page. A cursor
+        lasts 24 hours. This is an outside service: it receives the words of your
+        call in clear text. Keep private content out of it.'
+      reddit: 'Read public Reddit data with Desearch. Set action and that action''s
+        arguments. search (query; optional sort, timeframe, cursor): posts across
+        all subreddits that match a keyword. subreddit (name): a subreddit''s description,
+        rules, and weekly activity; the name is case-sensitive (''AskReddit'', not
+        ''askreddit''). subreddit_posts (name; optional sort, timeframe, cursor):
+        its posts. post (id): one post by ID or URL, without comments. comments (post_id;
+        optional cursor): a post''s comments as a tree, with the replies Reddit loaded
+        alongside them. A post id from search or subreddit_posts can be passed to
+        post or comments. subreddit and post return the item itself. List actions
+        return { results, next_cursor, next }. For the next page, call again with
+        the same action and target and cursor set to next_cursor, unchanged; next_cursor
+        is null on the last page. A cursor lasts 24 hours. This is an outside service:
+        it receives the words of your call in clear text. Keep private content out
+        of it.'
+      threads: 'Read public Threads data with Desearch. Set action and that action''s
+        arguments. search (query; optional start_date, end_date): one page of posts
+        that match a keyword. search_users (query): accounts that match a username
+        or name. profile (username): one profile with bio, followers, and links. profile_posts
+        (username): the account''s latest public posts (Threads shows only the most
+        recent ones). post (id): one post by URL or shortcode, with its replies (comments)
+        and the author''s own continuation posts (threadItems). profile and post return
+        the item itself. List actions return { results, next_cursor, next }; Threads
+        returns no further pages, so next_cursor is always null and no action takes
+        a cursor. This is an outside service: it receives the words of your call in
+        clear text. Keep private content out of it.'
+      tiktok: 'Read public TikTok data with Desearch. Set action and that action''s
+        arguments. search (query; optional count, sort, cursor): videos that match
+        a keyword. post (id): one video by its ID. profile (username): one profile.
+        profile_posts (username; optional count, cursor): a user''s videos. comments
+        (video_id; optional count, cursor): a video''s comments. hashtag (tag; optional
+        count, cursor): videos with a hashtag. trending (optional region, count):
+        trending videos for a region, one page. A video id from search can be passed
+        to post or comments. post and profile return the item itself. List actions
+        return { results, next_cursor, next }. For the next page, call again with
+        the same action and target and cursor set to next_cursor, unchanged; next_cursor
+        is null on the last page. A cursor lasts 24 hours. This is an outside service:
+        it receives the words of your call in clear text. Keep private content out
+        of it.'
+      x-post-by-id: 'Fetch a single X (Twitter) post by its ID. Cost: $0.15 per 1,000
+        posts, charged to your KubeTEE balance. This is an outside service: it receives
+        the words of your call in clear text. Keep private content out of it.'
+      x-post-replies: 'Fetch replies to an X (Twitter) post, with an optional keyword
+        query, newest first: one page of up to count (API default 10). When there
+        are more, the result also gives next_cursor: call again with cursor for the
+        next page. Cost: $0.15 per 1,000 posts, charged to your KubeTEE balance. A
+        nonempty page bills at least 10 posts unless count is smaller. An empty page
+        is free. This is an outside service: it receives the words of your call in
+        clear text. Keep private content out of it.'
+      x-post-retweeters: 'List users who retweeted an X (Twitter) post. Pass cursor
+        to page through more users. Cost: $0.15 per 1,000 unique users returned, charged
+        to your KubeTEE balance. An empty page is free. This is an outside service:
+        it receives the words of your call in clear text. Keep private content out
+        of it.'
+      x-posts-by-urls: 'Fetch full X (Twitter) posts for a list of post URLs. Cost:
+        $0.15 per 1,000 posts, charged to your KubeTEE balance. Each unique post returned
+        is billed once, with no minimum. This is an outside service: it receives the
+        words of your call in clear text. Keep private content out of it.'
+      x-posts-by-user: 'Search X (Twitter) posts by a specific user, with an optional
+        keyword query. Ranked by relevance, not time (for the user''s latest posts
+        in time order, use x-user-posts). One page of up to 20 posts; when there are
+        more, the result also gives next_cursor: call again with cursor for the next
+        page. Cost: $0.15 per 1,000 posts, charged to your KubeTEE balance. A successful
+        search bills at least 10 posts, including an empty result. This is an outside
+        service: it receives the words of your call in clear text. Keep private content
+        out of it.'
+      x-search: 'Search X (Twitter) using Desearch AI. Optional filters narrow by
+        user, date, language, verification, media, and engagement. Choose Top (default)
+        or Latest. The API reads pages of up to 20 posts. When more posts may be available,
+        pass next_cursor as cursor for the next page. Cost: $0.15 per 1,000 posts,
+        charged to your KubeTEE balance. A successful search bills at least 10 posts,
+        including an empty result. A 20-post page costs $0.003, and count 100 costs
+        at most $0.015. This is an outside service: it receives the words of your
+        call in clear text. Keep private content out of it.'
+      x-trends: 'Retrieve trending topics on X (Twitter) for a location by its WOEID
+        using Desearch. Cost: $0.15 per 1,000 trends, charged to your KubeTEE balance.
+        The minimum request is 30 trends ($0.0045). This is an outside service: it
+        receives the words of your call in clear text. Keep private content out of
+        it.'
+      x-user-posts: 'Retrieve a user''s X (Twitter) timeline posts by username. Pass
+        cursor to page through more posts. Cost: $0.15 per 1,000 posts, charged to
+        your KubeTEE balance. A nonempty page bills at least 10 posts, with at most
+        60 posts per page. An empty page is free. This is an outside service: it receives
+        the words of your call in clear text. Keep private content out of it.'
+      x-user-replies: 'Fetch posts and replies by an X (Twitter) user, with an optional
+        keyword query, newest first: one page of up to count (API default 10). When
+        there are more, the result also gives next_cursor: call again with cursor
+        for the next page. Cost: $0.15 per 1,000 posts, charged to your KubeTEE balance.
+        A nonempty page bills at least 10 posts unless count is smaller. An empty
+        page is free. This is an outside service: it receives the words of your call
+        in clear text. Keep private content out of it.'
+      youtube: 'Read public YouTube data with Desearch. Set action and that action''s
+        arguments. search (query; optional type, upload_date, sort_by, duration, cursor):
+        videos, Shorts, live streams, channels, and playlists that match a keyword;
+        each result has a type. video (id): one video or Short by ID or URL, with
+        its channel, counts, chapters, and caption languages. transcript (video_id;
+        optional language): its captions as plain text and timestamped segments; a
+        video without captions returns 404. comments (video_id; optional order, cursor):
+        its top-level comments. channel (handle): one channel by handle or channel
+        ID. channel_videos (handle; optional sort, cursor): the channel''s videos.
+        A video id from search or channel_videos can be passed to video, transcript,
+        or comments. video, transcript, and channel return the item itself. List actions
+        return { results, next_cursor, next }. For the next page, call again with
+        the same action and target and cursor set to next_cursor, unchanged; next_cursor
+        is null on the last page. A cursor lasts 24 hours. This is an outside service:
+        it receives the words of your call in clear text. Keep private content out
+        of it.'
+    transport: http
+    url: https://mcp.desearch.ai/mcp/social
+  desearch_web:
+    allow_all_keys: true
+    allowed_params:
+      search-api:
+      - query
+      - mode
+      - count
+      - start_date
+      - end_date
+      - highlights
+      - page_text
+      - include_domains
+      - exclude_domains
+    allowed_tools:
+    - search-api
+    auth_type: bearer_token
+    authentication_token: os.environ/DESEARCH_API_KEY
+    description: Desearch (SN22) — public web search on Desearch's own index, funded
+      through the Gamma-linked Console account. Not a confidential path.
+    guardrails:
+    - mcp-private-data-guard
+    include_all_tools: false
+    instructions: 'Search the public web with search-api: ranked pages, each with
+      its title, link, date when known and the passage that best matches the query.
+      It leaves out X and social network pages. To read a whole page, use a page reading
+      tool with the link. The query goes to Desearch in clear, outside the TEE: keep
+      private content out of it.'
+    mcp_info:
+      mcp_server_cost_info:
+        response_cost_field: cost_usd
+    pinned_tools:
+      search-api:
+        description: 'Search the public web. Returns ranked pages, each with its title,
+          URL, publication date when known, and the passage that best matches the
+          query. Set page_text to add each page''s full text. Pages on X and social
+          networks are left out. Cost: $0.003 for 10 results, at most $0.006 for 20,
+          charged to your KubeTEE balance. The query goes to Desearch in clear, outside
+          the TEE: keep private content out of it.'
+        input_schema:
+          $schema: http://json-schema.org/draft-07/schema#
+          additionalProperties: false
+          properties:
+            count:
+              description: 'Number of results: 10 (API default), 15, or 20.'
+              maximum: 20
+              minimum: 10
+              multipleOf: 5
+              type: integer
+            end_date:
+              description: Only pages published on or before this date (YYYY-MM-DD).
+              pattern: ^\d{4}-\d{2}-\d{2}$
+              type: string
+            exclude_domains:
+              description: Never pages on these domains or their subdomains (at most
+                1,200). Wins over include_domains and site:.
+              items:
+                type: string
+              maxItems: 1200
+              type: array
+            highlights:
+              description: Include the passage that best matches the query (API default
+                true).
+              type: boolean
+            include_domains:
+              description: 'Only pages on these domains or their subdomains (at most
+                100), example: [''bbc.com'', ''reuters.com'']'
+              items:
+                type: string
+              maxItems: 100
+              type: array
+            mode:
+              description: '''fast'' returns results sooner; ''balanced'' (API default)
+                favors relevance.'
+              enum:
+              - fast
+              - balanced
+              type: string
+            page_text:
+              description: Include each page's full text (API default false).
+              type: boolean
+            query:
+              description: 'Search query, example: ''Who won the 2024 Nobel Prize
+                in Physics?'''
+              maxLength: 2000
+              minLength: 1
+              type: string
+            start_date:
+              description: Only pages published on or after this date (YYYY-MM-DD).
+              pattern: ^\d{4}-\d{2}-\d{2}$
+              type: string
+          required:
+          - query
+          type: object
+    server_id: 79785d42490f7c1348b8408f26e9f843
+    transport: http
+    url: https://mcp.desearch.ai/mcp/web
+  firecrawl:
+    allow_all_keys: true
+    allowed_tools:
+    - firecrawl_scrape
+    - firecrawl_map
+    - firecrawl_crawl
+    - firecrawl_check_crawl_status
+    auth_type: none
+    description: 'Firecrawl — reads web pages: scraping, crawling and site mapping.'
+    guardrails:
+    - mcp-private-data-guard
+    instructions: 'Read web pages with Firecrawl: firecrawl_scrape reads one page,
+      firecrawl_map lists the addresses of a site, firecrawl_crawl reads several pages
+      of a site, and firecrawl_check_crawl_status gives the state of a crawl. The
+      website that you open sees the address and anything typed into the page: keep
+      private content out of both.'
+    mcp_info:
+      mcp_server_cost_info:
+        credit_rate_usd: 0.0003
+        fallback_credits_by_tool:
+          firecrawl_map: 1
+        idempotent_per_job: firecrawl_check_crawl_status
+        response_cost_field: creditsUsed
+    tool_name_to_description:
+      firecrawl_crawl: |-
+        Start a multi-page crawl at a website URL, poll it to a terminal state, and return the final status and collected data. Scope can be bounded with include/exclude paths, depth, page limit, subdomain/external-link controls, sitemap handling, delay, and scrape options.
+
+        Crawl results can be large; use conservative limits when full-site coverage is unnecessary. Webhooks and interactive scrape actions are unavailable in safe mode. `zeroDataRetention` runs the crawl with zero data retention and requires an eligible authenticated account. Returns the crawl ID, status, and page data. The website that you open sees the address and anything typed into the page: keep private content out of both.
+      firecrawl_map: |-
+        Enumerate URLs indexed under one website through Firecrawl without fetching each page's content. Use this when the request asks for a site's URL inventory, when several relevant pages must be located, or when the desired page URL is unknown. An optional `search` term narrows the URL list, while sitemap, subdomain, query-parameter, and result-limit options control coverage.
+
+        `url` may omit the scheme (`example.com`); it is read as https. Returns matching URLs rather than page bodies. Retrieve one page with `firecrawl_scrape`; collect content across multiple pages with `firecrawl_crawl`. The website that you open sees the address and anything typed into the page: keep private content out of both.
+      firecrawl_scrape: |-
+        Scrape one URL and return its content: markdown by default, or HTML, links (with optional anchor text via `linksOptions.includeText`), emails, phoneNumbers, deterministic CSS `parse` rules, captured `network` responses, screenshots or branding data. Use it when the request identifies a page and needs its content or defined fields: the user gives a URL or names a page or PDF and wants it read or summarized, or wants prices, specs, contact details or a table from it. When the user needs a PDF or Office document itself, to save, attach or edit it, `formats: ["file"]` returns the original file; to read a document or answer questions about it, use the default markdown. `firecrawl_map` lists a site's URLs and `firecrawl_crawl` collects a set of pages. `url` may omit the scheme (`example.com/page`); it is read as https.
+
+        Firecrawl may serve recently indexed content; set `maxAge: 0` for a live fetch or a smaller `maxAge` to bound staleness. A successful response does not by itself confirm the page is still current. Browser actions can change the live page when interactive actions are enabled. The website that you open sees the address and anything typed into the page: keep private content out of both.
+    transport: http
+    url: https://staging-firecrawl-mcp.staging-firecrawl.svc.cluster.local:3000/v2/mcp
+  taostats:
+    allow_all_keys: true
+    auth_type: authorization
+    authentication_token: os.environ/TAOSTATS_API_KEY
+    description: Live Bittensor chain, account, subnet, validator, staking and price
+      data from Taostats.
+    guardrails:
+    - mcp-private-data-guard
+    mcp_info:
+      mcp_server_cost_info:
+        default_cost_per_query: 0.01
+    tool_name_to_description:
+      resolveName: |-
+        Resolve a validator or subnet name to its identifier.
+
+        Use this tool when:
+
+        - A user names a validator or subnet that was not resolved by a hint.
+        - A name might be misspelled.
+        - The user asks "who is <hotkey>".
+
+        Never guess a hotkey. Use the returned full SS58 address when calling another
+        tool, and ask the user to choose when several validators share a name.
+
+        This is an outside service: it receives the words of your call in clear text. Keep private content out of it.
+      searchDocs: 'Search the Bittensor and Taostats documentation knowledge base.
+        Call this before answering protocol mechanics, reward or claim questions,
+        how-to questions, or any detail the Root Reborn glossary does not settle.
+        Use it for Bittensor concepts (subnets, validators, miners, staking, TAO,
+        alpha tokens, dTAO, emissions), Taostats API documentation, and network terminology
+        (netuid, hotkey, coldkey, delegation, root network). The knowledge base also
+        holds summaries and transcripts of conference talks, such as Exploit 26: who
+        said what, announcements, and subnet presentations. Search it for questions
+        about talks, speakers, or recent announcements that the documentation does
+        not cover. When an answer draws on a talk, name it (title, speaker, event,
+        day and time) and link its sourceUrl. When a passage carries its own link
+        to a precise location, such as a transcript paragraph''s timestamp link that
+        opens the recording at that moment, link that URL for points drawn from the
+        passage. Returns relevant documentation chunks in { results, message? }, with
+        source URLs and relevance scores. This is an outside service: it receives
+        the words of your call in clear text. Keep private content out of it.'
+    transport: http
+    url: https://mcp.taostats.io
+model_list: []
+router_settings:
+  cooldown_time: 5
+  enable_pre_call_checks: true
+  num_retries: 3
+  optional_pre_call_checks:
+  - session_affinity
