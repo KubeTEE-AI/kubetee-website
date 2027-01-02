@@ -66,9 +66,13 @@ const provided = [
 ];
 const exchanges = [
   ['Phala, RedPill', 'host, tls_spki_sha256', 'The address the gateway sent your request to, and the key of that connection'],
-  ['Phala, RedPill', 'request_sha256, response_sha256', 'The digests of what the gateway sent and received. The gateway rewrites both, so they are not the digests of your own request and answer'],
+  ['NEAR AI, Phala, RedPill', 'request_sha256, response_sha256', 'The digests of what the gateway sent and received. The gateway rewrites both, so they are not the digests of your own request and answer'],
   ['Phala, RedPill', 'receipt', 'A receipt for these two digests, signed by the gateway of the provider'],
   ['Phala, RedPill', 'session_id, upstream', 'What stands behind that gateway and ran the model, and what the provider says about it'],
+  ['Phala, RedPill', 'model_files', 'Whether the machine that ran the model compared its model files with a list when its model server started. `checked_at_start` means yes. `repository` and `revision` name the files on that list, and the gateway does not compare it with the published files. Any other `state` comes with a `reason`'],
+  ['NEAR AI', 'checks', 'Beside `exchanges`, not inside it: the checks of NEAR AI that the gateway made before it sent your request. `checked_at` is the time. In `machines`, `files` lists the files that serve the model and that the logs show as running, and `told_to_load` the repository and version of the model files they are told to load'],
+  ['NEAR AI', 'check, tls_spki_sha256', 'The number of that check in `checks`, counted from 0, and the key of the connection'],
+  ['NEAR AI', 'receipt', 'A receipt for the two digests. `signed_by` says who signed it: `model` is the key of the machines that run the model, `gateway` is the gateway of NEAR AI'],
   ['Chutes', 'chute_id, instance_id', 'A server at Chutes that got your request'],
   ['Chutes', 'e2e_pubkey', 'The public key of that server. The gateway encrypted your request to it'],
   ['Chutes', 'admitted, outcome', 'Whether that server passed the check of the gateway, and the result in one word'],
@@ -232,7 +236,7 @@ const errors = [
 
   <H id="provider-evidence" toc={toc} />
   <p>
-    Many models whose name ends in <code>-tee</code> run at one of three providers: Chutes, Phala or RedPill. Add
+    Many models whose name ends in <code>-tee</code> run at one of four providers: Chutes, NEAR AI, Phala or RedPill. Add
     <code>X-KubeTEE-Proof</code> to your request, with a new random number of 64 hex characters. The answer then also brings what the gateway
     knows about the TEE of that provider, and the gateway signs it.
   </p>
@@ -246,6 +250,13 @@ const errors = [
         <td><code>/v1/chat/completions</code>, <code>/v1/messages</code> and <code>/v1/responses</code>, streamed or not: in the headers</td>
       </tr>
       <tr>
+        <th scope="row">NEAR AI</th>
+        <td>
+          <code>/v1/chat/completions</code>, not streamed: in the headers. On <code>/v1/messages</code> and <code>/v1/responses</code> it
+          depends on the model
+        </td>
+      </tr>
+      <tr>
         <th scope="row">Phala, RedPill</th>
         <td>
           <code>/v1/chat/completions</code> and <code>/v1/embeddings</code>, not streamed: in the headers. On <code>/v1/messages</code> and
@@ -253,7 +264,7 @@ const errors = [
         </td>
       </tr>
       <tr>
-        <th scope="row">Phala, RedPill, streamed</th>
+        <th scope="row">NEAR AI, Phala, RedPill, streamed</th>
         <td><code>/v1/chat/completions</code> only: in the last part of the stream, if you ask for it</td>
       </tr>
     </tbody>
@@ -281,12 +292,17 @@ const errors = [
     </tbody>
   </table>
   <p>
-    <strong>Streams of Phala and RedPill.</strong> Their receipt exists only after the last byte. Send
+    <strong>Model files.</strong> When the machine that ran the model is one of Phala's own, <code>X-KubeTEE-Backend-Attested</code> can end
+    with <code>model files checked by its machine at the start</code>. The gateway reads this beside the answers, and no answer waits for it.
+    So the first answers after a quiet time may not say it yet. When the header has no room, <code>model_files</code> is left out first.
+  </p>
+  <p>
+    <strong>Streams of NEAR AI, Phala and RedPill.</strong> Their receipt exists only after the last byte. Send
     <code>X-KubeTEE-Stream-Evidence: 1</code> together with <code>X-KubeTEE-Proof</code>, and one more chunk comes right before
     <code>data: [DONE]</code>. Its <code>choices</code> is empty, and its field <code>kubetee_evidence</code> holds <code>attested</code>,
     <code>evidence</code>, and a <code>statement</code> with its <code>signature</code>. That statement has the digest of the evidence in
     <code>evidence_sha256</code>, and in <code>stream_sha256</code> the digest of every byte before the chunk, so here the signature covers
-    the answer too.
+    the answer too. At NEAR AI the receipt of a stream is signed by the gateway of NEAR AI, not by the machine that ran the model.
   </p>
   <p>
     The answer header <code>X-KubeTEE-Stream-Evidence</code> says at the start whether that chunk will come:
@@ -304,7 +320,7 @@ const errors = [
     </li>
     <li>
       <strong>The evidence.</strong> Its SHA-256 is <code>backend_evidence_digest</code> in the signed statement, and
-      <code>X-KubeTEE-Backend-Attested</code> starts with <code>provider-evidence (</code>. For a stream of Phala or RedPill, take
+      <code>X-KubeTEE-Backend-Attested</code> starts with <code>provider-evidence (</code>. For a stream of NEAR AI, Phala or RedPill, take
       <code>statement</code>, <code>evidence_sha256</code> and <code>attested</code> of the last chunk instead.
     </li>
     <li>
@@ -315,6 +331,20 @@ const errors = [
           good, and the report holds your number and the keys of the provider's gateway. <code>tls_spki_sha256</code> is one of these keys, and
           another one signed the <code>receipt</code>. The receipt names <code>request_sha256</code> and <code>response_sha256</code>. The
           program that runs there is a release that its publisher signed.
+        </li>
+        <li>
+          NEAR AI: <code>{'GET https://cloud-api.near.ai/v1/attestation/report?model=<model>&provider=near&signing_algo=ecdsa&include_tls_fingerprint=true&nonce=<number>'}</code>.
+          <code>{'<model>'}</code> is <code>model</code> in the evidence: the name at NEAR AI, without <code>-tee</code>.
+          Intel's signature is good on the report of NEAR AI's gateway and on those of the model's machines, and they hold your number and
+          their keys. <code>tls_spki_sha256</code> is the key of that gateway. The <code>receipt</code> is signed by the key of the machines or of
+          that gateway, and names <code>request_sha256</code> and <code>response_sha256</code>. Each file that the logs of the
+          machines show as running is on the <a href="https://github.com/nearai/golden-measurements" rel="noopener">signed list of NEAR AI</a>,
+          except those in <code>one_time_tasks</code>. Two things are not on that list: the start-up file of each machine, and the public
+          key of the service that gives the machines their keys. The gateway and our check program compare them with values that KubeTEE read
+          and built in. The
+          <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/README.md#the-check-of-near-ais-machines" rel="noopener">description of this check</a>
+          says what else is checked, and how to get the value of a start-up file yourself. The
+          <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/kubetee_near_evidence.py" rel="noopener">source code</a> has every step.
         </li>
         <li>
           Chutes: <code>{'GET https://api.chutes.ai/chutes/<chute_id>/evidence?nonce=<number>&include_amd=false'}</code>. For the server
@@ -352,7 +382,8 @@ const errors = [
   <ul>
     <li>
       <strong>The exit code:</strong> 0 for a pass, 1 for a fail, and 2 when something could not be checked, for example because the provider or
-      Intel did not answer. Treat 2 as a fail, or run it again later.
+      Intel did not answer. Treat 2 as a fail, or run it again later. At NEAR AI, <code>tls_key_changed</code> means that another gateway of
+      theirs sent the report: run it again.
     </li>
     <li>
       <strong>For Chutes a 0 is not enough.</strong> The line <code>gateway says:</code> must also go on with <code>provider-evidence (</code>, and
@@ -366,6 +397,14 @@ const errors = [
     <li><code>--stream</code> asks for a stream, and <code>--path /v1/embeddings</code> for embeddings.</li>
   </ul>
   <p>
+    <strong>The model files at Phala</strong> have a program of their own,
+    <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/client_checks/check_model_files.py" rel="noopener"><code>check_model_files.py</code></a>.
+    It runs in the same image, needs no key and takes the <code>session_id</code> of an answer. For an answer of RedPill, add
+    <code>--host tee.redpill.ai</code>. With <code>--evidence</code> and a file it takes the whole evidence instead, and also checks that the
+    receipt names the same model. It repeats the check of the gateway, and it compares the list of files with the ones on Hugging Face,
+    which the gateway does not do.
+  </p>
+  <p>
     Without a key, Chutes gives this evidence to one address once a minute for each model. A server there keeps its key for as long as it
     runs, so you can keep the result for a key that passed. A server that has stopped cannot be checked any more.
   </p>
@@ -374,25 +413,59 @@ const errors = [
   <p>When every check passed, you know this about your request:</p>
   <ul>
     <li><strong>Phala and RedPill:</strong> the gateway sent it to a service inside an Intel TDX TEE, and that service signed a receipt.</li>
+    <li>
+      <strong>NEAR AI:</strong> the gateway sent it to NEAR AI's gateway inside an Intel TDX TEE. Before that, it had checked that gateway and
+      the machines of the model that NEAR AI reports under one key. The receipt is signed by the key of these machines or by that gateway.
+    </li>
     <li><strong>Chutes:</strong> the gateway encrypted it to a key that a server inside an Intel TDX TEE holds.</li>
   </ul>
   <p>That it was your request is the signed word of the gateway. It is worth as much as your check of the gateway.</p>
   <p>It does not prove:</p>
   <ul>
-    <li><strong>Which model ran.</strong> Nothing in the evidence measures the weights of the model.</li>
+    <li>
+      <strong>Which model ran.</strong> No evidence shows that your answer was made with certain model files. What it says about the files
+      depends on the provider:
+      <ul>
+        <li>
+          <strong>Phala's own machines.</strong> With <code>checked_at_start</code>, the machine compared every file of the model with a list when its
+          model server started, not at each request. The list is in the start-up file that the hardware measured. A later change on the disk
+          does not show. <code>repository</code> says whose files they are: it can be a smaller version that somebody else made. The gateway
+          does not compare the list with the files published there, <code>check_model_files.py</code> does. That the record behind
+          <code>session_id</code> is about your model is the word of the provider's gateway.
+        </li>
+        <li>
+          <strong>NEAR AI.</strong> <code>told_to_load</code> names the model files that the machines are told to load. Nothing in the evidence shows
+          that they loaded them. The name also says whose files they are: it can be a smaller version that somebody else made.
+        </li>
+        <li>
+          <strong>Chutes, and the other providers behind Phala or RedPill.</strong> Nothing in the evidence measures the weights of the model.
+        </li>
+      </ul>
+    </li>
+    <li>
+      <strong>NVIDIA's signature for the GPUs.</strong> The evidence of Chutes and NEAR AI holds a report of each GPU, made for the number that the
+      gateway sent. Neither the gateway nor our program checks NVIDIA's signature on these reports. At Phala and RedPill they do not look
+      at the GPU reports.
+    </li>
     <li>
       <strong>That nobody can log your request.</strong> The gateway and the TEE of the provider read it without encryption. The evidence shows
       which program runs there, not what that program writes down.
     </li>
     <li>
       <strong>Who ran the model behind Phala and RedPill.</strong> For some models their gateway passes the request on to a third provider.
-      The receipt then covers only their gateway. <code>upstream</code> is what they say about the machine behind it, and our program does
-      not check the evidence of that machine.
+      The receipt then covers only their gateway. <code>upstream</code> is what they say about the machine behind it, and
+      <code>check_provider_evidence.py</code> does not check the evidence of that machine. For Phala's own machines,
+      <code>check_model_files.py</code> does.
     </li>
     <li>
-      <strong>Anything about a server at Chutes that was not admitted.</strong> <code>not available (provider: chutes; instance not admitted: …)</code>
-      means that the gateway could not verify that server. Your request was still sent to it, encrypted. Treat the answer as one without
-      evidence.
+      <strong>Which machine at NEAR AI answered, or all it ever ran.</strong> The machines that passed share one key, and their logs need not go
+      back more than about seven days. The <a href="https://github.com/KubeTEE-AI/litellm/blob/kubetee-prod/tools/kubetee-litellm-overlay/README.md#the-check-of-near-ais-machines" rel="noopener">description of the check</a>
+      also lists what it does not show.
+    </li>
+    <li>
+      <strong>Anything about a server at Chutes that was not admitted.</strong> For the addresses in the table above, the gateway sends a request
+      only to a server at Chutes that it has admitted. Should an answer say
+      <code>not available (provider: chutes; instance not admitted: …)</code>, treat it as one without evidence.
     </li>
     <li><strong>Anything about the provider when an answer has no evidence.</strong></li>
     <li>
@@ -400,7 +473,18 @@ const errors = [
       may not list it.
     </li>
   </ul>
-  <p>The evidence comes with the answer. So you can refuse an answer, but the request has been sent by then.</p>
+  <p>
+    The evidence comes with the answer. So you can refuse an answer, but the request has been sent by then. At Chutes and NEAR AI the gateway
+    makes its own check earlier. It sends a chat request for a <code>-tee</code> model to Chutes only for a server that has passed, and to
+    NEAR AI only while NEAR AI's gateway and the machines that it reports under one key have passed. If that is not so, another provider of
+    the model gets the request, or you get an error. That provider can be Phala or RedPill: there the gateway checks the evidence only after
+    the answer.
+  </p>
+  <p>
+    The gateway does not repeat these checks for each request. At NEAR AI it repeats them every few minutes. The check behind your answer can
+    be up to 30 minutes old, and <code>checked_at</code> says when it was made. It checks a server at Chutes once for each key of that server.
+    After that, it only checks that the measurement is still on the list of Chutes.
+  </p>
 
   <H id="users" toc={toc} />
   <p>
