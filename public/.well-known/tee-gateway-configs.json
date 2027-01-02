@@ -1,11 +1,91 @@
 {
   "schema": "kubetee.tee-gateway-configs/1",
-  "version": 67,
+  "version": 71,
   "subject": "litellm-database",
   "chain": "SNP report HOST_DATA = sha384(initdata.toml)[:32]; the agent policy in initdata.toml pins the litellm container env KUBETEE_CONFIG_SHA256 = sha256(config.yaml)",
   "key_id": "kubetee-measurements-2026-11-25",
   "key_url": "https://kubetee.ai/.well-known/tee-measurements-signing-key-2026.json",
   "configs": [
+    {
+      "environment": "production",
+      "role": "litellm",
+      "host_data": "3119b2cf9d4f93f4def2a67dfe168835226a3e0b61d9c83625dc7dbde8f5eeba",
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.9@sha256:fd265528a271c01fa3c2042f08d2c2f398068b0599e1c23640d35e5035f95e2e",
+      "initdata": {
+        "path": "/.well-known/tee-gateway-configs/3119b2cf9d4f93f4def2a67dfe168835226a3e0b61d9c83625dc7dbde8f5eeba/initdata.toml",
+        "sha384": "3119b2cf9d4f93f4def2a67dfe168835226a3e0b61d9c83625dc7dbde8f5eeba60e1fbbdd230a1c15f65ea42178724bd",
+        "bytes": 42390
+      },
+      "config": {
+        "path": "/.well-known/tee-gateway-configs/3119b2cf9d4f93f4def2a67dfe168835226a3e0b61d9c83625dc7dbde8f5eeba/config.yaml",
+        "sha256": "7446550171257e0140fcd96be0a0d6827188444895434f11242432bbb98eaab4",
+        "bytes": 25068
+      },
+      "fleet_commit": "bcf26430767a4b21e4680966d6ec177010b79d34",
+      "pin_substituted": false,
+      "website_run_id": 53243779581,
+      "published_at": "2027-01-02T03:45:04Z"
+    },
+    {
+      "environment": "production",
+      "role": "litellm",
+      "host_data": "a4b993d62069f98720a87cf06e98a4ed68020d2cbad1f65289abd52b5ef0b5d7",
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.9@sha256:fd265528a271c01fa3c2042f08d2c2f398068b0599e1c23640d35e5035f95e2e",
+      "initdata": {
+        "path": "/.well-known/tee-gateway-configs/a4b993d62069f98720a87cf06e98a4ed68020d2cbad1f65289abd52b5ef0b5d7/initdata.toml",
+        "sha384": "a4b993d62069f98720a87cf06e98a4ed68020d2cbad1f65289abd52b5ef0b5d7094b0c0eb779773f9e31e867999ffe29",
+        "bytes": 42390
+      },
+      "config": {
+        "path": "/.well-known/tee-gateway-configs/a4b993d62069f98720a87cf06e98a4ed68020d2cbad1f65289abd52b5ef0b5d7/config.yaml",
+        "sha256": "815fc643cafdff5a26ac3bbe79417ebce7f05d33ed85ec780f96c749f55f2779",
+        "bytes": 7375
+      },
+      "fleet_commit": "4e2d78a3630b9e6288b7b4658c4708cebf3a0898",
+      "pin_substituted": true,
+      "website_run_id": 53239888712,
+      "published_at": "2027-01-02T03:07:53Z"
+    },
+    {
+      "environment": "staging",
+      "role": "staging-litellm",
+      "host_data": "17b7ebbc7153f10c03c21e371089c3113fdbb601ee6fe9878c11581d3ae5f1cb",
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.9@sha256:fd265528a271c01fa3c2042f08d2c2f398068b0599e1c23640d35e5035f95e2e",
+      "initdata": {
+        "path": "/.well-known/tee-gateway-configs/17b7ebbc7153f10c03c21e371089c3113fdbb601ee6fe9878c11581d3ae5f1cb/initdata.toml",
+        "sha384": "17b7ebbc7153f10c03c21e371089c3113fdbb601ee6fe9878c11581d3ae5f1cb083c908858bbc012a53f89bff2dc2c0b",
+        "bytes": 42588
+      },
+      "config": {
+        "path": "/.well-known/tee-gateway-configs/17b7ebbc7153f10c03c21e371089c3113fdbb601ee6fe9878c11581d3ae5f1cb/config.yaml",
+        "sha256": "5f2954a2a8cc0add10469884f798a596800bc125c2fae4f0ca69eb73f5914527",
+        "bytes": 25100
+      },
+      "fleet_commit": "ece47c23d1e783fb10fdbfc78c94a16479165f0e",
+      "pin_substituted": false,
+      "website_run_id": 53191818029,
+      "published_at": "2027-01-01T20:01:30Z"
+    },
+    {
+      "environment": "staging",
+      "role": "staging-litellm",
+      "host_data": "37adab2a040d765e30685b375d2302b58d8c56871743e9fcb86d3a20b01c9b2d",
+      "image_ref": "ghcr.io/kubetee-ai/litellm-database:1.115.1-kubetee.9@sha256:fd265528a271c01fa3c2042f08d2c2f398068b0599e1c23640d35e5035f95e2e",
+      "initdata": {
+        "path": "/.well-known/tee-gateway-configs/37adab2a040d765e30685b375d2302b58d8c56871743e9fcb86d3a20b01c9b2d/initdata.toml",
+        "sha384": "37adab2a040d765e30685b375d2302b58d8c56871743e9fcb86d3a20b01c9b2d05691b17e0084f7b8c1efe5b720c3d53",
+        "bytes": 42588
+      },
+      "config": {
+        "path": "/.well-known/tee-gateway-configs/37adab2a040d765e30685b375d2302b58d8c56871743e9fcb86d3a20b01c9b2d/config.yaml",
+        "sha256": "1618eca32ee514435551725f9e65b873cd421eea819085038ff7899591bfb5a8",
+        "bytes": 7407
+      },
+      "fleet_commit": "00a6f6bf89e4ea0ef17cfe0e6bc922db325c77fa",
+      "pin_substituted": false,
+      "website_run_id": 53159371585,
+      "published_at": "2027-01-01T15:33:35Z"
+    },
     {
       "environment": "production",
       "role": "litellm",
@@ -1351,6 +1431,6 @@
     "alg": "ed25519",
     "key_id": "kubetee-measurements-2026-11-25",
     "canonicalization": "RFC8785-without-signature-member",
-    "sig": "DfxzqRjVgkkm5MjxmDUeYOG9hEGL60EtAxBnoctdSyVEK14hvyxbu2pfK3EMxjGZpf7QX6xhN7NL8OgnzzO6Cw"
+    "sig": "syGsPgVJH0CStFDdIFen86KgEaa09xvpHPB0Ilp8MsBW-Wts3nO2tI23tDf9M0Xz5XYe3QCVD5P06cZ__NCdCg"
   }
 }

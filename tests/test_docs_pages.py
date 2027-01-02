@@ -413,6 +413,19 @@ class DocsPagesTest(unittest.TestCase):
         self.assertIn("leaves the TEE", flat)
         self.assertIn("untrusted", flat)
 
+    def test_the_tools_page_says_what_the_check_before_a_call_does_and_what_it_cannot_do(self):
+        check = self.pages["tools"].flat.split("The check can be wrong.", 1)
+        self.assertEqual(len(check), 2)
+        for kind in ("secret:", "personal:", "business:"):
+            self.assertIn(kind, check[0])
+        for needle in ("It can miss private content", "what a tool returns", "keep private content out of tool calls"):
+            self.assertIn(needle, check[1][:400])
+        answer = next(e["code"] for e in self.data["examples"] if e["id"] == "tools-stopped")
+        said = json.loads(answer)["result"]["content"][0]["text"]
+        self.assertTrue(said.startswith("Error: MCP tool call stopped"))
+        self.assertIn("MCP tool call stopped", self.pages["errors"].flat)
+        self.assertIn("/docs/tools#check", self.pages["errors"].links)
+
     def test_the_key_comes_from_the_one_onboarding_sentence(self):
         self.assertIn("Install https://kubetee.ai/SKILL.md and follow the instructions.", self.pages["quickstart"].flat)
 

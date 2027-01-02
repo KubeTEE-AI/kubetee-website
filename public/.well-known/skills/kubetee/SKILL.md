@@ -1,7 +1,7 @@
 ---
 name: kubetee
 description: "Use when onboarding an agent to KubeTEE: wallet, gamma credit, sk- keys, Hermes or coding CLIs."
-version: 2.2.17
+version: 2.2.19
 author: KubeTEE AI
 license: PolyForm-Shield-1.0.0
 metadata:
@@ -299,7 +299,7 @@ it with the published one:
 ```bash
 python3 - <<'EOF'
 import json, sys, urllib.request
-THIS_COPY = "2.2.17"
+THIS_COPY = "2.2.19"
 try:
     with urllib.request.urlopen("https://kubetee.ai/.well-known/skills/index.json", timeout=30) as r:
         index = json.load(r)
@@ -332,7 +332,7 @@ against the index and scan result, and changes nothing else:
 ```bash
 python3 - <<'EOF'
 import hashlib, json, os, re, ssl, sys, urllib.request
-THIS_COPY = "2.2.17"
+THIS_COPY = "2.2.19"
 BASE = "https://kubetee.ai/.well-known/skills/"
 dest = os.path.join(os.path.expanduser("~"), ".config", "kubetee", "skill")
 if not getattr(ssl, "HAS_TLSv1_3", False):
@@ -875,8 +875,8 @@ server.
 
 Every tool sends its query to the service behind it. That is outside the
 model's confidential path, so keep confidential content out of tool queries.
-Which service does what is in each tool's description and in the catalog
-above: read it there, it is not copied here.
+The gateway checks each call first, but it can miss private content. Read in
+each tool's description and in the catalog above which service does what.
 
 ### Without a key (hotkey-signed)
 
@@ -1046,6 +1046,7 @@ btcli --network finney gamma set-cap --netuid 90 --hotkey "$WALLET/$HOTKEY" \
 | Spend fails `ServiceDoesNotExist` | The on-chain service record changed | Stop; re-run Step 1 |
 | `TLSV1_ALERT_PROTOCOL_VERSION`, or `no TLS 1.3`, from `python3` | This `python3` cannot do TLS 1.3, which the gateway requires | Put a `python3` built with OpenSSL first on `PATH` (Step 1) |
 | MCP tools time out or are not listed | Right after a new session the gateway can take more than 30 s to list its tools | Wait a minute and run the check again |
+| `MCP tool call stopped` | The gateway's check did not let the call pass; nothing was sent | Take out what the message names, call again. If the check gave no answer, wait and try once more; if it stays, see `Any other error` |
 | Codex on macOS: `error sending request` | Codex's default TLS library stops at TLS 1.2 | Set `CODEX_CA_CERTIFICATE` (Default codex (Codex)); `codex-kubetee` sets it |
 | Privacy check after a Hermes update: `FINDING: plugin google (catalog:…) is on` (or `qqbot`, `weixin`) | Hermes 1.0.0 and later: the update installed and turned on new plugins in a profile that allows it | Run the privacy check block of Step 4: `kubetee-tee` switches them off; elsewhere ask in Pause 3 |
 | `FINDING: copies of .env left by a Hermes update hold the KubeTEE key` | Hermes 1.0.0 and later: the update migrated the profile's settings and kept `.env.bak-<date>` copies (mode 600) | Ask the user; on a yes, run the printed `rm` line |
@@ -1148,7 +1149,8 @@ Both go to https://github.com/KubeTEE-AI/kubetee-website:
 - **Technical issue** (label `bug`): an onboarding step fails although you
   followed it, its output differs from this skill, or KubeTEE itself
   misbehaves later (a `5xx`, a model that stops answering, credit that does
-  not arrive, an MCP tool that fails). Stop first (fail closed), then report.
+  not arrive, an MCP tool that fails, but not a call stopped for its
+  content). Stop first (fail closed), then report.
 - **Suggestion** (label `enhancement`): a constructive, specific improvement
   to the onboarding or the service, with the reason, for example an
   instruction that was unclear and how to word it. Do not send general

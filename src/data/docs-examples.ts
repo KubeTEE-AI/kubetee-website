@@ -18,6 +18,8 @@ export interface Example {
   code: string;
   /** request: can be run. image, video: can be run and is charged per image or per second. setup: only for the reader's computer. answer: what a request returned, shortened. */
   kind: 'request' | 'image' | 'video' | 'setup' | 'answer';
+  /** Break long lines instead of scrolling, when the end of the line matters. */
+  wrap?: boolean;
 }
 
 /** The first model of a kind that answers and is not being withdrawn. */
@@ -608,6 +610,22 @@ x-litellm-complexity-router-tier: SIMPLE` },
       "arguments": {"query": "bittensor subnet 90", "count": 10}
     }
   }'`,
+  },
+  {
+    id: 'tools-stopped', page: 'tools', lang: 'json', label: 'Answer when a call stops', kind: 'answer', wrap: true,
+    code: `{
+  "jsonrpc": "2.0",
+  "id": 1,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "Error: MCP tool call stopped, nothing was sent. The arguments failed these checks: personal. Take that content out before you call again."
+      }
+    ],
+    "isError": true
+  }
+}`,
   },
 
   // Skills Hub
