@@ -46,7 +46,8 @@ _DERIVATION_FIELDS = frozenset({
     "kind", "staging_host_data", "staging_measured_at", "fleet_repository",
     "fleet_commit", "initdata_path", "website_run_id", "derived_at",
 })
-# Current and previous production as signed by the derivation lane.
+# The newest derived entries are kept even without a current production record
+# to compare with; see _protected_derived_entries.
 _PROTECTED_DERIVED_ENTRIES = 2
 
 
@@ -151,6 +152,11 @@ def _release_identity(entry: dict[str, Any]) -> tuple[str, str, str]:
     return entry["image_ref"], entry["measurement"], entry["host_data"]
 
 
+def staging_basis_identity(entry: dict[str, Any]) -> tuple[str, str, str]:
+    """Return the identity of the staging entry a derived entry came from."""
+    return entry["image_ref"], entry["measurement"], entry["derivation"]["staging_host_data"]
+
+
 def accepted_release_entries(document: dict[str, Any]) -> list[dict[str, Any]]:
     """Return validated release entries from the array or legacy fallback."""
     if not isinstance(document, dict):
@@ -209,12 +215,9 @@ def release_is_admitted(
     )
 
 
-def _is_protected_production_entry(
-    entry: dict[str, Any], document: dict[str, Any]
-) -> bool:
-    identity = _release_identity(entry)
+def _current_production_identity(document: dict[str, Any]) -> tuple[str, str, str] | None:
     try:
-        current = (
+        return (
             document["provenance"]["image_ref"],
             document["snp"]["launch_measurement"]["sha384"],
             document["snp"]["host_data"][
@@ -222,8 +225,34 @@ def _is_protected_production_entry(
             ],
         )
     except (KeyError, TypeError):
-        current = None
-    if identity == current:
+        return None
+
+
+def _protected_derived_entries(
+    entries: list[dict[str, Any]], document: dict[str, Any]
+) -> set[tuple[str, str, str]]:
+    """Return the derived entries production may run beside its signed records.
+
+    A release rolls before it is promoted, and its promotion can be refused.
+    Until then production runs an entry the document does not name, and that
+    entry was derived after the current record's. So every later one stays; it
+    leaves with the next promotion, or when it is withdrawn.
+    """
+    derived = sorted(
+        (entry for entry in entries if is_derived(entry)),
+        key=lambda item: _parse_rfc3339(item["derivation"]["derived_at"]),
+        reverse=True,
+    )
+    identities = [_release_identity(entry) for entry in derived]
+    current = _current_production_identity(document)
+    later = identities.index(current) if current in identities else 0
+    return set(identities[:max(later, _PROTECTED_DERIVED_ENTRIES)])
+
+
+def _is_protected_production_entry(
+    entry: dict[str, Any], document: dict[str, Any]
+) -> bool:
+    if _release_identity(entry) == _current_production_identity(document):
         return True
 
     previous = document.get("previous")
@@ -271,18 +300,154 @@ def add_release_measurement(
     entries.append(candidate)
     _validate_entries(entries)
     entries.sort(key=lambda item: _parse_rfc3339(item["measured_at"]), reverse=True)
-    derived = sorted(
-        (entry for entry in entries if is_derived(entry)),
-        key=lambda item: _parse_rfc3339(item["derivation"]["derived_at"]),
-        reverse=True,
-    )
-    protected_derived = {
-        _release_identity(entry) for entry in derived[:_PROTECTED_DERIVED_ENTRIES]
-    }
-    updated["release_measurements"] = entries[:5] + [
-        existing
+    protected_derived = _protected_derived_entries(entries, updated)
+    kept = {_release_identity(existing) for existing in entries[:5]} | {
+        _release_identity(existing)
         for existing in entries[5:]
         if _is_protected_production_entry(existing, updated)
         or _release_identity(existing) in protected_derived
+    }
+    # A production entry is only as good as the staging measurement behind it,
+    # and a later change that keeps the image derives from that same entry.
+    kept |= {
+        staging_basis_identity(existing)
+        for existing in entries
+        if is_derived(existing) and _release_identity(existing) in kept
+    }
+    updated["release_measurements"] = [
+        existing for existing in entries if _release_identity(existing) in kept
     ]
     return updated
+
+
+def named_entries(
+    document: dict[str, Any], *, image_ref: str, host_data: str,
+) -> list[dict[str, Any]]:
+    """Return every entry of one (image_ref, host_data), whatever its measurement."""
+    return [
+        entry for entry in accepted_release_entries(document)
+        if entry["image_ref"] == image_ref and entry["host_data"] == host_data
+    ]
+
+
+def withdraw_release_measurement(
+    document: dict[str, Any],
+    *,
+    image_ref: str,
+    host_data: str,
+    deployed: tuple[str, str],
+    staging: tuple[str, str],
+) -> tuple[dict[str, Any], list[dict[str, Any]]]:
+    """Return (new document, withdrawn entries) without the named release.
+
+    Withdrawal takes a dropped release out of the signed allowlist, for
+    example a production entry signed before a rollout that never happened. A
+    release measured before and after a platform upgrade has one entry for
+    each launch measurement; all of them go. It refuses, rather than guessing,
+    when the name is malformed or matches nothing, when an entry is the
+    current or previous production release (promotion and rollback rely on
+    both), when the name is ``deployed`` or ``staging`` (the
+    ``(image_ref, host_data)`` Fleet main deploys to production and to staging
+    now: the document's current/previous fields change only at promotion,
+    after the roll), when an entry that stays was derived from it, or when the
+    list would become empty. The caller bumps the version and re-signs;
+    nothing else in the document changes.
+    """
+    if not isinstance(image_ref, str) or _IMAGE_REF.fullmatch(image_ref) is None:
+        raise ValueError("image_ref must contain the full LiteLLM tag and digest")
+    if not isinstance(host_data, str) or re.fullmatch(r"[0-9a-f]{64}", host_data) is None:
+        raise ValueError("host_data must be 64 lowercase hexadecimal characters")
+    if not isinstance(document, dict) or "release_measurements" not in document:
+        raise ValueError("the document has no release_measurements array to withdraw from")
+    entries = accepted_release_entries(document)
+    withdrawn = [
+        entry for entry in entries
+        if entry["image_ref"] == image_ref and entry["host_data"] == host_data
+    ]
+    if not withdrawn:
+        raise ValueError("no signed release entry has this image_ref and host_data")
+    if any(_is_protected_production_entry(entry, document) for entry in withdrawn):
+        raise ValueError(
+            "the entry is the current or previous production release; promote or roll "
+            "back first, withdrawal never removes a release production relies on"
+        )
+    for environment, running in (("production", deployed), ("staging", staging)):
+        if (image_ref, host_data) == tuple(running):
+            raise ValueError(
+                f"the entry is the tuple Fleet main deploys to {environment}; withdrawal "
+                f"never removes what {environment} runs or is rolling onto"
+            )
+    remaining = [entry for entry in entries if entry not in withdrawn]
+    if not remaining:
+        raise ValueError("withdrawal would leave the release allowlist empty")
+    identities = {_release_identity(entry) for entry in withdrawn}
+    if any(is_derived(entry) and staging_basis_identity(entry) in identities for entry in remaining):
+        raise ValueError(
+            "a production entry that stays was derived from it; withdraw that entry first"
+        )
+    _validate_entries(remaining)
+    updated = deepcopy(document)
+    updated["release_measurements"] = remaining
+    return updated, withdrawn
+
+
+# --- the record of withdrawn entries ------------------------------------------
+# measurements-withdrawals.json (repository root, not published, not signed)
+# lists every entry a withdrawal removed, so nothing signs it again without an
+# explicit, reviewed request.
+
+_WITHDRAWAL_FIELDS = {"image_ref", "host_data", "measurement", "withdrawn_at", "request_id"}
+
+
+def validate_withdrawals(record: Any) -> list[dict[str, Any]]:
+    """Return the withdrawn rows of a record, or raise ValueError."""
+    if not isinstance(record, dict) or set(record) != {"withdrawn"} or not isinstance(record["withdrawn"], list):
+        raise ValueError("the withdrawal record must be {\"withdrawn\": [...]}")
+    for row in record["withdrawn"]:
+        if not isinstance(row, dict) or set(row) != _WITHDRAWAL_FIELDS:
+            raise ValueError("a withdrawal row must have exactly " + ", ".join(sorted(_WITHDRAWAL_FIELDS)))
+        if _IMAGE_REF.fullmatch(row["image_ref"]) is None or re.fullmatch(r"[0-9a-f]{64}", row["host_data"]) is None:
+            raise ValueError("a withdrawal row names a malformed image_ref or host_data")
+    return record["withdrawn"]
+
+
+def is_withdrawn(record: Any, *, host_data: str) -> bool:
+    """Return whether a withdrawal removed this host_data before.
+
+    host_data alone decides: it is what a report proves, and the InitData
+    behind it pins the image, so another image_ref in a request does not make
+    it another release.
+    """
+    return any(row["host_data"] == host_data for row in validate_withdrawals(record))
+
+
+def record_withdrawal(
+    record: Any, entry: dict[str, Any], *, withdrawn_at: str, request_id: str,
+) -> dict[str, Any]:
+    """Return a new record with the withdrawn entry appended."""
+    rows = deepcopy(validate_withdrawals(record))
+    rows.append({
+        "image_ref": entry["image_ref"],
+        "host_data": entry["host_data"],
+        "measurement": entry["measurement"],
+        "withdrawn_at": withdrawn_at,
+        "request_id": request_id,
+    })
+    updated = {"withdrawn": rows}
+    validate_withdrawals(updated)
+    return updated
+
+
+def unpromoted_derived_entries(
+    document: dict[str, Any], *, keep: tuple[str, str],
+) -> list[dict[str, Any]]:
+    """Return derived entries that are neither current nor previous production
+    and are not the ``(image_ref, host_data)`` in ``keep``: early entries whose
+    release was re-rolled or dropped, or whose change got another head. They
+    stay admitted until retention or a withdrawal."""
+    return [
+        entry for entry in accepted_release_entries(document)
+        if is_derived(entry)
+        and (entry["image_ref"], entry["host_data"]) != tuple(keep)
+        and not _is_protected_production_entry(entry, document)
+    ]

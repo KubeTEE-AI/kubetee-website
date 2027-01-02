@@ -311,6 +311,77 @@ def test_retention_keeps_the_two_newest_production_entries_beyond_five():
     assert first not in kept
 
 
+def held_release(sequence):
+    """A staging measurement and the early production entry derived from it."""
+    image = f"ghcr.io/kubetee-ai/litellm-database:0.0.0-test.{sequence}@sha256:" + f"{sequence:02x}" * 32
+    staging = staging_entry(
+        image_ref=image, host_data=f"{0x50 + sequence:02x}" * 32,
+        measured_at=f"2026-12-{sequence:02d}T00:00:00Z",
+    )
+    early = production_derivation.production_entry(
+        staging, host_data=f"{0xd0 + sequence:02x}" * 32, fleet_commit=FLEET_COMMIT,
+        website_run_id=sequence, derived_at=f"2026-12-{sequence:02d}T01:00:00Z",
+    )
+    return staging, early
+
+
+def test_retention_keeps_a_release_that_rolled_but_was_never_promoted():
+    # Release 3 rolled, its promotion was refused, so the current record still
+    # names release 1. Releases held after it must not push it out: production
+    # runs it, and nothing in the document says so.
+    basis, current = held_release(1)
+    state = {
+        "release_measurements": [basis, current],
+        "provenance": {"image_ref": current["image_ref"]},
+        "snp": {
+            "launch_measurement": {"sha384": current["measurement"]},
+            "host_data": {"sha384_uncompressed_initdata_toml_prefix32": current["host_data"]},
+        },
+    }
+    live = held_release(3)
+    for sequence in range(3, 12):
+        for added in held_release(sequence):
+            state = release_measurements.add_release_measurement(state, added)
+    assert all(entry in state["release_measurements"] for entry in (basis, current, *live))
+
+
+def test_retention_keeps_the_staging_basis_of_every_kept_production_entry():
+    # Production stays on release 1 while four later releases are measured on
+    # staging, each with an early production entry, and none is promoted. A
+    # configuration change that keeps release 1's image must still derive.
+    staging, production = held_release(1)
+    held = {
+        "version": 20,
+        "provenance": {"image_ref": production["image_ref"]},
+        "snp": {
+            "launch_measurement": {"sha384": production["measurement"]},
+            "host_data": {"sha384_uncompressed_initdata_toml_prefix32": production["host_data"]},
+        },
+        "release_measurements": [production, staging],
+    }
+    for sequence in range(2, 6):
+        for entry in held_release(sequence):
+            held = release_measurements.add_release_measurement(held, entry)
+    kept = held["release_measurements"]
+    assert production in kept
+    assert staging in kept
+    assert production_derivation.staging_basis(held, image_ref=production["image_ref"]) == staging
+    for entry in kept:
+        if release_measurements.is_derived(entry):
+            assert production_derivation.staging_basis(held, image_ref=entry["image_ref"])
+    # Still bounded: once a later release is current, the ones it overtook age
+    # out, each with the staging entry no kept production entry needs.
+    promoted = held_release(5)[1]
+    held["provenance"]["image_ref"] = promoted["image_ref"]
+    held["snp"]["host_data"]["sha384_uncompressed_initdata_toml_prefix32"] = promoted["host_data"]
+    for entry in held_release(6):
+        held = release_measurements.add_release_measurement(held, entry)
+    kept = held["release_measurements"]
+    assert promoted in kept
+    assert not any(entry in kept for entry in held_release(2))
+    assert len(kept) <= 9
+
+
 def b64url(data):
     return base64.urlsafe_b64encode(data).decode().rstrip("=")
 
@@ -379,6 +450,59 @@ def test_cli_signs_a_new_revision_with_the_derived_entry(tmp_path):
     )
 
 
+def test_cli_asks_for_the_deploy_of_an_entry_that_was_signed_but_never_published(tmp_path):
+    # The first run pushed the signed revision and stopped before the deploy.
+    public = signed(document())
+    first = invoke(tmp_path, public, public)
+    assert first.returncode == 0, first.stderr
+    pushed = json.loads((tmp_path / "repository.json").read_text())
+    again = invoke(tmp_path, public, pushed)
+    assert again.returncode == 0, again.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "deploy"
+    assert json.loads((tmp_path / "repository.json").read_text()) == pushed
+    done = invoke(tmp_path, pushed, pushed)
+    assert done.returncode == 0, done.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "already-admitted"
+
+
+def test_cli_warns_about_an_orphaned_early_entry_of_the_same_image(tmp_path):
+    orphan = production_derivation.production_entry(
+        staging_entry(), host_data="9d" * 32, fleet_commit=FLEET_COMMIT,
+        website_run_id=1, derived_at="2026-12-04T00:00:00Z",
+    )
+    live = signed(document(staging_entry(), orphan))
+    result = invoke(tmp_path, live, live)
+    assert result.returncode == 0, result.stderr
+    warnings = [line for line in result.stdout.splitlines() if line.startswith("::warning ")]
+    assert len(warnings) == 1
+    assert IMAGE in warnings[0] and "9d" * 32 in warnings[0]
+
+
+def withdrawn_record(tmp_path):
+    path = tmp_path / "withdrawals.json"
+    path.write_text(json.dumps({"withdrawn": [{
+        "image_ref": IMAGE, "host_data": PRODUCTION_HOST_DATA, "measurement": MEASUREMENT,
+        "withdrawn_at": "2026-12-19T00:00:00Z", "request_id": "w-1",
+    }]}))
+    return str(path)
+
+
+def test_cli_refuses_to_sign_a_withdrawn_entry_again(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, "--withdrawals", withdrawn_record(tmp_path))
+    assert result.returncode == 1
+    assert "withdrawn before" in result.stderr
+    assert json.loads((tmp_path / "repository.json").read_text()) == live
+    assert not (tmp_path / "result.json").exists()
+
+
+def test_cli_signs_a_withdrawn_entry_only_with_allow_withdrawn(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, "--withdrawals", withdrawn_record(tmp_path), "--allow-withdrawn")
+    assert result.returncode == 0, result.stderr
+    assert json.loads((tmp_path / "result.json").read_text())["action"] == "sign"
+
+
 @pytest.mark.parametrize(
     "changes",
     [
@@ -407,3 +531,112 @@ def test_cli_refuses_an_unsigned_or_tampered_public_document(tmp_path):
     assert result.returncode == 1
     assert "signature" in result.stderr
     assert not (tmp_path / "result.json").exists()
+
+
+# --- a production change signed before its pull request is merged ------------
+
+def test_a_pull_request_head_recomputed_off_main_is_signed():
+    action, entry = plan(fleet_commit_on_main=False, fleet_pull_request=17, recomputed_pull_request=17)
+    assert action == "sign"
+    assert entry["derivation"]["fleet_commit"] == FLEET_COMMIT
+    assert set(entry["derivation"]) == release_measurements._DERIVATION_FIELDS
+
+
+@pytest.mark.parametrize(
+    "changes, message",
+    [
+        ({"fleet_commit_on_main": False}, "not on pamanseau/fleet-kubetee main"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 17}, "another pull request"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 17, "recomputed_pull_request": 18},
+         "another pull request"),
+        ({"fleet_commit_on_main": True, "fleet_pull_request": 17, "recomputed_pull_request": 17},
+         "not yet on main"),
+        ({"fleet_commit_on_main": True, "recomputed_pull_request": 17}, "not requested"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": 0, "recomputed_pull_request": 0}, "positive"),
+        ({"fleet_commit_on_main": False, "fleet_pull_request": True, "recomputed_pull_request": True},
+         "positive"),
+    ],
+)
+def test_pull_request_provenance_must_agree_with_the_recomputation(changes, message):
+    with pytest.raises(ValueError, match=message):
+        plan(**changes)
+
+
+def test_cli_signs_a_pull_request_head(tmp_path):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, **{
+        "--fleet-commit-on-main": "false", "--fleet-pull-request": "17", "--recomputed-pull-request": "17",
+    })
+    assert result.returncode == 0, result.stderr
+    written = json.loads((tmp_path / "repository.json").read_text())
+    assert release_measurements.release_is_admitted(
+        written, image_ref=IMAGE, measurement=MEASUREMENT, host_data=PRODUCTION_HOST_DATA
+    )
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"--fleet-commit-on-main": "false", "--fleet-pull-request": "17", "--recomputed-pull-request": ""},
+        {"--fleet-commit-on-main": "false", "--fleet-pull-request": "017", "--recomputed-pull-request": "017"},
+        {"--fleet-commit-on-main": "maybe"},
+    ],
+)
+def test_cli_refuses_inconsistent_pull_request_provenance(tmp_path, changes):
+    live = signed(document())
+    result = invoke(tmp_path, live, live, **changes)
+    assert result.returncode == 1
+    assert "REFUSED" in result.stderr
+    assert not (tmp_path / "result.json").exists()
+
+
+NEWEST = ROOT / "scripts/newest-staging-measurement.py"
+
+
+@pytest.mark.parametrize("entries, expected", [
+    ([staging_entry()], MEASUREMENT),
+    # After a platform upgrade the same release is measured again: the newest
+    # measurement counts, in whatever order the entries stand.
+    ([staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z")],
+     OTHER_MEASUREMENT),
+    # Another image never counts.
+    ([staging_entry(image_ref=OTHER_IMAGE)], ""),
+])
+def test_the_newest_staging_measurement_of_an_image(tmp_path, entries, expected):
+    live = signed(document(*entries))
+    invoke(tmp_path, live, live)
+    result = subprocess.run(
+        [sys.executable, str(NEWEST), "--image-ref", IMAGE, "--document", str(tmp_path / "public.json"),
+         "--signing-key", str(tmp_path / "key.json")], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr
+    assert result.stdout == expected + "\n"
+
+
+def test_the_newest_staging_measurement_is_read_from_a_signed_document_only(tmp_path):
+    live = signed(document())
+    invoke(tmp_path, live, live)
+    tampered = deepcopy(live)
+    tampered["release_measurements"][0]["measurement"] = OTHER_MEASUREMENT
+    (tmp_path / "public.json").write_text(json.dumps(tampered))
+    result = subprocess.run(
+        [sys.executable, str(NEWEST), "--image-ref", IMAGE, "--document", str(tmp_path / "public.json"),
+         "--signing-key", str(tmp_path / "key.json")], capture_output=True, text=True)
+    assert result.returncode == 1
+    assert result.stdout == ""
+
+
+@pytest.mark.parametrize("entries", [
+    # Measured while the replicas ran on two platforms: neither has enough pods.
+    [staging_entry(pods=PODS[:2]), staging_entry(measurement=OTHER_MEASUREMENT, pods=PODS[2:])],
+    [staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT, measured_at="2026-12-29T00:00:00Z",
+                                    pods=PODS[:2])],
+])
+def test_an_unfinished_newest_measurement_is_an_error_not_an_older_answer(entries):
+    with pytest.raises(ValueError, match="measure staging again"):
+        production_derivation.newest_staging_measurement(document(*entries), image_ref=IMAGE)
+
+
+def test_two_newest_measurements_at_once_name_none():
+    both = document(staging_entry(), staging_entry(measurement=OTHER_MEASUREMENT))
+    with pytest.raises(ValueError, match="several"):
+        production_derivation.newest_staging_measurement(both, image_ref=IMAGE)

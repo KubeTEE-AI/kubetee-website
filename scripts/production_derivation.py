@@ -9,8 +9,10 @@ be signed before rollout only from:
 * a directly measured entry (no ``derivation``) in the signed public document
   for the exact same image, measured on at least three distinct pods; and
 * a production host_data that the website recomputed itself from a Fleet
-  commit on ``main``. A host_data supplied by the dispatcher is accepted only
-  when it equals the recomputed value.
+  commit on ``main``, or from the up-to-date head of a Fleet pull request into
+  ``main`` that changes only the production directory (a production change
+  that keeps the image, signed before it is merged). A host_data supplied by
+  the dispatcher is accepted only when it equals the recomputed value.
 
 Pure functions, no I/O. Every refusal raises ``ValueError`` before any entry
 exists, so a refused request cannot leave a signing payload behind.
@@ -47,6 +49,8 @@ def validate_request(
     fleet_commit: Any,
     recomputed_fleet_commit: Any,
     fleet_commit_on_main: Any,
+    fleet_pull_request: Any = None,
+    recomputed_pull_request: Any = None,
 ) -> None:
     """Refuse malformed or inconsistent inputs before reading the document."""
     if (
@@ -59,8 +63,22 @@ def validate_request(
     if measurement is not None:
         _require(_HEX96, measurement, "measurement")
     _require(_COMMIT, fleet_commit, "fleet_commit")
-    if fleet_commit_on_main is not True:
-        raise ValueError("fleet_commit is not on pamanseau/fleet-kubetee main")
+    if fleet_pull_request is None:
+        if recomputed_pull_request is not None:
+            raise ValueError("host_data was recomputed from a pull request that was not requested")
+        if fleet_commit_on_main is not True:
+            raise ValueError("fleet_commit is not on pamanseau/fleet-kubetee main")
+    else:
+        if (
+            not isinstance(fleet_pull_request, int)
+            or isinstance(fleet_pull_request, bool)
+            or fleet_pull_request < 1
+        ):
+            raise ValueError("fleet_pull_request must be a positive integer")
+        if recomputed_pull_request != fleet_pull_request:
+            raise ValueError("host_data was recomputed from another pull request")
+        if fleet_commit_on_main is not False:
+            raise ValueError("a pull request head must be recomputed as not yet on main")
     if recomputed_fleet_commit != fleet_commit:
         raise ValueError("host_data was recomputed from another Fleet commit")
     if recomputed_image_ref != image_ref:
@@ -105,6 +123,34 @@ def staging_basis(
         candidates,
         key=lambda entry: release_measurements._parse_rfc3339(entry["measured_at"]),
     ))
+
+
+def newest_staging_measurement(document: dict[str, Any], *, image_ref: str) -> str | None:
+    """Return the launch measurement staging measured last for an image.
+
+    The same release has another launch measurement after a platform upgrade.
+    An entry derived before the upgrade then still names the release but no
+    longer the guest that would start, so a caller compares with this one.
+    None when staging never measured the image. An error when its newest
+    measurement has too few pods, as after measuring while the replicas ran on
+    two platforms: an older answer would name a guest that may be gone.
+    """
+    measured = [
+        (release_measurements._parse_rfc3339(entry["measured_at"]), entry)
+        for entry in release_measurements.accepted_release_entries(document)
+        if entry["image_ref"] == image_ref and not release_measurements.is_derived(entry)
+    ]
+    if not measured:
+        return None
+    latest = max(when for when, _ in measured)
+    newest = [entry for when, entry in measured if when == latest]
+    if any(len(entry["pods"]) < MIN_STAGING_PODS for entry in newest):
+        raise ValueError(
+            f"the newest staging measurement has fewer than {MIN_STAGING_PODS} pods: measure staging again"
+        )
+    if len({entry["measurement"] for entry in newest}) != 1:
+        raise ValueError("the image has several newest launch measurements")
+    return newest[0]["measurement"]
 
 
 def existing_entry(
@@ -167,6 +213,8 @@ def plan(
     fleet_commit_on_main: Any,
     website_run_id: Any,
     derived_at: Any,
+    fleet_pull_request: Any = None,
+    recomputed_pull_request: Any = None,
 ) -> tuple[str, dict[str, Any]]:
     """Return ("already-admitted", entry) or ("sign", new_entry).
 
@@ -184,6 +232,8 @@ def plan(
         fleet_commit=fleet_commit,
         recomputed_fleet_commit=recomputed_fleet_commit,
         fleet_commit_on_main=fleet_commit_on_main,
+        fleet_pull_request=fleet_pull_request,
+        recomputed_pull_request=recomputed_pull_request,
     )
     if not isinstance(website_run_id, int) or isinstance(website_run_id, bool) or website_run_id < 1:
         raise ValueError("website_run_id must be a positive integer")

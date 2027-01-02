@@ -36,6 +36,7 @@ permissions:
 concurrency:
   group: measure-release-publication
   cancel-in-progress: false
+  queue: max
 
 jobs:
   measure-sign-publish:
@@ -54,6 +55,11 @@ jobs:
           set -euo pipefail
           [[ "$DEADLINE_SECONDS" =~ ^[1-9][0-9]{0,4}$ ]]
           [[ -z "$REQUEST_ID" || "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+          # Only the staging gateway is ever measured. Callers send these two
+          # inputs, but another value would let whoever may dispatch have the
+          # evidence of another host signed.
+          test "$EVIDENCE_HOST" = "staging-llm.kubetee.ai"
+          test "$EXPECTED_PODS" = "3"
 
       - name: Check out publisher
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -131,8 +137,10 @@ jobs:
       - name: Read back public publication before declaring success
         run: |
           set -euo pipefail
+          SIGNED_VERSION=$(python3 -c 'import json; print(json.load(open("public/.well-known/tee-measurements.json"))["version"])')
           for attempt in $(seq 1 36); do
             if python3 scripts/check-release-publication.py \
+              --min-version "$SIGNED_VERSION" \
               --image-ref "$CANDIDATE_IMAGE_REF" \
               --host-data "$CANDIDATE_HOST_DATA"; then
               exit 0

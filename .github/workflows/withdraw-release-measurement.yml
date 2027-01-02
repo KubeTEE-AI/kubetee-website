@@ -1,0 +1,295 @@
+# Withdraw one dropped LiteLLM release entry from the signed allowlist.
+#
+# A production entry is signed before its rollout (derive-production-release).
+# If that release is abandoned, this workflow removes exactly that release
+# ({image_ref, host_data}, every launch measurement it has), bumps the version
+# and re-signs the document with the existing key and signer.
+# scripts/withdraw-release-measurement.py refuses an unknown name, the current
+# or previous production release, the tuples Fleet main deploys to production
+# and staging now (the `deployed` job recomputes them from Fleet main with the
+# read-only deploy key and no signing key: the document's current/previous
+# change only at promotion, after the roll), the staging entry a remaining
+# production entry was derived from, an entry that is not in the PUBLIC
+# document, and a withdrawal that would empty the list, before the key is read.
+# The `approve` job runs in `measurements-signing`, so its required reviewer
+# approves every withdrawal; it holds no concurrency slot while it waits.
+# Nothing in the release chain calls this workflow. Do not approve a
+# withdrawal while a release is rolling out: Fleet main is read up to an hour
+# before the signature. The withdrawal is recorded in
+# measurements-withdrawals.json, so nothing signs the entry again without an
+# explicit, reviewed request. A run that stopped after its push is resumed by
+# the same request: it signs nothing, deploys and reads back.
+name: withdraw-release-measurement
+run-name: withdraw-release-measurement ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      image_ref:
+        description: "Full ghcr.io/...:tag@sha256:digest of the entry to withdraw"
+        required: true
+      host_data:
+        description: "64-hex host_data of the entry to withdraw"
+        required: true
+      request_id:
+        description: "Caller correlation id, shown in the run name"
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  deployed:
+    # Holds only the read-only Fleet deploy key, never the signing key.
+    environment: fleet-kubetee-read
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      image_ref: ${{ steps.main.outputs.image_ref }}
+      host_data: ${{ steps.main.outputs.host_data }}
+      staging_image_ref: ${{ steps.main.outputs.staging_image_ref }}
+      staging_host_data: ${{ steps.main.outputs.staging_host_data }}
+      fleet_commit: ${{ steps.main.outputs.fleet_commit }}
+      read_at: ${{ steps.request.outputs.read_at }}
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+      REQUEST_ID: ${{ inputs.request_id }}
+    steps:
+      - name: Refuse any ref but main and malformed inputs before anyone is asked
+        id: request
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$WITHDRAW_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WITHDRAW_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+          echo "read_at=$(date +%s)" >> "$GITHUB_OUTPUT"
+
+      - name: Check out the recomputation code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          path: publisher
+          persist-credentials: false
+
+      - name: Check out Fleet main read-only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pamanseau/fleet-kubetee
+          ref: main
+          fetch-depth: 0
+          path: fleet
+          ssh-key: ${{ secrets.FLEET_KUBETEE_READ_DEPLOY_KEY }}
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.11"
+
+      - name: Install checksum-pinned helm and PyYAML
+        # Same pins as derive-production-release.yml.
+        env:
+          HELM_VERSION: v4.3.2
+          HELM_SHA256: d1c0278d46beab79582d7e50f5b3dc206944ba8e577cde618513fd07daa53983
+        run: |
+          set -euo pipefail
+          BIN="$RUNNER_TEMP/bin"
+          mkdir -p "$BIN"
+          curl -fsSL -o "$RUNNER_TEMP/helm.tgz" "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  $RUNNER_TEMP/helm.tgz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/helm.tgz" -C "$RUNNER_TEMP" linux-amd64/helm
+          install -m 0755 "$RUNNER_TEMP/linux-amd64/helm" "$BIN/helm"
+          echo "$BIN" >> "$GITHUB_PATH"
+          python3 -m pip install pyyaml==6.0.2
+
+      - name: The production and staging tuples Fleet main deploys now
+        id: main
+        run: |
+          set -euo pipefail
+          python3 -S publisher/scripts/recompute-production-host-data.py \
+            --fleet-dir fleet \
+            --main-ref refs/remotes/origin/main \
+            --main-tuple \
+            --github-output "$GITHUB_OUTPUT"
+
+      - name: What the reviewer is asked to approve
+        env:
+          DEPLOYED: ${{ steps.main.outputs.image_ref }} ${{ steps.main.outputs.host_data }}
+          STAGING: ${{ steps.main.outputs.staging_image_ref }} ${{ steps.main.outputs.staging_host_data }}
+        run: |
+          {
+            echo "Withdraw from the signed list: \`$WITHDRAW_IMAGE_REF\` host_data \`$WITHDRAW_HOST_DATA\`"
+            echo
+            echo "Production deploys: \`$DEPLOYED\`"
+            echo
+            echo "Staging deploys: \`$STAGING\`"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  approve:
+    # Its required reviewer approves every withdrawal.
+    needs: deployed
+    environment: measurements-signing
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+    steps:
+      - name: What was approved
+        run: |
+          echo "approved: withdraw $WITHDRAW_IMAGE_REF host_data $WITHDRAW_HOST_DATA"
+
+  withdraw:
+    needs: [deployed, approve]
+    environment: staging-release-signing
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: write
+    concurrency:
+      group: measure-release-publication
+      cancel-in-progress: false
+      queue: max
+    env:
+      WITHDRAW_IMAGE_REF: ${{ inputs.image_ref }}
+      WITHDRAW_HOST_DATA: ${{ inputs.host_data }}
+      REQUEST_ID: ${{ inputs.request_id }}
+      DEPLOYED_IMAGE_REF: ${{ needs.deployed.outputs.image_ref }}
+      DEPLOYED_HOST_DATA: ${{ needs.deployed.outputs.host_data }}
+      STAGING_IMAGE_REF: ${{ needs.deployed.outputs.staging_image_ref }}
+      STAGING_HOST_DATA: ${{ needs.deployed.outputs.staging_host_data }}
+    steps:
+      - name: Refuse a stale reading of Fleet main
+        # A late approval, a long queue or a re-run of this job alone would
+        # otherwise sign what Fleet said hours or days ago.
+        env:
+          READ_AT: ${{ needs.deployed.outputs.read_at }}
+        run: |
+          set -euo pipefail
+          [[ "$READ_AT" =~ ^[0-9]{10}$ ]]
+          AGE=$(( $(date +%s) - READ_AT ))
+          if [ "$AGE" -lt 0 ] || [ "$AGE" -gt 3600 ]; then
+            echo "Fleet was read $AGE seconds ago, the limit is 3600: re-run all jobs" >&2
+            exit 1
+          fi
+
+      - name: Refuse any ref but main and malformed inputs
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = "refs/heads/main"
+          [[ "$WITHDRAW_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$WITHDRAW_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$REQUEST_ID" =~ ^[A-Za-z0-9._-]{1,80}$ ]]
+          [[ "$DEPLOYED_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$DEPLOYED_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+          [[ "$STAGING_HOST_DATA" =~ ^[0-9a-f]{64}$ ]]
+          [[ "$STAGING_IMAGE_REF" =~ ^ghcr\.io/kubetee-ai/litellm-database:[A-Za-z0-9._+-]+@sha256:[0-9a-f]{64}$ ]]
+
+      - name: Check out publisher
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.15.2"
+
+      - name: Install the locked verification dependencies
+        run: python3 -m pip install --require-hashes --no-deps -r requirements-test.txt
+
+      - name: Run admission and withdrawal tests
+        run: |
+          python3 -m pytest -q \
+            tests/test_release_measurements.py \
+            tests/test_release_withdrawal.py \
+            tests/test_release_publication_cli.py
+
+      - name: Withdraw and sign
+        id: withdraw
+        env:
+          TEE_MEASUREMENTS_SIGNING_KEY: ${{ secrets.TEE_MEASUREMENTS_SIGNING_KEY }}
+        run: |
+          set -euo pipefail
+          python3 scripts/withdraw-release-measurement.py \
+            --image-ref "$WITHDRAW_IMAGE_REF" \
+            --host-data "$WITHDRAW_HOST_DATA" \
+            --deployed-image-ref "$DEPLOYED_IMAGE_REF" \
+            --deployed-host-data "$DEPLOYED_HOST_DATA" \
+            --staging-image-ref "$STAGING_IMAGE_REF" \
+            --staging-host-data "$STAGING_HOST_DATA" \
+            --request-id "$REQUEST_ID" \
+            --withdrawals measurements-withdrawals.json \
+            --document public/.well-known/tee-measurements.json \
+            --result-file "$RUNNER_TEMP/withdraw-result.json"
+          ACTION=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["action"])' "$RUNNER_TEMP/withdraw-result.json")
+          case "$ACTION" in
+            withdraw|already-withdrawn) echo "action=$ACTION" >> "$GITHUB_OUTPUT" ;;
+            *) echo "unexpected withdrawal action $ACTION" >&2; exit 1 ;;
+          esac
+
+      - name: Validate the complete signed document
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          import jsonschema
+          document = json.loads(Path("public/.well-known/tee-measurements.json").read_text())
+          schema = json.loads(Path("public/.well-known/tee-measurements.schema.json").read_text())
+          jsonschema.Draft202012Validator(schema, format_checker=jsonschema.FormatChecker()).validate(document)
+          print("signed document validates against schema", schema["title"])
+          PY
+
+      - name: The signed file no longer admits the entry
+        run: |
+          set -euo pipefail
+          STATUS=0
+          python3 scripts/check-release-publication.py \
+            --document public/.well-known/tee-measurements.json \
+            --image-ref "$WITHDRAW_IMAGE_REF" \
+            --host-data "$WITHDRAW_HOST_DATA" > probe.txt || STATUS=$?
+          cat probe.txt
+          test "$STATUS" -ne 0
+          grep -q '^NOT ADMITTED: no signed release entry for ' probe.txt
+
+      - name: Commit and publish only the signed record
+        if: steps.withdraw.outputs.action == 'withdraw'
+        run: |
+          set -euo pipefail
+          git config user.name "kubetee-attestation-bot"
+          git config user.email "attestation@kubetee.ai"
+          git add public/.well-known/tee-measurements.json measurements-withdrawals.json
+          git diff --cached --check
+          git commit -m "attestation: withdraw release entry $WITHDRAW_IMAGE_REF host_data $WITHDRAW_HOST_DATA"
+          git push origin HEAD:main
+
+      - name: Deploy the signed record through GitHub Pages
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          gh workflow run deploy.yml --ref main
+          sleep 5
+          DEPLOYMENT_RUN=$(gh run list --workflow=deploy.yml --event=workflow_dispatch --limit 1 --branch main --json databaseId --jq '.[0].databaseId')
+          test -n "$DEPLOYMENT_RUN"
+          gh run watch "$DEPLOYMENT_RUN" --exit-status --interval 5
+
+      - name: Read back the public withdrawal before declaring success
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 36); do
+            STATUS=0
+            python3 scripts/check-release-publication.py \
+              --image-ref "$WITHDRAW_IMAGE_REF" \
+              --host-data "$WITHDRAW_HOST_DATA" > probe.txt || STATUS=$?
+            if [ "$STATUS" -ne 0 ] && grep -q '^NOT ADMITTED: no signed release entry for ' probe.txt; then
+              cat probe.txt
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "the public document still admits the withdrawn entry" >&2
+          exit 1

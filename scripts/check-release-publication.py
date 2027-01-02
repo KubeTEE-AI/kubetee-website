@@ -91,6 +91,8 @@ def main() -> int:
     parser.add_argument("--image-ref", required=True)
     parser.add_argument("--host-data", required=True)
     parser.add_argument("--measurement", help="require one exact measurement; otherwise list all for this image+host_data")
+    parser.add_argument("--min-version", type=int, default=0,
+                        help="also require this document version, to wait for a revision just signed")
     parser.add_argument("--document", default=DEFAULT_DOCUMENT)
     parser.add_argument("--signing-key", type=Path, default=DEFAULT_KEY)
     parser.add_argument(
@@ -109,6 +111,9 @@ def main() -> int:
         document = load_json(args.document)
         verify_document_signature(document, json.loads(args.signing_key.read_text()))
         entries = release_measurements.accepted_release_entries(document)
+        if document["version"] < args.min_version:
+            print(f"NOT PUBLISHED YET: the document is version {document['version']}, not {args.min_version}")
+            return 1
         matches = [
             entry for entry in entries
             if entry["image_ref"] == args.image_ref

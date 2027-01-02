@@ -137,6 +137,7 @@ jobs:
     concurrency:
       group: measure-release-publication
       cancel-in-progress: false
+      queue: max
     env:
       ENVIRONMENT: ${{ inputs.environment }}
       IMAGE_REF: ${{ inputs.image_ref }}

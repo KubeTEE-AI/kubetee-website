@@ -191,3 +191,39 @@ def test_the_collector_never_accepts_a_smaller_set_at_the_deadline():
         measure_release.collect_entries(
             args, fetch=lambda host: next(reports), clock=lambda: now[0], sleep=sleep,
         )
+
+
+@pytest.mark.parametrize("image_ref, host_data, withdrawn", [
+    (IMAGE, HOST_DATA, True),
+    # The evidence proves host_data and never the name in the request: another
+    # tag or digest beside a withdrawn host_data is the same guest.
+    (IMAGE.replace("test.1", "test.2"), HOST_DATA, True),
+    (IMAGE, "0f" * 32, False),
+])
+def test_a_withdrawn_release_is_refused_before_any_evidence_is_collected(
+        tmp_path, monkeypatch, capsys, image_ref, host_data, withdrawn):
+    row = {
+        "image_ref": image_ref, "host_data": host_data,
+        "measurement": MEASUREMENT, "withdrawn_at": "2026-12-19T00:00:00Z", "request_id": "w-1",
+    }
+    record = tmp_path / "withdrawals.json"
+    record.write_text(json.dumps({"withdrawn": [row]}))
+    collected = []
+
+    def collect(args):
+        collected.append(args.host_data)
+        raise RuntimeError("stop here")
+
+    monkeypatch.setattr(measure_release, "collect_entries", collect)
+    monkeypatch.setenv("TEE_MEASUREMENTS_SIGNING_KEY", "unused")
+    monkeypatch.setattr(sys, "argv", [
+        "measure-release.py", "--image-ref", IMAGE, "--host-data", HOST_DATA,
+        "--evidence-host", "staging.example.invalid", "--withdrawals", str(record),
+    ])
+    assert measure_release.main() == 1
+    assert collected == ([] if withdrawn else [HOST_DATA])
+    assert ("withdrawn before" in capsys.readouterr().err) is withdrawn
+
+
+def test_the_repository_record_is_read_by_default():
+    assert "measurements-withdrawals.json" in SCRIPT.read_text()

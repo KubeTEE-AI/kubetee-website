@@ -257,6 +257,7 @@ jobs:
     concurrency:
       group: measure-release-publication
       cancel-in-progress: false
+      queue: max
     env:
       CANDIDATE_IMAGE_REF: ${{ inputs.image_ref }}
       REQUESTED_HOST_DATA: ${{ inputs.host_data }}
