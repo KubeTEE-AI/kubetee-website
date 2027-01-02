@@ -12,7 +12,6 @@ const toc = {
 };
 const mine = docsPages.find((p) => p.slug === 'keys')!.routes;
 const routes = apiRoutes.filter((r) => mine.includes(`${r.method} ${r.path}`));
-const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
 ---
 
 <DocsLayout slug="keys" toc={toc}>
@@ -20,7 +19,7 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
 
   <H id="credit" toc={toc} />
   <ul>
-    <li>Credit is called gamma. <strong>1 gamma is 1 US dollar</strong> of credit.</li>
+    <li>Credit is called gamma. <strong>1 gamma is 1 US dollar</strong> of credit. It never expires.</li>
     <li>Credit belongs to a hotkey, which is a part of your Bittensor wallet. There is no account, email or card.</li>
     <li>All keys of one hotkey spend from the same balance.</li>
     <li>You buy credit with TAO, the coin of the Bittensor network, from your own wallet. <strong>A purchase cannot be undone.</strong></li>
@@ -29,12 +28,7 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
       still need a little TAO for the network fee. You do not need alpha to start.
     </li>
     <li>New credit is normally there within a minute: we add it once your purchase is final on the Bittensor network.</li>
-    {/* Deposit bonus. It is left out of a build after data-until, and the script below hides it before that build. */}
-    {bonus && (
-      <li data-until="2027-01-01T00:00:00Z">
-        <strong>Until 31 December 2026 (23:59 UTC) your purchases are doubled</strong>, up to 500 gamma of bonus for each hotkey.
-      </li>
-    )}
+    <li>We add 5% to every purchase to cover the slippage and fees of the transaction.</li>
     <li>Without an agent: <a href="/start">open an account in your browser</a>. You pay from your own wallet and get a key on the same page.</li>
     <li>The onboarding agent does the first purchase with you. To add more, ask it again: it shows the exact purchase and waits for your yes.</li>
     <li>Back up the recovery phrase of the wallet offline, for example on paper. It is the only way back if the computer is lost.</li>
@@ -85,10 +79,3 @@ const bonus = Date.now() < Date.parse('2027-01-01T00:00:00Z');
     website”. The commands it uses are in Step 5 of the <a href="/SKILL.md">onboarding skill</a>.
   </p>
 </DocsLayout>
-
-<script>
-  for (const offer of document.querySelectorAll<HTMLElement>('[data-until]')) {
-    const until = Date.parse(offer.dataset.until ?? '');
-    if (!Number.isNaN(until) && Date.now() >= until) offer.hidden = true;
-  }
-</script>

@@ -19,7 +19,7 @@ export interface KeyInfo {
 }
 
 export interface Gateway {
-  /** Lifetime credit of the account, bonus included, in units of one billionth of a dollar. */
+  /** Lifetime credit of the account, with the added 5%, in units of one billionth of a dollar. */
   credited(signer: RequestSigner): Promise<{ credited: bigint; remaining: bigint }>;
   createKey(signer: RequestSigner, alias: string): Promise<string>;
   keys(signer: RequestSigner): Promise<KeyInfo[]>;

@@ -2,7 +2,7 @@
 // storage, logs, or sends anything except through chain.ts and gateway.ts.
 import { type Account, createAccount, encryptAccount, openAccount } from './account.ts';
 import { type Chain, connectChain } from './chain.ts';
-import { BONUS, EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
+import { EXAMPLE_MODEL, MAX_USD, MIN_USD, startConfig } from './config.ts';
 import { PageError, told } from './errors.ts';
 import {
   type AccountState,
@@ -17,7 +17,7 @@ import {
   type Step,
 } from './flow.ts';
 import { gatewayClient, type KeyInfo } from './gateway.ts';
-import { bonusFor, formatUnits, formatUsd, holdsEnough, type MintQuote, parseUnits, quoteForUsd, UNIT } from './money.ts';
+import { formatUnits, formatUsd, holdsEnough, type MintQuote, parseUnits, quoteForUsd, UNIT } from './money.ts';
 import { connectWallet, type ConnectedWallet, findWallets, walletLabel } from './wallet.ts';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -120,7 +120,7 @@ async function lookForWallets() {
 async function connect(key: string, button: HTMLButtonElement) {
   if (!chain) return;
   button.disabled = true;
-  status('wallet-status', 'Allow this site in your wallet. No window? Open the wallet yourself, the request waits there.');
+  status('wallet-status', 'Allow this site in your wallet. No window? Open the wallet: the request waits there.');
   try {
     wallet = await connectWallet(key, chain.genesis);
     $('payer').replaceChildren(
@@ -419,17 +419,9 @@ function renderTaoHelp() {
 }
 
 function render() {
-  const bonus = quote ? bonusFor(quote.gamma, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
   $('q-tao').textContent = quote ? shortTao(quote.tao) : '…';
-  $('q-credit').textContent = quote ? `about ${formatUsd(quote.gamma + bonus)}` : '…';
-  $('q-bonus').textContent = quote && bonus > 0n ? `${formatUsd(quote.gamma)} paid + ${formatUsd(bonus)} bonus` : '';
-  $('bonus-rule').textContent = bonus > 0n ? `${BONUS.text} It counts when the credit is added.` : '';
-  if (quote?.fee) $('q-fee').textContent = `about ${formatUnits((quote.fee / 10_000n) * 10_000n)} TAO`;
-  $('q-price').textContent = quote ? `1 TAO buys ${formatUsd((quote.gamma * UNIT) / quote.tao)}` : '…';
-  const least = quote ? quote.minimum + bonusFor(quote.minimum, known ? known.spent + known.deposit : 0n, Date.now()) : 0n;
-  $('q-least').textContent = quote ? formatUsd(least) : '…';
-  $('pay-credit').textContent = quote ? formatUsd(quote.gamma + bonus) : '…';
-  $('pay-least').textContent = quote ? formatUsd(least) : '…';
+  // Without the 5% KubeTEE adds: the page never shows more than arrives (see TOLERANCE_PERCENT).
+  $('q-credit').textContent = quote ? formatUsd(quote.gamma) : '…';
   $('balance').textContent = balance === null ? '…' : shortTao(balance);
   $('pay-amount').textContent = quote ? shortTao(quote.tao) : '…';
   $('pay-units').textContent = quote ? quote.tao.toLocaleString('en-US') : '…';
@@ -442,7 +434,7 @@ function render() {
   $('step-account').classList.toggle('done', saved);
   const missing = whatIsMissing();
   $<HTMLButtonElement>('pay').disabled = !!missing || busy;
-  status('pay-hint', missing || (renewed ? 'The price was old, so it was asked again. Check the amount and press Pay once more.' : ''));
+  status('pay-hint', missing || (renewed ? 'This is a new price. Check the amount and press Pay again.' : ''));
 }
 
 async function copy(text: string, button: HTMLElement) {

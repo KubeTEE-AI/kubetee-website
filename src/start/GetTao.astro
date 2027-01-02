@@ -13,15 +13,15 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
 
 <details id={id} open={open}>
   <summary>New to TAO or don't have a wallet?</summary>
-  <p>TAO is the coin of the Bittensor network. To pay here you need a wallet with TAO in it.</p>
+  <p>TAO is the coin of the Bittensor network. You need a wallet with TAO in it.</p>
 
   <h3>Get a wallet and buy TAO by card</h3>
-  <p>Only a phone? Take SubWallet. Only a computer? Take SubWallet or Talisman.</p>
+  <p>Only a phone? Take SubWallet.</p>
   <ul>
     <li>
-      <a href="https://www.tao.com/" {...link}>TAO.com</a>: phone app and Chrome extension. Buy in the app: "Buy TAO", then "Pay
-      with Coinbase". To pay on this page, use its extension on a computer, with the same wallet (its recovery phrase brings the
-      wallet to the extension).
+      <a href="https://www.tao.com/" {...link}>TAO.com</a>: phone app and Chrome extension. In the app, choose "Buy TAO", then
+      "Pay with Coinbase". To pay on this page, use its extension on a computer, with the same wallet (its recovery phrase brings
+      it there). Not offered in some countries, for example the United Kingdom and India.
     </li>
     <li>
       <a href="https://www.subwallet.app/download" {...link}>SubWallet</a>: phone and computer. Choose "Buy". On a phone, this page
@@ -32,25 +32,24 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
       "Buy/Sell".
     </li>
   </ul>
-  <p>TAO.com is not offered in some countries, for example the United Kingdom and India. Take SubWallet or Talisman there.</p>
   <ol>
-    <li>No wallet yet? Install one and make an account. Write its recovery phrase (or seed phrase) on paper and show it to nobody.</li>
-    <li>Buy TAO on the Bittensor network, by card: the amount you want to spend, plus a little for fees.</li>
+    <li>Install a wallet and make an account. Write its recovery phrase (or seed phrase) on paper and show it to nobody.</li>
+    <li>Buy TAO on the Bittensor network: the amount you want to spend, plus a little for fees.</li>
     <li><slot>Come back to this page and connect the wallet.</slot></li>
   </ol>
 
   <h3>You already use an exchange</h3>
   <p>
-    Buy TAO there, for example at <a href="https://www.kraken.com/buy/tao" {...link}>Kraken</a> or Coinbase. Then send it to your
+    Buy TAO there, for example at <a href="https://www.kraken.com/buy/tao" {...link}>Kraken</a> or Coinbase. Send it to your
     wallet's Bittensor address, on the Bittensor network. Try a small amount first.
   </p>
 
   <h3>Good to know</h3>
   <ul>
-    <li>The provider in the wallet sells you the TAO. It checks your identity and sets the price, the fees and the countries. It shows its fees before you pay.</li>
-    <li>Buying by card is not offered in every country, and a new account can take time. If the wallet shows no button to buy TAO, use an exchange.</li>
+    <li>The provider in the wallet sells you the TAO. It checks your identity and sets the price, the fees and the countries.</li>
+    <li>Buying by card is not offered in every country, and a new account can take time. No button to buy TAO? Use an exchange.</li>
     <li>KubeTEE does not sell TAO, never holds yours and gets no payment from these companies.</li>
-    <li>Use only the official links above. Type your recovery phrase only in the wallet itself. Nobody from KubeTEE asks for it.</li>
+    <li>Use only the links above. Type your recovery phrase only in the wallet itself.</li>
   </ul>
 </details>
 
@@ -62,7 +61,6 @@ const link = { target: '_blank', rel: 'noopener noreferrer' };
   h3 { margin: 20px 0 6px; font-size: 16px; }
   ul, ol { padding-left: 20px; list-style: disc; }
   p + ul { margin-top: 8px; }
-  ul + p { margin-top: 12px; }
   ol { margin-top: 12px; list-style: decimal; }
   li { margin-top: 6px; }
   a { color: var(--accent); text-decoration: underline; }

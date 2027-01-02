@@ -7,7 +7,7 @@
 // local-gateway.ts) and a mock wallet that signs with //Alice or //Bob, the public keys of local chains.
 // Add ?wallet=none to see the page without a wallet, ?wallet=empty for a wallet whose first account holds
 // no TAO, ?wallet=decline for one that says no, or ?wallet=silent for one that never answers.
-// BONUS=off leaves out the deposit bonus. WALLETS=//One,//Two signs with other development keys.
+// BONUS=off leaves out the 5% added for slippage and fees. WALLETS=//One,//Two signs with other development keys.
 // NOW=2027-01-02T10:00:00Z moves the gateway's clock, for a browser whose clock is moved too.
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';

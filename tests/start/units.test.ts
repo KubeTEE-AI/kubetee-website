@@ -4,9 +4,9 @@ import { cryptoWaitReady, signatureVerify } from '@polkadot/util-crypto';
 import { Keyring } from '@polkadot/keyring';
 import { createAccount, encryptAccount, openAccount } from '../../src/start/account.ts';
 import { buildPayload, freshNonce, signRequest } from '../../src/start/btauth.ts';
-import { contentSecurityPolicy, startConfig } from '../../src/start/config.ts';
+import { contentSecurityPolicy, startConfig, TOLERANCE_PERCENT } from '../../src/start/config.ts';
 import { gatewayClient, keyAlias } from '../../src/start/gateway.ts';
-import { bonusFor, formatUnits, formatUsd, parseUnits, quoteForUsd, UNIT } from '../../src/start/money.ts';
+import { formatUnits, formatUsd, parseUnits, quoteForUsd, UNIT } from '../../src/start/money.ts';
 import { distinctWallets, usableAccounts, walletLabel } from '../../src/start/wallet.ts';
 import { localGateway } from './local-gateway.ts';
 
@@ -54,12 +54,12 @@ describe('money', () => {
       expect(quote.tao % 1000n).toBe(0n);
     }
   });
-  it('signs for at least 95% of the quote, to the last unit', async () => {
+  it('signs for at least 96% of the quote, to the last unit', async () => {
     for (const [gamma, minimum] of [
-      [10_000_000_000n, 9_500_000_000n],
-      [10_000_000_001n, 9_500_000_001n], // 95% is 9,500,000,000.95: never less than that
-      [10_000_000_020n, 9_500_000_019n],
-      [500_000_000_000n, 475_000_000_000n],
+      [10_000_000_000n, 9_600_000_000n],
+      [10_000_000_001n, 9_600_000_001n], // 96% is 9,600,000,000.96: never less than that
+      [10_000_000_025n, 9_600_000_024n],
+      [500_000_000_000n, 480_000_000_000n],
     ]) {
       const quote = await quoteForUsd((gamma / UNIT) * UNIT, async () => gamma);
       expect(quote).toMatchObject({ gamma, minimum });
@@ -70,13 +70,11 @@ describe('money', () => {
     await expect(quoteForUsd(usd(20), async (tao) => tao * (++n % 2n ? 100n : 300n))).rejects.toThrow('stable price');
     await expect(quoteForUsd(usd(10), async () => 0n)).rejects.toThrow('stable price');
   });
-  it('promises no more bonus than the rule gives', () => {
-    const during = Date.parse('2026-12-31T23:29:59Z');
-    expect(bonusFor(usd(10), 0n, during)).toBe(usd(10));
-    expect(bonusFor(usd(400), usd(300), during)).toBe(usd(200));
-    expect(bonusFor(usd(10), usd(600), during)).toBe(0n);
-    // It counts when the credit is added, some time after the payment: promise none near the end.
-    expect(bonusFor(usd(10), 0n, during + 1000)).toBe(0n);
+  it('shows no more credit than arrives at the worst price, with the 5% added', () => {
+    for (const shown of [usd(5), usd(10), usd(500)]) {
+      const least = shown - (shown * TOLERANCE_PERCENT) / 100n;
+      expect(least + (least * 5n) / 100n).toBeGreaterThanOrEqual(shown);
+    }
   });
 });
 
@@ -153,7 +151,7 @@ describe('gateway', () => {
     const account = await createAccount();
     const { fetcher } = localGateway({ receiver: SERVICE, spent: async () => usd(10) });
     const gateway = gatewayClient('https://gateway.test', SERVICE, fetcher);
-    expect(await gateway.credited(account)).toEqual({ credited: usd(20), remaining: usd(20) });
+    expect(await gateway.credited(account)).toEqual({ credited: 10_500_000_000n, remaining: 10_500_000_000n });
     expect(await gateway.createKey(account, 'web-1')).toBe('sk-local-test-web-1');
   });
   it('rounds the credit in the test gateway as the real one does', async () => {

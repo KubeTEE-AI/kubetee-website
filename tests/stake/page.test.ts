@@ -46,7 +46,9 @@ describe('/stake', () => {
   });
   it('says what gamma is where the payment is explained', async () => {
     for (const start of ['', 'production']) {
-      expect(text(part(await page(start), 'account-form', 'open-file'))).toContain('and the gamma becomes credit of your KubeTEE account: 1 gamma is $1.');
+      expect(text(part(await page(start), 'account-form', 'open-file'))).toContain(
+        'and the gamma becomes credit of your KubeTEE account: 1 gamma is $1. We add 5% to cover the slippage and fees of the transaction.',
+      );
     }
   });
   it('names the way to an API key next to the new credit: an account that only ever paid here has none', async () => {

@@ -1,14 +1,12 @@
 // A stand-in for the KubeTEE gateway, for tests and for trying the page on a local chain.
 // It checks btauth/1 as the real one does (receiver, freshness, signature, replay), reads the
-// credit from the chain it is given, doubles it up to 500 USD like the deposit bonus (unless `bonus`
-// is false) and rounds it to six decimals, half to even.
+// credit from the chain it is given, adds 5% for slippage and fees (unless `bonus` is false) and rounds
+// it to six decimals, half to even.
 import { createServer } from 'node:http';
 import { hexToU8a, stringToU8a, u8aToHex } from '@polkadot/util';
 import { cryptoWaitReady, sha256AsU8a, signatureVerify } from '@polkadot/util-crypto';
 import { buildPayload } from '../../src/start/btauth.ts';
 import { formatUnits } from '../../src/start/money.ts';
-
-const CAP = 500_000_000_000n;
 
 interface Options {
   receiver: string;
@@ -49,7 +47,7 @@ export function localGateway({ receiver, spent, origin = '*', now = Date.now, bo
 
     const paid = await spent(hotkey);
     if (method === 'GET' && target === `/gamma/balance?hotkey=${hotkey}`) {
-      const credited = formatUnits(rounded(paid + (bonus ? (paid < CAP ? paid : CAP) : 0n)));
+      const credited = formatUnits(rounded(paid + (bonus ? paid / 20n : 0n)));
       return Response.json(
         { hotkey, credited_usd: credited, used_usd: '0', remaining_usd: credited },
         { headers: cors },

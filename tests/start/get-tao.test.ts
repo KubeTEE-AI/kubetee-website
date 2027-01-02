@@ -42,12 +42,10 @@ describe('the part "New to TAO or don\'t have a wallet?"', () => {
   it('says for each wallet where it runs, where it sells TAO and how it pays here', () => {
     const [tao, subwallet, talisman] = [...part.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/g)].map(([, item]) => text(item));
     expect(tao).toMatch(/TAO\.com.*phone app and Chrome extension.*"Buy TAO", then "Pay with Coinbase"/);
+    expect(tao).toContain('Not offered in some countries, for example the United Kingdom and India.');
     expect(tao).toMatch(/To pay on this page, use its extension on a computer, with the same wallet/);
     expect(subwallet).toMatch(/SubWallet.*phone and computer.*"Buy".*On a phone, this page opens in the app's own browser/);
     expect(talisman).toMatch(/Talisman.*browser extension for a computer.*"More", then "Buy\/Sell"/);
-  });
-  it('says that TAO.com is not offered everywhere, and what to take there', () => {
-    expect(text(part)).toMatch(/TAO\.com is not offered in some countries, for example the United Kingdom and India\. Take SubWallet or Talisman there/);
   });
   it('opens links in a new tab without telling the other site anything', () => {
     for (const tag of tags(part, 'a')) {
@@ -69,7 +67,7 @@ describe('the part "New to TAO or don\'t have a wallet?"', () => {
       'a new account can take time',
       'KubeTEE does not sell TAO, never holds yours and gets no payment from these companies',
       'the amount you want to spend, plus a little for fees',
-      'Type your recovery phrase only in the wallet itself. Nobody from KubeTEE asks for it',
+      'Type your recovery phrase only in the wallet itself',
     ]) expect(said).toContain(line);
     // The provider shows its fees; a figure here would soon be wrong.
     expect(said).not.toMatch(/\d\s*%|[$€]\s*\d/);
@@ -107,6 +105,32 @@ describe('/start without a wallet', () => {
     expect(only(block(), 'computer')).toMatch(/Already have .*Polkadot\.js.*reload this page/);
     expect(part).not.toMatch(/Nova|Polkadot\.js/);
     expect(page.match(/Nova Wallet/g)).toHaveLength(1);
+  });
+});
+
+describe('/start, the amount', () => {
+  it('says the two things to know before a payment, and nothing else about the price', () => {
+    const step = element(page, 'step-amount');
+    const said = [...step.matchAll(/<p\b(?![^>]*\brole=)[^>]*>([\s\S]*?)<\/p>/g)].map(([, words]) => text(words).trim());
+    expect(said).toEqual([
+      'We add 5% to cover the slippage and fees of the transaction.',
+      'Your credit never expires. A payment is final. Credit cannot be refunded, moved or turned back into TAO.',
+    ]);
+    expect([...step.matchAll(/<dt\b[^>]*>([^<]*)<\/dt>/g)].map(([, name]) => name)).toEqual(['You pay', 'Your credit']);
+    expect(text(page)).not.toMatch(/bonus|doubl|gamma is|at least/i);
+  });
+  it('keeps what nobody may miss', () => {
+    for (const line of [
+      'KubeTEE never asks for a seed phrase or a private key.',
+      'Nobody can restore them, KubeTEE included. To add credit later, pay from the same wallet.',
+      'Open it to finish a payment, make another key or add credit.',
+    ]) expect(text(page)).toContain(line);
+  });
+});
+
+describe('/start, the payment', () => {
+  it('says that it is the wallet that may show only code, and what to do then', () => {
+    expect(text(element(page, 'step-pay'))).toContain('Does your wallet show only code? Decline, update it and try again.');
   });
 });
 
