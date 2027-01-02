@@ -66,8 +66,9 @@ const description =
           confidential content in confidential computing, but a tool call
           leaves it. Even when we run the tool ourselves in a TEE, as with
           Firecrawl, the public websites it contacts see the address. Search
-          words go to an outside service. Keep confidential content out of
-          every tool call.
+          words go to an outside service. Our gateway
+          <a href="/docs/tools#check">checks each call first</a>, but the check
+          can be wrong. Keep confidential content out of every tool call.
         </p>
     </div>
   </section>

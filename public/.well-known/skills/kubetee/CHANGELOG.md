@@ -2,6 +2,15 @@
 
 Generated from CHANGELOG.json by scripts/sync-skill-index.py. Newest first.
 
+## 2.2.19 (2027-01-01)
+
+The gateway checks each MCP tool call before it leaves. The error table says what to do after `MCP tool call stopped`: take out what the message names, then call again. No step changed; the coding CLI launchers are written again only to carry the new version.
+
+- Run again for claude-code: claude-kubetee launcher (Claude Code).
+- Run again for codex: codex-kubetee launcher (Codex).
+- Run again for opencode: opencode-kubetee launcher (OpenCode).
+- Run again for kimi-code: kimi-kubetee launcher (Kimi Code).
+
 ## 2.2.17 (2026-12-28)
 
 The verifier of the confidential computing check is pinned to a newer commit. It has its own Cargo.lock, checks AMD's list of withdrawn certificates (the check fails when AMD cannot be reached) and compares the start-up file in the evidence with the signed report.

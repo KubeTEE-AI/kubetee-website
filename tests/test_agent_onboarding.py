@@ -411,6 +411,17 @@ class OnboardingSkillTest(unittest.TestCase):
         self.assertIn('labels: ["enhancement"]', (templates / "suggestion.yml").read_text())
         self.assertEqual((templates / "config.yml").read_text(), "blank_issues_enabled: false\n")
 
+    def test_a_tool_call_that_the_check_stopped_is_not_reported_as_a_fault(self):
+        rows = self.doc.split("## Errors", 1)[1].split("\n## ", 1)[0].splitlines()
+        (stopped,) = [n for n, row in enumerate(rows) if row.startswith("| `MCP tool call stopped` |")]
+        self.assertIn("see `Any other error`", rows[stopped])
+        self.assertEqual(len([row for row in rows if row.startswith("| Any other error from KubeTEE")]), 1)
+        self.assertIn("nothing was sent", rows[stopped])
+        self.assertNotIn("GitHub issue", rows[stopped])
+        issues = " ".join(self.doc.split("**Technical issue**", 1)[1].split("**Suggestion**", 1)[0].split())
+        self.assertIn("but not a call stopped for its content", issues)
+        self.assertIn("The gateway checks each call first, but it can miss private content.", self.doc)
+
     def test_e2e_gaps_are_closed(self):
         step2 = self.doc.split("## Step 2", 1)[1].split("## Step 3", 1)[0]
         self.assertIn('btcli wallet new-hotkey -w "$WALLET" -H "$HOTKEY" --json > /dev/null', step2)
@@ -3852,9 +3863,9 @@ class Onboarding220Test(unittest.TestCase):
         self.assertIn("On a first onboarding this is answered by the form's Hermes profiles card later", update)
         self.assertIn("after the model question (and in the same message as **Fund the wallet**", self.doc)
 
-        for cli, marker, word in (("codex", "kubetee-launcher 2.2.17 codex", "Codex is not installed"),
-                                  ("opencode", "kubetee-launcher 2.2.17 opencode\n", "OpenCode is not installed"),
-                                  ("kimi-code", "kubetee-launcher 2.2.17 kimi-code", "Kimi Code is not installed")):
+        for cli, marker, word in (("codex", "kubetee-launcher 2.2.19 codex", "Codex is not installed"),
+                                  ("opencode", "kubetee-launcher 2.2.19 opencode\n", "OpenCode is not installed"),
+                                  ("kimi-code", "kubetee-launcher 2.2.19 kimi-code", "Kimi Code is not installed")):
             with self.subTest(cli=cli):
                 block = self.block("# " + marker)
                 launcher = re.search(r"<<'EOF'\n(#!/bin/sh\n# %s.*?)\nEOF\n" % re.escape(marker), block, flags=re.DOTALL).group(1)
@@ -3883,7 +3894,7 @@ class Onboarding220Test(unittest.TestCase):
     def test_codex_waits_for_the_kubetee_mcp_server_in_codex_kubetee_only(self):
         """`codex exec` omits a server that is still starting unless the server is required. A required
         server that cannot start stops Codex, so the user's own config never gets the line (R1)."""
-        launcher = self.block("kubetee-launcher 2.2.17 codex")
+        launcher = self.block("kubetee-launcher 2.2.19 codex")
         self.assertEqual(launcher.count('print("required = true")'), 1)
         default = self.block("# >>> kubetee tables")
         self.assertNotIn("required", default)
@@ -3918,7 +3929,7 @@ class Onboarding220Test(unittest.TestCase):
         check = self.block("mcpServerStatus/list")
         self.assertIn("KUBETEE-TOOL: followed by the full name of one such tool", check)
         self.assertNotIn('print("MCP tools:"', check)
-        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.17 codex").split("default_tools_approval_mode", 1)[1][:20])
+        self.assertNotIn("approve", self.block("kubetee-launcher 2.2.19 codex").split("default_tools_approval_mode", 1)[1][:20])
         # Run the check with a fake codex: the server lists 41 tools either way; only the model's answer differs.
         fake = r'''#!%s
 import json, os, sys
@@ -4228,7 +4239,7 @@ elif "exec" in args:
         self.assertNotIn("gateway", codex.split("llm.kubetee.ai")[-1].split("- Keys")[0].lower().replace("gamma", ""))
         self.assertIn("search or list your tools again", claude)
         self.assertNotIn("Codex", claude)
-        kimi = self.block("kubetee-launcher 2.2.17 kimi-code")
+        kimi = self.block("kubetee-launcher 2.2.19 kimi-code")
         self.assertIn('help) exec "${KIMI_BIN:-kimi}" --help ;;', kimi)
         self.assertNotIn("doctor|help)", kimi)
         self.assertIn('lstrip("\\u2022 ")', self.block('"$KIMI" provider list < /dev/null'))
