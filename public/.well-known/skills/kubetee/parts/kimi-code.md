@@ -1,6 +1,6 @@
 # KubeTEE onboarding: Kimi Code
 
-Part of the KubeTEE onboarding skill, version 2.2.17 (https://kubetee.ai/SKILL.md).
+Part of the KubeTEE onboarding skill, version 2.2.18 (https://kubetee.ai/SKILL.md).
 Do not start here. Start at `SKILL.md`: its Step 0 downloaded this file and
 checked its SHA-256, and its **Rules for the agent following this skill**
 apply to every block below. A section named here that is not in this file is
@@ -300,8 +300,9 @@ if test -e "$L" && ! sed -n 2p "$L" | grep -q '^# kubetee-launcher '; then
 fi
 cat > "$L.new" <<'EOF'
 #!/bin/sh
-# kubetee-launcher 2.2.17 kimi-code
+# kubetee-launcher 2.2.18 kimi-code
 # Kimi Code on KubeTEE, confidential, home ~/.kimi-code-kubetee.
+if [ -z "${BASH_VERSION:-}" ]; then exec bash -p "$0" "$@"; fi  # sh is not bash here, and "hash -p" needs it
 set -eu
 conf="$HOME/.config/kubetee"
 home="$HOME/.kimi-code-kubetee"
@@ -351,21 +352,26 @@ unset KIMI_API_KEY KIMI_BASE_URL KIMI_OAUTH_HOST
 unset KIMI_WEB_SEARCH_BASE_URL KIMI_WEB_SEARCH_API_KEY KIMI_WEB_FETCH_BASE_URL KIMI_WEB_FETCH_API_KEY
 unset KIMI_CODE_CUSTOM_HEADERS
 unset $(awk 'BEGIN { for (k in ENVIRON) if (k ~ /^OTEL_/) print k }')
-if ! command -v "${KIMI_BIN:-kimi}" > /dev/null 2>&1; then
+# KIMI_BIN: start another Kimi Code program, given by its name on PATH or its path.
+if ! bin="$(type -P "${KIMI_BIN:-kimi}")"; then
   echo "kimi-kubetee: Kimi Code is not installed (no '${KIMI_BIN:-kimi}' on PATH): install it, for example with npm install -g @moonshot-ai/kimi-code, then run this again" >&2
   exit 1
 fi
+# Start exactly that file: bash takes the file of a name from its hash table first and, outside
+# posix mode, does not search PATH when that file is gone.
+set +o posix
+hash -p "$bin" kimi
 case "${1:-}" in
   provider)
     if test "${2:-}" != list; then
       echo "kimi-kubetee: only 'kimi provider list' is available in confidential mode; use plain kimi" >&2
       exit 1
     fi
-    exec "${KIMI_BIN:-kimi}" "$@" ;;
-  export|fork|session|doctor) exec "${KIMI_BIN:-kimi}" "$@" ;;
-  help) exec "${KIMI_BIN:-kimi}" --help ;;  # Kimi Code has --help, no help command
+    exec kimi "$@" ;;
+  export|fork|session|doctor) exec kimi "$@" ;;
+  help) exec kimi --help ;;  # Kimi Code has --help, no help command
 esac
-exec "${KIMI_BIN:-kimi}" -m "kubetee/$model:$effort" --skills-dir "$home/skills" "$@"
+exec kimi -m "kubetee/$model:$effort" --skills-dir "$home/skills" "$@"
 EOF
 chmod 755 "$L.new" && mv "$L.new" "$L"
 command -v kimi-kubetee || echo "add ~/.local/bin to PATH"
